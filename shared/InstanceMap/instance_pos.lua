@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 3
+local VERSION = 4
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
 local TRACK = Enum and Enum.SuperTrackingType or {}
 local TRACK_QUEST = TRACK.Quest or 0
@@ -11,7 +11,6 @@ local ARROW_SIZE = 24
 local POS_MAX_AGE = 3.0
 local GROUP_PREFIX = "D4InstPos"
 local GROUP_LEASE = "_D4GroupShare"
-local TEX_CIRCLE = "Interface\\AddOns\\" .. addonName .. "\\shared\\InstanceMap\\player_circle.blp"
 local TEX_POINTER = "Interface\\AddOns\\" .. addonName .. "\\shared\\InstanceMap\\player_pointer.blp"
 local CFG = {
 	["activeCount"] = 5,
@@ -1276,9 +1275,69 @@ function grp.FindUnit(sender)
 	return nil
 end
 
-function grp.GetUnitMeta(unit, fallbackName, fallbackClass)
+grp.style = {
+	["mask"] = "Interface\\CharacterFrame\\TempPortraitAlphaMask",
+	["crownAtlas"] = "UI-HUD-UnitFrame-Player-Group-LeaderIcon",
+	["crownTex"] = "Interface\\GroupFrame\\UI-Group-LeaderIcon",
+	["deadMark"] = "Interface\\RaidFrame\\ReadyCheck-NotReady",
+	["taxiHorde"] = 132268,
+	["taxiAlliance"] = 132239,
+	["raceAliases"] = {
+		["scourge"] = "undead",
+		["highmountaintauren"] = "highmountain",
+		["lightforgeddraenei"] = "lightforged",
+		["zandalaritroll"] = "zandalari",
+		["harronir"] = "haranir",
+		["earthendwarf"] = "earthen",
+	},
+}
+
+function grp.HasAtlas(name)
+	return name ~= nil and C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil and C_Texture.GetAtlasInfo(name) ~= nil
+end
+
+function grp.GetCrownMarkup()
+	if CreateAtlasMarkup ~= nil and grp.HasAtlas(grp.style.crownAtlas) then
+		return CreateAtlasMarkup(grp.style.crownAtlas, 14, 14) .. " "
+	end
+	return "|T" .. grp.style.crownTex .. ":12:12:0:0|t "
+end
+
+function grp.GetRaceAtlas(race, sex)
+	if type(race) ~= "string" or race == "" then return nil end
+	local r = strlower(race)
+	local gender = sex == 3 and "female" or "male"
+	local alias = grp.style.raceAliases[r]
+	local candidates = alias ~= nil and {r, alias} or {r}
+	for i = 1, #candidates do
+		local suffix = candidates[i] .. "-" .. gender
+		local a128 = "raceicon128-" .. suffix
+		if grp.HasAtlas(a128) then return a128 end
+		local a64 = "raceicon-" .. suffix
+		if grp.HasAtlas(a64) then return a64 end
+	end
+	return nil
+end
+
+function grp.GetTaxiIcon(faction)
+	if faction == "Horde" then return grp.style.taxiHorde end
+	if faction == "Alliance" then return grp.style.taxiAlliance end
+	if UnitFactionGroup ~= nil then
+		local pf = UnitFactionGroup("player")
+		if pf == "Horde" then return grp.style.taxiHorde end
+		if pf == "Alliance" then return grp.style.taxiAlliance end
+	end
+	return nil
+end
+
+function grp.GetUnitMeta(unit, fallbackName, fallbackClass, fallbackRace, fallbackSex)
 	local name = fallbackName
 	local class = fallbackClass
+	local race = fallbackRace
+	local sex = fallbackSex
+	local faction = nil
+	local taxi = false
+	local ghost = false
 	local dead = false
 	local leader = false
 	local online = true
@@ -1295,6 +1354,26 @@ function grp.GetUnitMeta(unit, fallbackName, fallbackClass)
 			local _, uc = UnitClass(unit)
 			if not IsSecret(uc) and type(uc) == "string" and uc ~= "" then class = uc end
 		end
+		if UnitRace ~= nil then
+			local _, ur = UnitRace(unit)
+			if not IsSecret(ur) and type(ur) == "string" and ur ~= "" then race = ur end
+		end
+		if UnitSex ~= nil then
+			local us = UnitSex(unit)
+			if not IsSecret(us) and type(us) == "number" then sex = us end
+		end
+		if UnitFactionGroup ~= nil then
+			local uf = UnitFactionGroup(unit)
+			if not IsSecret(uf) and type(uf) == "string" and uf ~= "" then faction = uf end
+		end
+		if UnitOnTaxi ~= nil then
+			local ut = UnitOnTaxi(unit)
+			if not IsSecret(ut) and (ut == true or ut == 1) then taxi = true end
+		end
+		if UnitIsGhost ~= nil then
+			local ug = UnitIsGhost(unit)
+			if not IsSecret(ug) and (ug == true or ug == 1) then ghost = true end
+		end
 		if UnitIsDeadOrGhost ~= nil then
 			local d = UnitIsDeadOrGhost(unit)
 			if not IsSecret(d) and d == true then dead = true end
@@ -1304,11 +1383,11 @@ function grp.GetUnitMeta(unit, fallbackName, fallbackClass)
 			if not IsSecret(l) and l == true then leader = true end
 		end
 	end
-	return name, class, dead, leader, online
+	return name, class, dead, leader, online, race, sex, faction, taxi, ghost
 end
 
-function grp.GetClassRGB(class, dead)
-	if dead then return 0.55, 0.55, 0.55 end
+function grp.GetClassRGB(class, dead, ghost)
+	if ghost then return 0.55, 0.55, 0.55 end
 	if class == nil or class == "" then return 0.75, 0.85, 1 end
 	if D4.GetClassColor ~= nil then
 		local r, g, b = D4:GetClassColor(class)
@@ -1363,8 +1442,18 @@ function grp.ShareTick(now)
 		local _, c = UnitClass("player")
 		if not IsSecret(c) and type(c) == "string" then classToken = c end
 	end
+	local raceToken = ""
+	if UnitRace ~= nil then
+		local _, r = UnitRace("player")
+		if not IsSecret(r) and type(r) == "string" then raceToken = r end
+	end
+	local sexNum = 2
+	if UnitSex ~= nil then
+		local s = UnitSex("player")
+		if not IsSecret(s) and type(s) == "number" then sexNum = s end
+	end
 	local faceStr = (moving and facing ~= nil) and format("%.2f", facing) or ""
-	local payload = format("P:%d:%.1f:%.1f:%.1f:%s:%d:%s", curInst, wx, wy, wz or 0, faceStr, moving and 1 or 0, classToken)
+	local payload = format("P:%d:%.1f:%.1f:%.1f:%s:%d:%s:%s:%d", curInst, wx, wy, wz or 0, faceStr, moving and 1 or 0, classToken, raceToken, sexNum)
 	if grp.Send(payload, now) then
 		GROUP.lastSendTime = now
 		GROUP.lastSendInst = curInst
@@ -1425,7 +1514,7 @@ function grp.OnAddonMessage(prefix, msg, dist, sender)
 		if ticker ~= nil and not ticker:IsShown() then ticker:Show() end
 		grp.ShareTick(now)
 	elseif tag == "P:" then
-		local _, instStr, xStr, yStr, zStr, faceStr, movStr, clsStr = strsplit(":", msg)
+		local _, instStr, xStr, yStr, zStr, faceStr, movStr, clsStr, raceStr, sexStr = strsplit(":", msg)
 		local instID = tonumber(instStr)
 		local x = tonumber(xStr)
 		local y = tonumber(yStr)
@@ -1433,6 +1522,7 @@ function grp.OnAddonMessage(prefix, msg, dist, sender)
 		local z = tonumber(zStr) or 0
 		local facing = (faceStr ~= nil and faceStr ~= "") and tonumber(faceStr) or nil
 		local moving = movStr == "1"
+		local sex = tonumber(sexStr)
 		local short = strmatch(sender, "^([^%-]+)") or sender
 		local key = strlower(short)
 		local peer = GROUP.peers[key]
@@ -1442,6 +1532,8 @@ function grp.OnAddonMessage(prefix, msg, dist, sender)
 				["sender"] = sender,
 				["name"] = short,
 				["class"] = clsStr or "",
+				["race"] = raceStr or "",
+				["sex"] = sex,
 				["instID"] = instID,
 				["prevX"] = x,
 				["prevY"] = y,
@@ -1480,6 +1572,8 @@ function grp.OnAddonMessage(prefix, msg, dist, sender)
 			peer.sender = sender
 			peer.name = short
 			if clsStr ~= nil and clsStr ~= "" then peer.class = clsStr end
+			if raceStr ~= nil and raceStr ~= "" then peer.race = raceStr end
+			if sex ~= nil then peer.sex = sex end
 			peer.instID = instID
 			peer.targetX = x
 			peer.targetY = y
@@ -1547,7 +1641,7 @@ function grp.CollectDirect(instID, out)
 			local nx, ny, nz, uInst = UnitPosition(unit)
 			local validPos = not IsSecret(nx) and not IsSecret(ny) and type(nx) == "number" and type(ny) == "number" and (uInst == nil or IsSecret(uInst) or uInst == instID)
 			if validPos then
-				local uName, uClass, uDead, uLeader, uOnline = grp.GetUnitMeta(unit, unit, "")
+				local uName, uClass, uDead, uLeader, uOnline, uRace, uSex, uFaction, uTaxi, uGhost = grp.GetUnitMeta(unit, unit, "")
 				if uOnline then
 					local key = strlower(uName or unit)
 					grpSeen[key] = true
@@ -1560,6 +1654,11 @@ function grp.CollectDirect(instID, out)
 					row.key = key
 					row.name = uName
 					row.class = uClass
+					row.race = uRace
+					row.sex = uSex
+					row.faction = uFaction
+					row.taxi = uTaxi
+					row.ghost = uGhost
 					row.x = nx
 					row.y = ny
 					row.z = (not IsSecret(nz) and type(nz) == "number") and nz or 0
@@ -1585,7 +1684,7 @@ function impl.CollectGroupMembers(instID, out)
 			GROUP.peers[key] = nil
 		elseif peer.instID == instID and not grpSeen[key] then
 			local unit = grp.FindUnit(peer.sender) or grp.FindUnit(peer.name)
-			local uName, uClass, uDead, uLeader, uOnline = grp.GetUnitMeta(unit, peer.name, peer.class)
+			local uName, uClass, uDead, uLeader, uOnline, uRace, uSex, uFaction, uTaxi, uGhost = grp.GetUnitMeta(unit, peer.name, peer.class, peer.race, peer.sex)
 			if uOnline and not grpSeen[strlower(uName or key)] then
 				local ix = peer.targetX
 				local iy = peer.targetY
@@ -1603,6 +1702,11 @@ function impl.CollectGroupMembers(instID, out)
 				row.key = key
 				row.name = uName
 				row.class = uClass
+				row.race = uRace
+				row.sex = uSex
+				row.faction = uFaction
+				row.taxi = uTaxi
+				row.ghost = uGhost
 				row.x = ix
 				row.y = iy
 				row.z = peer.z or 0
@@ -1671,68 +1775,175 @@ function D4:GetLiveInstancePosition(ownerKey, instID, enabled)
 	return reg.impl.GetLive(ownerKey, instID, enabled)
 end
 
-local function GetPlayerClassRGB()
-	if UnitClass == nil then return 1, 1, 1 end
-	local _, class = UnitClass("player")
-	if class == nil then return 1, 1, 1 end
-	if D4.GetClassColor ~= nil then
-		local r, g, b = D4:GetClassColor(class)
-		if r ~= nil and g ~= nil and b ~= nil then return r, g, b end
+local playerRow = {}
+
+local function BuildPortraitPin(parent, level, sz, enableMouse)
+	local pin = CreateFrame("Frame", nil, parent)
+	local ringInset = math.max(1, sz * 0.055)
+	local innerInset = math.max(2.6, sz * 0.16)
+	local iconPad = math.max(0.8, (sz - sz * 0.32) * 0.085)
+	local markInset = math.max(1, sz * 0.05)
+	local crownSize = sz * 0.58
+	local crownOverlap = sz * 0.24
+	local ptrSize = sz * 2.1
+	pin:SetSize(sz, sz)
+	pin:EnableMouse(enableMouse == true)
+	if enableMouse == true and pin.SetMouseClickEnabled ~= nil then pcall(pin.SetMouseClickEnabled, pin, false) end
+	if level ~= nil then pin:SetFrameLevel(level) end
+	local pointer = pin:CreateTexture(nil, "BACKGROUND", nil, -1)
+	pointer:SetSize(ptrSize, ptrSize)
+	pointer:SetPoint("CENTER", pin, "CENTER", 0, 0)
+	pointer:SetTexture(TEX_POINTER)
+	pointer:Hide()
+	local outer = pin:CreateTexture(nil, "BACKGROUND", nil, 0)
+	outer:SetAllPoints(pin)
+	outer:SetTexture(grp.style.mask)
+	outer:SetVertexColor(0, 0, 0, 0.92)
+	local ring = pin:CreateTexture(nil, "BACKGROUND", nil, 1)
+	ring:SetPoint("TOPLEFT", pin, "TOPLEFT", ringInset, -ringInset)
+	ring:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT", -ringInset, ringInset)
+	ring:SetTexture(grp.style.mask)
+	local innerBg = pin:CreateTexture(nil, "BORDER", nil, 0)
+	innerBg:SetPoint("TOPLEFT", pin, "TOPLEFT", innerInset, -innerInset)
+	innerBg:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT", -innerInset, innerInset)
+	innerBg:SetTexture(grp.style.mask)
+	innerBg:SetVertexColor(0.06, 0.06, 0.08, 1)
+	local mask = pin:CreateMaskTexture()
+	mask:SetTexture(grp.style.mask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	mask:SetAllPoints(innerBg)
+	local portrait = pin:CreateTexture(nil, "ARTWORK", nil, 0)
+	portrait:SetAllPoints(innerBg)
+	portrait:AddMaskTexture(mask)
+	portrait:Hide()
+	local icon = pin:CreateTexture(nil, "ARTWORK", nil, 0)
+	icon:SetPoint("TOPLEFT", innerBg, "TOPLEFT", -iconPad, iconPad)
+	icon:SetPoint("BOTTOMRIGHT", innerBg, "BOTTOMRIGHT", iconPad, -iconPad)
+	icon:AddMaskTexture(mask)
+	icon:Hide()
+	local fallback = pin:CreateTexture(nil, "ARTWORK", nil, 0)
+	fallback:SetAllPoints(innerBg)
+	fallback:SetTexture(grp.style.mask)
+	fallback:AddMaskTexture(mask)
+	fallback:Hide()
+	local deadMark = pin:CreateTexture(nil, "OVERLAY", nil, 1)
+	deadMark:SetTexture(grp.style.deadMark)
+	deadMark:SetPoint("TOPLEFT", innerBg, "TOPLEFT", markInset, -markInset)
+	deadMark:SetPoint("BOTTOMRIGHT", innerBg, "BOTTOMRIGHT", -markInset, markInset)
+	deadMark:Hide()
+	local crown = pin:CreateTexture(nil, "OVERLAY", nil, 2)
+	crown:SetSize(crownSize, crownSize)
+	crown:SetPoint("BOTTOM", pin, "TOP", 0, -crownOverlap)
+	if crown.SetAtlas ~= nil and grp.HasAtlas(grp.style.crownAtlas) then
+		crown:SetAtlas(grp.style.crownAtlas)
+	else
+		crown:SetTexture(grp.style.crownTex)
 	end
-	local tab = CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS
-	local c = tab ~= nil and tab[class] or nil
-	if c ~= nil then return c.r or 1, c.g or 1, c.b or 1 end
-	return 1, 1, 1
+	crown:Hide()
+	pin.pointer = pointer
+	pin.outer = outer
+	pin.ring = ring
+	pin.innerBg = innerBg
+	pin.mask = mask
+	pin.portrait = portrait
+	pin.icon = icon
+	pin.fallback = fallback
+	pin.deadMark = deadMark
+	pin.crown = crown
+	pin.circle = ring
+	pin.tex = pointer
+	pin:Hide()
+	return pin
 end
 
-local function ApplyMarkerColor(arrow)
-	if arrow == nil then return end
-	local r, g, b = GetPlayerClassRGB()
-	if arrow._d4R == r and arrow._d4G == g and arrow._d4B == b then return end
-	arrow._d4R = r
-	arrow._d4G = g
-	arrow._d4B = b
-	if arrow.circle ~= nil then arrow.circle:SetVertexColor(r, g, b, 1) end
-	if arrow.pointer ~= nil then arrow.pointer:SetVertexColor(r, g, b, 1) end
+local function ApplyPortraitPin(pin, row)
+	local isGhost = row.ghost == true
+	local isDead = row.dead == true and not isGhost
+	local r, g, b = grp.GetClassRGB(row.class, isDead, isGhost)
+	if pin._d4R ~= r or pin._d4G ~= g or pin._d4B ~= b then
+		pin._d4R = r
+		pin._d4G = g
+		pin._d4B = b
+		pin.ring:SetVertexColor(r, g, b, 1)
+		pin.pointer:SetVertexColor(r, g, b, 1)
+	end
+	local taxiIcon = row.taxi and grp.GetTaxiIcon(row.faction) or nil
+	if taxiIcon ~= nil then
+		if pin._d4Tex ~= taxiIcon then
+			pin._d4Tex = taxiIcon
+			pin.icon:SetTexture(taxiIcon)
+		end
+		if pin.icon.SetDesaturated ~= nil then pin.icon:SetDesaturated(false) end
+		pin.icon:SetVertexColor(1, 1, 1, 1)
+		pin.icon:Show()
+		pin.portrait:Hide()
+		pin.fallback:Hide()
+		pin.deadMark:Hide()
+	else
+		local atlas = grp.GetRaceAtlas(row.race, row.sex)
+		if atlas ~= nil and pin.portrait.SetAtlas ~= nil then
+			if pin._d4Atlas ~= atlas then
+				pin._d4Atlas = atlas
+				pcall(pin.portrait.SetAtlas, pin.portrait, atlas)
+			end
+			if pin.portrait.SetDesaturated ~= nil then pin.portrait:SetDesaturated(isGhost or isDead) end
+			if isGhost then
+				pin.portrait:SetVertexColor(0.75, 0.75, 0.75, 1)
+			elseif isDead then
+				pin.portrait:SetVertexColor(0.65, 0.65, 0.65, 1)
+			else
+				pin.portrait:SetVertexColor(1, 1, 1, 1)
+			end
+			pin.portrait:Show()
+			pin.icon:Hide()
+			pin.fallback:Hide()
+		else
+			pin.fallback:SetVertexColor(r, g, b, isDead and 0.65 or 1)
+			pin.fallback:Show()
+			pin.portrait:Hide()
+			pin.icon:Hide()
+		end
+		pin.deadMark:SetShown(isDead)
+	end
+	pin.crown:SetShown(row.leader == true)
+	local wantPointer = row.moving == true and row.facing ~= nil and not isDead and not isGhost
+	if wantPointer then
+		if pin._d4Rot == nil or math.abs(row.facing - pin._d4Rot) > 0.005 then
+			pin._d4Rot = row.facing
+			pin.pointer:SetRotation(row.facing)
+		end
+		if not pin.pointer:IsShown() then pin.pointer:Show() end
+	else
+		if pin.pointer:IsShown() then pin.pointer:Hide() end
+		pin._d4Rot = nil
+	end
+	pin._d4Name = row.name
+	pin._d4Class = row.class
+	pin._d4Dead = isDead
+	pin._d4Ghost = isGhost
+	pin._d4Leader = row.leader == true
 end
 
 function D4:CreateInstancePosArrow(parent, level, size)
-	local a = CreateFrame("Frame", nil, parent)
-	local sz = size or ARROW_SIZE
-	a:SetSize(sz, sz)
-	a:EnableMouse(false)
-	if level ~= nil then a:SetFrameLevel(level) end
-	local pointer = a:CreateTexture(nil, "OVERLAY", nil, 1)
-	pointer:SetAllPoints(a)
-	pointer:SetTexture(TEX_POINTER)
-	pointer:Hide()
-	local circle = a:CreateTexture(nil, "OVERLAY", nil, 2)
-	circle:SetAllPoints(a)
-	circle:SetTexture(TEX_CIRCLE)
-	a.pointer = pointer
-	a.circle = circle
-	a.tex = pointer
-	ApplyMarkerColor(a)
-	a:Hide()
+	local a = BuildPortraitPin(parent, level, size or ARROW_SIZE, false)
+	D4:SetInstancePosArrowState(a, nil, false)
 	return a
 end
 
 function D4:SetInstancePosArrowState(arrow, facing, showArrow)
 	if arrow == nil then return end
-	ApplyMarkerColor(arrow)
-	local wantPointer = showArrow == true and facing ~= nil
-	if arrow.pointer ~= nil then
-		if wantPointer then
-			if arrow._d4Rot == nil or math.abs(facing - arrow._d4Rot) > 0.005 then
-				arrow._d4Rot = facing
-				arrow.pointer:SetRotation(facing)
-			end
-			if not arrow.pointer:IsShown() then arrow.pointer:Show() end
-		else
-			if arrow.pointer:IsShown() then arrow.pointer:Hide() end
-			arrow._d4Rot = nil
-		end
-	end
+	local uName, uClass, uDead, uLeader, _, uRace, uSex, uFaction, uTaxi, uGhost = grp.GetUnitMeta("player", "", "")
+	playerRow.name = uName
+	playerRow.class = uClass
+	playerRow.race = uRace
+	playerRow.sex = uSex
+	playerRow.faction = uFaction
+	playerRow.taxi = uTaxi
+	playerRow.ghost = uGhost
+	playerRow.dead = uDead
+	playerRow.leader = uLeader
+	playerRow.facing = facing
+	playerRow.moving = showArrow == true
+	ApplyPortraitPin(arrow, playerRow)
 end
 
 function D4:HideInstancePosArrow(arrow, ownerKey)
@@ -1794,8 +2005,6 @@ function D4:UpdateInstancePosArrow(arrow, artTex, artKey, ownerKey, enabled)
 	return true
 end
 
-local LEADER_ICON = "|TInterface\\GroupFrame\\UI-Group-LeaderIcon:12:12:0:0|t "
-
 local function ShowGroupPinTooltip(pin)
 	if GameTooltip == nil or pin == nil or pin._d4Layer == nil then return end
 	local layer = pin._d4Layer
@@ -1805,10 +2014,10 @@ local function ShowGroupPinTooltip(pin)
 	local shown = 0
 	local function AddMemberLine(p)
 		if p == nil or p._d4Name == nil or p._d4Name == "" then return end
-		local r, g, b = grp.GetClassRGB(p._d4Class, p._d4Dead)
+		local r, g, b = grp.GetClassRGB(p._d4Class, p._d4Dead, p._d4Ghost)
 		local text = p._d4Name
-		if p._d4Leader then text = LEADER_ICON .. text end
-		if p._d4Dead then text = text .. " (" .. (DEAD or "Dead") .. ")" end
+		if p._d4Leader then text = grp.GetCrownMarkup() .. text end
+		if p._d4Ghost or p._d4Dead then text = text .. " (" .. (DEAD or "Dead") .. ")" end
 		if shown == 0 then
 			GameTooltip:SetText(text, r, g, b)
 		else
@@ -1823,7 +2032,7 @@ local function ShowGroupPinTooltip(pin)
 			if other ~= nil and other ~= pin and other:IsShown() and other._d4X ~= nil and other._d4Y ~= nil then
 				local dx = other._d4X - px
 				local dy = other._d4Y - py
-				if (dx * dx + dy * dy) <= 196 then
+				if (dx * dx + dy * dy) <= 256 then
 					AddMemberLine(other)
 				end
 			end
@@ -1842,57 +2051,20 @@ local function AcquireGroupPin(layer, index)
 		if layer.level ~= nil and pin:GetFrameLevel() ~= layer.level then pin:SetFrameLevel(layer.level) end
 		return pin
 	end
-	pin = CreateFrame("Frame", nil, layer.parent)
-	local sz = layer.size or 16
-	pin:SetSize(sz, sz)
-	pin:EnableMouse(true)
-	if pin.SetMouseClickEnabled ~= nil then pcall(pin.SetMouseClickEnabled, pin, false) end
-	if layer.level ~= nil then pin:SetFrameLevel(layer.level) end
-	local pointer = pin:CreateTexture(nil, "OVERLAY", nil, 1)
-	pointer:SetAllPoints(pin)
-	pointer:SetTexture(TEX_POINTER)
-	pointer:Hide()
-	local circle = pin:CreateTexture(nil, "OVERLAY", nil, 2)
-	circle:SetAllPoints(pin)
-	circle:SetTexture(TEX_CIRCLE)
-	pin.pointer = pointer
-	pin.circle = circle
+	pin = BuildPortraitPin(layer.parent, layer.level, layer.size or 22, true)
 	pin._d4Layer = layer
 	pin:SetScript("OnEnter", ShowGroupPinTooltip)
 	pin:SetScript("OnLeave", HideGroupPinTooltip)
-	pin:Hide()
 	layer.pins[index] = pin
 	return pin
 end
 
 local function ApplyGroupPinVisual(pin, row)
-	local r, g, b = grp.GetClassRGB(row.class, row.dead)
-	if pin._d4R ~= r or pin._d4G ~= g or pin._d4B ~= b then
-		pin._d4R = r
-		pin._d4G = g
-		pin._d4B = b
-		pin.circle:SetVertexColor(r, g, b, 1)
-		pin.pointer:SetVertexColor(r, g, b, 1)
-	end
-	local wantPointer = row.moving == true and row.facing ~= nil and not row.dead
-	if wantPointer then
-		if pin._d4Rot == nil or math.abs(row.facing - pin._d4Rot) > 0.005 then
-			pin._d4Rot = row.facing
-			pin.pointer:SetRotation(row.facing)
-		end
-		if not pin.pointer:IsShown() then pin.pointer:Show() end
-	else
-		if pin.pointer:IsShown() then pin.pointer:Hide() end
-		pin._d4Rot = nil
-	end
-	pin._d4Name = row.name
-	pin._d4Class = row.class
-	pin._d4Dead = row.dead == true
-	pin._d4Leader = row.leader == true
+	ApplyPortraitPin(pin, row)
 end
 
 function D4:CreateInstanceGroupLayer(parent, level, size)
-	local sz = size ~= nil and math.max(12, math.floor(size * 0.72 + 0.5)) or 17
+	local sz = size ~= nil and math.max(18, math.floor(size * 0.92 + 0.5)) or 22
 	return {
 		["parent"] = parent,
 		["level"] = level,

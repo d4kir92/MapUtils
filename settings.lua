@@ -805,6 +805,9 @@ function MapUtils:InitSetting()
 	MapUtils.WhatsNew:AddSettingsCheckbox(maset, "2026-11-13")
 	if MapUtils.RefreshCommChannel then AddTooltip(AddCheckbox("COMMCHANNEL", true, function() MapUtils:RefreshCommChannel() end, nil, "2026-10-28"), "LID_COMMCHANNEL", "LID_COMMCHANNELDESC") end
 	AddCategory("WORLDMAP", nil, nil, ADDED_0927)
+	if MapUtils.RefreshPartyMembers then
+		AddTooltip(AddPinEnabled("PARTYMEMBERPINS", function() MapUtils:RefreshPartyMembers() end, "LID_PARTYMEMBERPINS", "2026-11-28"), "LID_PARTYMEMBERPINS", "LID_PARTYMEMBERPINSDESC")
+	end
 	if MapUtils.RefreshGuildMembers then
 		local guildPins = AddPinEnabled("GUILDMEMBERPINS", function() MapUtils:RefreshGuildMembers() end, "LID_GUILDMEMBERPINS", "2026-10-29")
 		AddTooltip(guildPins, "LID_GUILDMEMBERPINS", "LID_GUILDMEMBERPINSDESC")
