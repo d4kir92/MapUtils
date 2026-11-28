@@ -513,15 +513,24 @@ end
 
 D4:After(2, function()
     local chatChannels = {}
-    for i, v in pairs(_G) do
-        if string.find(i, "CHAT_MSG_", 1, true) and not tContains(chatChannels, i) then tinsert(chatChannels, i) end
+    if type(ChatTypeGroup) == "table" then
+        for _, events in pairs(ChatTypeGroup) do
+            if type(events) == "table" then
+                for _, event in pairs(events) do
+                    if type(event) == "string" and string.find(event, "CHAT_MSG_", 1, true) == 1 then chatChannels[event] = true end
+                end
+            end
+        end
+    else
+        for i in pairs(_G) do
+            if type(i) == "string" and string.find(i, "CHAT_MSG_", 1, true) then chatChannels[i] = true end
+        end
     end
 
-    for id, channelName in pairs(chatChannels) do
+    chatChannels["CHAT_MSG_CHANNEL"] = true
+    for channelName in pairs(chatChannels) do
         ChatFrame_AddMessageEventFilter(channelName, FixIconChat)
     end
-
-    ChatFrame_AddMessageEventFilter("CHAT_MSG_CHANNEL", FixIconChat)
 end, "D4 1")
 
 if D4:GetWoWBuild() == "CLASSIC" then

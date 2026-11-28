@@ -680,8 +680,10 @@ local function HandleSlash(args)
 		MapUtils:ToggleDebugMaskWindow()
 	elseif sub == "debug" then
 		MapUtils:ToggleDebug()
-	elseif sub == "profile" then
-		MapUtils:ToggleProfiler()
+	elseif sub == "profile" or sub:match("^profile%s") then
+		MapUtils:ProfilerCommand(strtrim(sub:sub(8)))
+	elseif sub == "layers" and MapUtils.ToggleRenderProfiler ~= nil then
+		MapUtils:ToggleRenderProfiler()
 	elseif sub == "count" and MapUtils.ToggleProfilerTextureCount ~= nil then
 		MapUtils:ToggleProfilerTextureCount()
 	elseif sub == "report" and MapUtils.ShowProfilerReport ~= nil then
