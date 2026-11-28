@@ -582,25 +582,38 @@ function D4:CreateInstanceMap(provider)
 
     local Refresh = nil
     local posArrow = nil
+    local groupLayer = nil
     local function HidePosArrow()
         if D4.HideInstancePosArrow ~= nil then D4:HideInstancePosArrow(posArrow, "D4InstanceMap") end
+        if D4.HideInstanceGroupPins ~= nil then D4:HideInstanceGroupPins(groupLayer) end
     end
 
     local function UpdatePosArrow(info)
-        if D4.UpdateInstancePosArrow == nil then return end
         if overlay == nil or info == nil or overlay._muPlanShown == true then
             HidePosArrow()
             return
         end
 
-        local enabled = provider.isPlayerPosEnabled == nil or provider.isPlayerPosEnabled()
-        if not enabled then
-            HidePosArrow()
-            return
+        if D4.UpdateInstancePosArrow ~= nil then
+            local enabled = provider.isPlayerPosEnabled == nil or provider.isPlayerPosEnabled()
+            if enabled then
+                if posArrow == nil then posArrow = D4:CreateInstancePosArrow(overlay, overlay:GetFrameLevel() + OVERLAY_ARROW_OFFSET) end
+                D4:UpdateInstancePosArrow(posArrow, overlay.art, info.file, "D4InstanceMap", true)
+            else
+                D4:HideInstancePosArrow(posArrow, "D4InstanceMap")
+            end
         end
 
-        if posArrow == nil then posArrow = D4:CreateInstancePosArrow(overlay, overlay:GetFrameLevel() + OVERLAY_ARROW_OFFSET) end
-        D4:UpdateInstancePosArrow(posArrow, overlay.art, info.file, "D4InstanceMap", true)
+        if D4.UpdateInstanceGroupPins ~= nil then
+            local groupEnabled = provider.isGroupPosEnabled == nil or provider.isGroupPosEnabled()
+            if groupEnabled then
+                if groupLayer == nil then groupLayer = D4:CreateInstanceGroupLayer(overlay, overlay:GetFrameLevel() + OVERLAY_ARROW_OFFSET - 1) end
+                groupLayer.level = overlay:GetFrameLevel() + OVERLAY_ARROW_OFFSET - 1
+                D4:UpdateInstanceGroupPins(groupLayer, overlay.art, info.file, true)
+            else
+                D4:HideInstanceGroupPins(groupLayer)
+            end
+        end
     end
 
     local function ApplyView()
