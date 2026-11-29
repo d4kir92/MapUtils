@@ -42,24 +42,46 @@ function D4:IsTitanReforged()
     return isTitanReforged
 end
 
+local secretApi = {
+    isSecret = type(_G["issecretvalue"]) == "function" and _G["issecretvalue"] or nil,
+    canAccess = type(_G["canaccessvalue"]) == "function" and _G["canaccessvalue"] or nil,
+}
+
 function D4:IsSecret(value)
-    local isSecret = _G["issecretvalue"]
-    if type(isSecret) ~= "function" then return false end
+    local isSecret = secretApi.isSecret
+    if isSecret == nil then return false end
     local ok, secret = pcall(isSecret, value)
     if not ok then return true end
     return secret == true
 end
 
-function D4:CanAccessValue(value)
-    if not D4:IsSecret(value) then return true end
+function D4:HasSecretApi()
+    return secretApi.isSecret ~= nil
+end
 
-    local canAccess = _G["canaccessvalue"]
-    if type(canAccess) ~= "function" then return false end
+function D4:AnySecret(...)
+    local isSecret = secretApi.isSecret
+    if isSecret == nil then return false end
+    for i = 1, select("#", ...) do
+        local value = select(i, ...)
+        local ok, secret = pcall(isSecret, value)
+        if not ok or secret == true then return true end
+    end
+
+    return false
+end
+
+function D4:CanAccessValue(value)
+    if secretApi.isSecret == nil or not D4:IsSecret(value) then return true end
+
+    local canAccess = secretApi.canAccess
+    if canAccess == nil then return false end
     local ok, accessible = pcall(canAccess, value)
     return ok and accessible == true
 end
 
 function D4:CanAccessValues(...)
+    if secretApi.isSecret == nil then return true end
     for i = 1, select("#", ...) do
         if not D4:CanAccessValue(select(i, ...)) then return false end
     end

@@ -145,11 +145,7 @@ function D4:CreateGuildMap(options)
     end
 
     function Guild.IsSecret(...)
-        for i = 1, select("#", ...) do
-            if D4:IsSecret(select(i, ...)) then return true end
-        end
-
-        return false
+        return D4:AnySecret(...)
     end
 
     function Guild.GetConfig(key, default)
