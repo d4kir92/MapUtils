@@ -112,8 +112,43 @@ function MapUtils:QueueCanvasPinsUpdate()
 	MapUtils.canvasPinsQueued = true
 	C_Timer.After(0, function()
 		MapUtils.canvasPinsQueued = false
-		MapUtils:UpdateCanvasPinsNow()
+		MapUtils:UpdateCanvasPinsSpread()
 	end)
+end
+
+MapUtils.CanvasPinSpread = {budget = 4}
+function MapUtils.CanvasPinSpread.Step()
+	local spread = MapUtils.CanvasPinSpread
+	if spread.index == nil then return end
+	if WorldMapFrame == nil or not WorldMapFrame:IsShown() then
+		spread.index = nil
+
+		return
+	end
+
+	local start = debugprofilestop()
+	repeat
+		spread.index = spread.index + 1
+		local updater = MapUtils.CanvasPinUpdaters[spread.index]
+		if updater == nil then
+			spread.index = nil
+			MapUtils:RescaleCanvasPins()
+
+			return
+		end
+
+		updater()
+	until debugprofilestop() - start >= spread.budget
+	MapUtils:RescaleCanvasPins()
+	C_Timer.After(0, spread.Step)
+end
+
+function MapUtils:UpdateCanvasPinsSpread()
+	if WorldMapFrame == nil or not WorldMapFrame:IsShown() then return end
+	local spread = MapUtils.CanvasPinSpread
+	local running = spread.index ~= nil
+	spread.index = 0
+	if not running then spread.Step() end
 end
 
 if WorldMapFrame ~= nil and WorldMapFrame.OnMapChanged ~= nil then hooksecurefunc(WorldMapFrame, "OnMapChanged", MapUtils.Profile("questturnins map changed", function() MapUtils:QueueCanvasPinsUpdate() end)) end

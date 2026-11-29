@@ -2787,13 +2787,36 @@ end
 function CombatPins.Sweep()
 	CombatPins.sweepSoon = false
 	if CombatPins.IsGamepad() then return end
+	local queue = {}
 	for _, value in pairs(_G) do
-		CombatPins.Point(value)
+		if type(value) == "table" then queue[#queue + 1] = value end
 	end
 
 	for _, pool in pairs(frame.pinPools or {}) do
 		CombatPins.PointPool(pool)
 	end
+
+	CombatPins.queue, CombatPins.queueIndex = queue, 1
+	CombatPins.Step()
+end
+
+function CombatPins.Step()
+	local queue = CombatPins.queue
+	if queue == nil then return end
+	local first = CombatPins.queueIndex or 1
+	local last = math.min(#queue, first + 1999)
+	for i = first, last do
+		CombatPins.Point(queue[i])
+	end
+
+	if last >= #queue then
+		CombatPins.queue, CombatPins.queueIndex = nil, nil
+
+		return
+	end
+
+	CombatPins.queueIndex = last + 1
+	C_Timer.After(0, CombatPins.Step)
 end
 
 function CombatPins.Flush()
