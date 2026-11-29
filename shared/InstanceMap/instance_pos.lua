@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 4
+local VERSION = 5
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
 local TRACK = Enum and Enum.SuperTrackingType or {}
 local TRACK_QUEST = TRACK.Quest or 0
@@ -1106,10 +1106,13 @@ function impl.Get()
 end
 
 function impl.GetArtBounds(artKey)
-	local store = reg.data
-	if store == nil or store.art == nil or artKey == nil then return nil end
+	if artKey == nil then return nil end
 	local key = ExtractArtKey(artKey)
 	if key == nil then return nil end
+	local calibrated = reg.calib ~= nil and reg.calib.art[key] or nil
+	if calibrated ~= nil then return calibrated end
+	local store = reg.data
+	if store == nil or store.art == nil then return nil end
 	return store.art[key]
 end
 
@@ -1725,6 +1728,116 @@ function impl.NotifyGroupWatch(instID)
 	grp.NotifyWatch(instID)
 end
 
+if reg.calib == nil then
+	reg.calib = {
+		["on"] = false,
+		["instID"] = nil,
+		["store"] = nil,
+		["points"] = {},
+		["art"] = {},
+	}
+end
+local CALIB = reg.calib
+local CALIB_LEASE = "_D4Calibrate"
+
+function impl.StopCalibration()
+	CALIB.on = false
+	CALIB.instID = nil
+	impl.Release(CALIB_LEASE)
+end
+
+function impl.IsCalibrating()
+	if CALIB.on ~= true then return false end
+	if CALIB.instID ~= nil and CALIB.instID == GetCurrentInstanceID() then return true end
+	impl.StopCalibration()
+	return false
+end
+
+function impl.StartCalibration(store)
+	local instID = GetCurrentInstanceID()
+	if instID == nil then return false, "notinstance" end
+	if not impl.IsAvailable() then return false, "unavailable" end
+	CALIB.on = true
+	CALIB.instID = instID
+	CALIB.store = type(store) == "table" and store or nil
+	wipe(CALIB.points)
+	impl.GetLive(CALIB_LEASE, instID, true)
+	return true
+end
+
+local function FitCalibAxis(pts, wi, ti)
+	local n = #pts
+	local st, sw, stt, stw = 0, 0, 0, 0
+	local tMin, tMax = 1, 0
+	for i = 1, n do
+		local t = pts[i][ti]
+		local w = pts[i][wi]
+		st = st + t
+		sw = sw + w
+		stt = stt + t * t
+		stw = stw + t * w
+		if t < tMin then tMin = t end
+		if t > tMax then tMax = t end
+	end
+	if n < 2 or (tMax - tMin) < 0.15 then return nil end
+	local den = n * stt - st * st
+	if math.abs(den) < 1e-9 then return nil end
+	local slope = (n * stw - st * sw) / den
+	local intercept = (sw - slope * st) / n
+	local maxErr = 0
+	for i = 1, n do
+		local err = math.abs(intercept + slope * pts[i][ti] - pts[i][wi])
+		if err > maxErr then maxErr = err end
+	end
+	return intercept, slope, maxErr
+end
+
+function impl.AddCalibrationPoint(artKey, u, v)
+	if not impl.IsCalibrating() then return nil, "inactive" end
+	local key = ExtractArtKey(artKey)
+	if key == nil or u == nil or v == nil then return nil, "noart" end
+	if u < 0 or u > 1 or v < 0 or v > 1 then return nil, "outside" end
+	if POS.moving then return nil, "moving" end
+	local wx, wy = impl.GetLive(CALIB_LEASE, CALIB.instID, true)
+	if wx == nil then return nil, "nofix" end
+	local pts = CALIB.points[key]
+	if pts == nil then
+		pts = {}
+		CALIB.points[key] = pts
+	end
+	pts[#pts + 1] = {wx, wy, u, v}
+	local result = {
+		["key"] = key,
+		["count"] = #pts,
+		["wx"] = wx,
+		["wy"] = wy,
+	}
+	local xMax, xSlope, xErr = FitCalibAxis(pts, 1, 4)
+	local yMax, ySlope, yErr = FitCalibAxis(pts, 2, 3)
+	if xMax == nil or yMax == nil then return result end
+	if xSlope >= 0 or ySlope >= 0 then
+		result.flipped = true
+		return result
+	end
+	local bounds = {CALIB.instID, xMax + xSlope, xMax, yMax + ySlope, yMax}
+	CALIB.art[key] = bounds
+	result.bounds = bounds
+	result.err = math.max(xErr, yErr)
+	local store = CALIB.store
+	if store ~= nil then
+		if type(store.INSTCALIB) ~= "table" then store.INSTCALIB = {} end
+		local saved = {
+			["bounds"] = bounds,
+			["points"] = {},
+		}
+		for i = 1, #pts do
+			saved.points[i] = {pts[i][1], pts[i][2], pts[i][3], pts[i][4]}
+		end
+		store.INSTCALIB[key] = saved
+	end
+	return result
+end
+
 if reg.version < VERSION then
 	reg.version = VERSION
 	reg.impl = impl
@@ -2232,5 +2345,44 @@ function D4:PrintInstancePositionStatus()
 		self:INFO(format("InstancePos: avail=%s active=%s phase=%s inst=%s leases=[%s] xyz=(%.1f, %.1f, %.1f) res=%.2f confirmed=%s groupShare=%s peers=%d watch=%.0fs", tostring(avail), tostring(POS.active), pName, tostring(POS.instID), table.concat(leaseList, ","), f.x, f.y, f.zMed, f.residual, tostring(f.confirmed), tostring(GROUP.shareEnabled ~= false), peerCount, watchLeft))
 	else
 		self:INFO(format("InstancePos: avail=%s active=%s phase=%s inst=%s leases=[%s] (no fix) groupShare=%s peers=%d watch=%.0fs", tostring(avail), tostring(POS.active), pName, tostring(POS.instID), table.concat(leaseList, ","), tostring(GROUP.shareEnabled ~= false), peerCount, watchLeft))
+	end
+end
+
+function D4:IsInstanceCalibrating()
+	return reg.impl.IsCalibrating ~= nil and reg.impl.IsCalibrating()
+end
+
+function D4:ToggleInstanceCalibration(store)
+	local api = reg.impl
+	if api.StartCalibration == nil then return end
+	if api.IsCalibrating() then
+		api.StopCalibration()
+		self:INFO("InstanceCalib: off")
+		return
+	end
+	local ok, reason = api.StartCalibration(store)
+	if not ok then
+		self:INFO("InstanceCalib: cannot start (" .. tostring(reason) .. ")")
+		return
+	end
+	self:INFO(format("InstanceCalib: on (inst=%s). Stand still, open the dungeon map and Shift+Left-click exactly where you stand. Repeat at 3+ spots far apart (different corners).", tostring(select(8, GetInstanceInfo()))))
+end
+
+function D4:AddInstanceCalibrationPoint(artKey, u, v)
+	local api = reg.impl
+	if api.AddCalibrationPoint == nil then return end
+	local result, reason = api.AddCalibrationPoint(artKey, u, v)
+	if result == nil then
+		self:INFO("InstanceCalib: point skipped (" .. tostring(reason) .. ")")
+		return
+	end
+	self:INFO(format("InstanceCalib: point %d on %s world=(%.1f, %.1f) map=(%.3f, %.3f)", result.count, result.key, result.wx, result.wy, u, v))
+	if result.flipped then
+		self:INFO("InstanceCalib: map orientation does not match, check the clicked spots")
+	elseif result.bounds ~= nil then
+		local b = result.bounds
+		self:INFO(format("InstanceCalib: [\"%s\"] = {%d, %.2f, %.2f, %.2f, %.2f} maxErr=%.1f yd", result.key, b[1], b[2], b[3], b[4], b[5], result.err or 0))
+	else
+		self:INFO("InstanceCalib: need more points spread across the map")
 	end
 end

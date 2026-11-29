@@ -694,6 +694,9 @@ local function HandleSlash(args)
 		MapUtils:PrintPlayerPosition()
 	elseif sub == "instpos" and MapUtils.PrintInstancePositionStatus ~= nil then
 		MapUtils:PrintInstancePositionStatus()
+	elseif sub == "instcal" and MapUtils.ToggleInstanceCalibration ~= nil then
+		if type(MAUTTAB) ~= "table" then MAUTTAB = {} end
+		MapUtils:ToggleInstanceCalibration(MAUTTAB)
 	elseif sub == "fade" then
 		MapUtils:PrintFadeDebug()
 	elseif sub == "preload" and MapUtils.TogglePreloadVisible ~= nil then

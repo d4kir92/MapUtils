@@ -925,8 +925,24 @@ function D4:CreateInstanceMap(provider)
         Refresh()
     end
 
-    local function OnCanvasMouseUp(_, button)
+    local function TryCalibrationClick(frame, button)
+        if frame ~= overlay or button ~= "LeftButton" or not IsShiftKeyDown() or overlay._muPlanShown == true then return false end
+        if D4.IsInstanceCalibrating == nil or not D4:IsInstanceCalibrating() then return false end
+        local info = shownLevels ~= nil and shownIndex ~= nil and shownLevels[shownIndex] or nil
+        local art = overlay.art
+        local left, top = art:GetLeft(), art:GetTop()
+        local width, height = art:GetWidth(), art:GetHeight()
+        local scale = art:GetEffectiveScale()
+        if info == nil or left == nil or top == nil or width == nil or width <= 0 or height == nil or height <= 0 or scale == nil or scale <= 0 then return false end
+        local cx, cy = GetCursorPosition()
+        D4:AddInstanceCalibrationPoint(info.file, (cx / scale - left) / width, (top - cy / scale) / height)
+        UpdatePosArrow(info)
+        return true
+    end
+
+    local function OnCanvasMouseUp(frame, button)
         if button == "LeftButton" then view.drag = nil end
+        if TryCalibrationClick(frame, button) then return end
         if button ~= "RightButton" then return end
         ToggleOverlay()
     end
