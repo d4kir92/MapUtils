@@ -22,14 +22,16 @@ function MapUtils:UpdateVisibleQuestPins(state)
 	return changed
 end
 
+MapUtils.clusterGrids = MapUtils.clusterGrids or {}
 function MapUtils:ClusterMapPins(items, width, height)
-	local clusters, types, emptyCell = {}, {}, {}
+	local clusters, grids = {}, MapUtils.clusterGrids
+	local stride = 1048576
 	for _, item in ipairs(items) do
 		local kind = item.kind or ""
-		local grid = types[kind]
+		local grid = grids[kind]
 		if grid == nil then
 			grid = {}
-			types[kind] = grid
+			grids[kind] = grid
 		end
 
 		local distance = item.distance
@@ -38,25 +40,35 @@ function MapUtils:ClusterMapPins(items, width, height)
 		local target, nearest = nil, 1
 		for i = col - 1, col + 1 do
 			for j = row - 1, row + 1 do
-				for _, cluster in ipairs(grid[i] and grid[i][j] or emptyCell) do
+				local cluster = grid[i * stride + j]
+				while cluster ~= nil do
 					local dx, dy = x - cluster.x, y - cluster.y
 					local squared = dx * dx + dy * dy
 					if squared < nearest then
 						target, nearest = cluster, squared
 					end
+
+					cluster = cluster.nextInCell
 				end
 			end
 		end
 
 		if target == nil then
-			grid[col] = grid[col] or {}
-			grid[col][row] = grid[col][row] or {}
-			target = {x = x, y = y, items = {}}
-			tinsert(grid[col][row], target)
+			local cell = col * stride + row
+			target = {x = x, y = y, items = {}, nextInCell = grid[cell]}
+			grid[cell] = target
 			tinsert(clusters, target)
 		end
 
 		tinsert(target.items, item)
+	end
+
+	for _, grid in pairs(grids) do
+		wipe(grid)
+	end
+
+	for _, cluster in ipairs(clusters) do
+		cluster.nextInCell = nil
 	end
 
 	return clusters

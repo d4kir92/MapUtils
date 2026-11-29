@@ -1732,6 +1732,9 @@ MinimapLayer = {
 	parsed = {},
 	sources = {},
 	debugInfo = {},
+	scratch = {wanted = {}, caves = {}, buildings = {}, overlayIDs = {}, empty = {}},
+	corners = {{-1, -1}, {1, -1}, {-1, 1}, {1, 1}},
+	tintState = {},
 	transforms = {},
 	samplePoints = {{0.25, 0.25}, {0.75, 0.25}, {0.25, 0.75}, {0.75, 0.75}, {0.5, 0.5}, {0.5, 0.9}, {0.9, 0.5}, {0.1, 0.5}, {0.5, 0.1}, {0.9, 0.9}, {0.1, 0.9}},
 	masks = {},
@@ -2502,6 +2505,16 @@ function MinimapLayer.UpdateExploration(host)
 	end
 end
 
+function MinimapLayer.GetTintKey(fogTint)
+	local state = MinimapLayer.tintState
+	if state.key == nil or state[1] ~= fogTint[1] or state[2] ~= fogTint[2] or state[3] ~= fogTint[3] or state[4] ~= fogTint[4] or state[5] ~= fogTint[5] then
+		state[1], state[2], state[3], state[4], state[5] = fogTint[1], fogTint[2], fogTint[3], fogTint[4], fogTint[5]
+		state.key = format("%.3f,%.3f,%.3f,%.3f,%s", fogTint[1], fogTint[2], fogTint[3], fogTint[4], tostring(fogTint[5]))
+	end
+
+	return state.key
+end
+
 function MinimapLayer.Place(wanted, key, continentID, mask, transform, northX, westY, size, source, fogTint, fadedLOD, tileX, tileY, city)
 	local u1, v1 = MinimapLayer.ToWorld(transform, northX, westY)
 	local u2, v2 = MinimapLayer.ToWorld(transform, northX - size, westY - size)
@@ -2883,14 +2896,13 @@ function MinimapLayer.Update()
 	local centerU, centerV = (x - hostLeft) / spaceWidth, (y - hostTop) / spaceHeight
 	local halfU = scrollContainer:GetWidth() / (2 * scale * width) / spaceWidth
 	local halfV = scrollContainer:GetHeight() / (2 * scale * height) / spaceHeight
-	local wanted = {}
-	local wantedCaves = {}
-	local wantedBuildings = {}
+	local scratch = MinimapLayer.scratch
+	local wanted, wantedCaves, wantedBuildings = wipe(scratch.wanted), wipe(scratch.caves), wipe(scratch.buildings)
 	local alpha = 0
 	local cityAlpha = 0
 	local caveAlpha = 0
 	local buildingAlpha = 0
-	MinimapLayer.cityOverlays = {}
+	MinimapLayer.cityOverlays = wipe(MinimapLayer.cityOverlays or {})
 	if cityTerrain then
 		for mapID, city in pairs(cities) do
 			if CITY_MAPS[mapID] and not UNDERGROUND[mapID] and city.count > 0 then
@@ -2900,25 +2912,28 @@ function MinimapLayer.Update()
 		end
 	end
 
-	local overlayIDs = {}
+	local overlayIDs = wipe(scratch.overlayIDs)
 	for mapID in pairs(MinimapLayer.cityOverlays) do
 		tinsert(overlayIDs, mapID)
 	end
 
 	table.sort(overlayIDs)
-	local overlayKey = table.concat(overlayIDs, ",")
-	local tintKey = format("%.3f,%.3f,%.3f,%.3f,%s", fogTint[1], fogTint[2], fogTint[3], fogTint[4], tostring(fogTint[5]))
+	local overlayKey = #overlayIDs == 0 and "" or table.concat(overlayIDs, ",")
+	local tintKey = MinimapLayer.GetTintKey(fogTint)
 	for _, continentID in ipairs(CONTINENTS) do
 		local entry = base.continents[continentID]
-		for _, source in ipairs(entry and entry.drawn and MinimapLayer.GetSources(continentID) or {}) do
+		for _, source in ipairs(entry and entry.drawn and MinimapLayer.GetSources(continentID) or scratch.empty) do
 			local transform = MinimapLayer.GetTransform(source)
 			local tiles = transform and MinimapLayer.GetTiles(source.instance)
-			local info = {
-				["transform"] = transform ~= nil,
-				["tiles"] = tiles ~= nil
-			}
+			local info = MinimapLayer.debugInfo[source.id]
+			if info == nil then
+				info = {}
+				MinimapLayer.debugInfo[source.id] = info
+			else
+				wipe(info)
+			end
 
-			MinimapLayer.debugInfo[source.id] = info
+			info.transform, info.tiles = transform ~= nil, tiles ~= nil
 			if tiles then
 				local tileU = math.abs(transform[4]) * MinimapLayer.tile
 				local tilePixels = tileU * spaceWidth * width * scale
@@ -2929,7 +2944,7 @@ function MinimapLayer.Update()
 				info.tilePixels, info.share, info.caveShare, info.buildingShare = tilePixels, share, caveShare, buildingShare
 				if share > 0 or cityShare > 0 or caveShare > 0 or buildingShare > 0 then
 					local minX, maxX, minY, maxY
-					for _, corner in ipairs({{-1, -1}, {1, -1}, {-1, 1}, {1, 1}}) do
+					for _, corner in ipairs(MinimapLayer.corners) do
 						local yardX, yardY = MinimapLayer.ToYards(transform, centerU + corner[1] * halfU, centerV + corner[2] * halfV)
 						minX, maxX = math.min(minX or yardX, yardX), math.max(maxX or yardX, yardX)
 						minY, maxY = math.min(minY or yardY, yardY), math.max(maxY or yardY, yardY)
@@ -2959,7 +2974,7 @@ function MinimapLayer.Update()
 						local useTerrain = terrain or embeddedStyle == "TERRAIN"
 						local maxLimit = useTerrain and MinimapLayer.terrainMaxTiles or MinimapLayer.maxTiles
 						if minX <= maxX and minY <= maxY and x1 >= x0 and y1 >= y0 then x0, x1, y0, y1, count = MinimapLayer.PadRange(x0, x1, y0, y1, count, maxLimit) end
-						info.range = format("x %d-%d y %d-%d (%d)", x0, x1, y0, y1, count)
+						info.x0, info.x1, info.y0, info.y1, info.count = x0, x1, y0, y1, count
 						local lod = useTerrain and count > MinimapLayer.terrainMaxTiles and MinimapLayer.GetLOD(source.instance)
 						local coarse = useTerrain and tilePixels <= MinimapLayer.coarseMaxPixels and MinimapLayer.coarse[source.instance]
 						if coarse then lod = nil end
@@ -2967,9 +2982,8 @@ function MinimapLayer.Update()
 							if terrain or count <= MinimapLayer.maxTiles then alpha = math.max(alpha, MinimapLayer.maxAlpha * math.min(1, share)) end
 							if embeddedStyle == "TERRAIN" or count <= MinimapLayer.maxTiles then cityAlpha = math.max(cityAlpha, MinimapLayer.maxAlpha * math.min(1, cityShare)) end
 							info.drawn = coarse and "coarse" or lod and "lod" or "tiles"
-							local cacheKey = format("%s:%d:%d:%d:%d:%s:%s", info.drawn, x0, x1, y0, y1, overlayKey, tintKey)
 							local cached = MinimapLayer.placeCache[source.id]
-							local reuse = cached ~= nil and cached.key == cacheKey
+							local reuse = cached ~= nil and cached.drawn == info.drawn and cached.x0 == x0 and cached.x1 == x1 and cached.y0 == y0 and cached.y1 == y1 and cached.overlayKey == overlayKey and cached.tintKey == tintKey
 							if reuse then
 								for key in pairs(cached.wanted) do
 									if not MinimapLayer.active[key] then
@@ -3013,7 +3027,13 @@ function MinimapLayer.Update()
 
 							if not reuse then
 								MinimapLayer.placeCache[source.id] = {
-									["key"] = cacheKey,
+									["drawn"] = info.drawn,
+									["x0"] = x0,
+									["x1"] = x1,
+									["y0"] = y0,
+									["y1"] = y1,
+									["overlayKey"] = overlayKey,
+									["tintKey"] = tintKey,
 									["wanted"] = sourceWanted
 								}
 							end
@@ -3130,7 +3150,7 @@ function MapUtils:PrintMinimapTileDebug()
 					tinsert(samples, tostring(instance))
 				end
 
-				MinimapLayer.DebugLine(format("source %s: map %s instance %s data %s, transform %s, px/tile %s, share %s, %s, drawn %s", tostring(source.id), tostring(source.mapID), tostring(source.instance), tostring(MinimapLayer.data[source.instance] ~= nil), tostring(info.transform), info.tilePixels and format("%.1f", info.tilePixels) or "-", info.share and format("%.2f", info.share) or "-", info.range or "no range", tostring(info.drawn or false)))
+				MinimapLayer.DebugLine(format("source %s: map %s instance %s data %s, transform %s, px/tile %s, share %s, %s, drawn %s", tostring(source.id), tostring(source.mapID), tostring(source.instance), tostring(MinimapLayer.data[source.instance] ~= nil), tostring(info.transform), info.tilePixels and format("%.1f", info.tilePixels) or "-", info.share and format("%.2f", info.share) or "-", info.x0 and format("x %d-%d y %d-%d (%d)", info.x0, info.x1, info.y0, info.y1, info.count) or "no range", tostring(info.drawn or false)))
 				MinimapLayer.DebugLine("  sample instances: " .. table.concat(samples, ","))
 				local transform = MinimapLayer.transforms[source.id]
 				if transform then MinimapLayer.DebugLine(format("  transform %.6g %.6g %.6g %.6g %.6g %.6g", transform[1], transform[2], transform[3], transform[4], transform[5], transform[6])) end
