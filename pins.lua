@@ -2995,6 +2995,13 @@ local worldConvergences = nil
 PinCache.worldByItem = {}
 PinCache.worldView = {}
 
+function PinCache.ApplyWorldLayout(pin, child, scale)
+	pin.layoutDirty = nil
+	pin:SetSize(pin.layoutSize, pin.layoutSize)
+	if MapUtils.SetCanvasPinScale ~= nil then MapUtils:SetCanvasPinScale(pin, scale) end
+	pin:SetPoint("CENTER", child, "TOPLEFT", pin.worldX, -pin.worldY)
+end
+
 function PinCache.CullWorldPins(child, w, h, baseLevel, layoutChanged)
 	local scroll = WorldMapFrame.ScrollContainer
 	local left, right, top, bottom
@@ -3020,7 +3027,9 @@ function PinCache.CullWorldPins(child, w, h, baseLevel, layoutChanged)
 		pin.baseLevel = baseLevel
 		if visible then
 			if not pin:IsShown() then
-				if pin.rescaleFactor ~= nil and pin.rescaleFactor ~= 1 then
+				if pin.layoutDirty then
+					PinCache.ApplyWorldLayout(pin, child, worldScale)
+				elseif pin.rescaleFactor ~= nil and pin.rescaleFactor ~= 1 then
 					MapUtils:SetCanvasPinScale(pin, worldScale)
 					pin:SetPoint("CENTER", child, "TOPLEFT", x, -y)
 				end
@@ -3178,32 +3187,33 @@ local function UpdateWorldPins()
 			pin:SetAlpha(MapUtils:GetDebugPinAlpha(entry) * (PinCache.IsOwnedLibraryBook(entry) and 0.5 or 1))
 		end
 		local factor = sizeFactors[entry.kind or ""] or MapUtils:GetPinKindSizeFactor(entry.kind)
+		local pinSize
 		if entry.kind == "crossing" or entry.kind == "dungeon" and entry.entrance == "path" then
-			pin:SetSize(dungeonSize * 0.7 * factor, dungeonSize * 0.7 * factor)
+			pinSize = dungeonSize * 0.7 * factor
 		elseif entry.kind == "dungeon" then
 			local sizeIcon = pin.icon == SPLIT_ICON and GetDungeonIcon() or pin.icon
-			local entranceSize = math.min(DUNGEON_ICON_SIZE, GetAtlasWidth(sizeIcon) or DUNGEON_ICON_SIZE) * poiScale / scale * factor
-			pin:SetSize(entranceSize, entranceSize)
+			pinSize = math.min(DUNGEON_ICON_SIZE, GetAtlasWidth(sizeIcon) or DUNGEON_ICON_SIZE) * poiScale / scale * factor
 		elseif entry.kind == "flight" then
-			local flightSize = (GetAtlasWidth(entry.icon) or ICON_SIZE) * poiScale / scale * factor
-			pin:SetSize(flightSize, flightSize)
+			pinSize = (GetAtlasWidth(entry.icon) or ICON_SIZE) * poiScale / scale * factor
 		else
 			local shipScale = pin.icon == TRANSPORT_ICONS["ship"] and SHIP_ICON_SCALE or 1
-			pin:SetSize(size * factor * shipScale, size * factor * shipScale)
+			pinSize = size * factor * shipScale
 		end
 
-		local wasRescaled = pin.rescaleFactor ~= nil and pin.rescaleFactor ~= 1
-		if MapUtils.SetCanvasPinScale ~= nil then MapUtils:SetCanvasPinScale(pin, scale) end
 		local x, y = 0, 0
 		for _, member in ipairs(cluster.items) do
 			x, y = x + member.x, y + member.y
 		end
 		pin.worldX, pin.worldY = w * x / #cluster.items, h * y / #cluster.items
-		pin.worldRadius = math.max(pin:GetWidth(), dungeonSize) / 2 + 3 / scale
-		pin:SetPoint("CENTER", child, "TOPLEFT", pin.worldX, -pin.worldY)
+		pin.worldRadius = math.max(pinSize, dungeonSize) / 2 + 3 / scale
+		pin.layoutSize = pinSize
 		if pin:IsShown() then
+			local wasRescaled = pin.rescaleFactor ~= nil and pin.rescaleFactor ~= 1
+			PinCache.ApplyWorldLayout(pin, child, scale)
 			UpdatePinStyle(pin)
 			if wasRescaled then PinCache.PlaceOutline(pin) end
+		else
+			pin.layoutDirty = true
 		end
 	end
 	PinCache.CullWorldPins(child, w, h, baseLevel, true)

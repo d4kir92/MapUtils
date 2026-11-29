@@ -655,6 +655,18 @@ function Transport.Project(projections, instance, wx, wy)
 	return nil
 end
 
+function Transport.GetViewport(canvas, w, h)
+	local scroll = WorldMapFrame.ScrollContainer
+	if scroll == nil or MapUtils.GetCanvasScroll == nil then return nil end
+	local x, y = MapUtils:GetCanvasScroll(scroll)
+	local canvasScale = canvas:GetEffectiveScale()
+	if x == nil or y == nil or canvasScale == nil or canvasScale <= 0 then return nil end
+	local ratio = scroll:GetEffectiveScale() / canvasScale
+	local margin = 32 + Transport.iconSize
+
+	return x, y, (scroll:GetWidth() / 2 + margin) * ratio / w, (scroll:GetHeight() / 2 + margin) * ratio / h
+end
+
 function Transport.UpdateWorld()
 	local shown = 0
 	local canvas = WorldMapFrame ~= nil and WorldMapFrame:IsShown() and Transport.GetCanvas() or nil
@@ -664,10 +676,12 @@ function Transport.UpdateWorld()
 		local w, h = canvas:GetWidth(), canvas:GetHeight()
 		if w ~= nil and h ~= nil and w > 0 and h > 0 then
 			local size = Transport.iconSize / scale * MapUtils:GetPinSizeFactor("VESSELWORLDMAPPINS")
+			local viewX, viewY, halfU, halfV = Transport.GetViewport(canvas, w, h)
 			for id, route in pairs(Transport.GetRoutes()) do
 				local instance, wx, wy, angle, zoning = Transport.GetWorldMapPosition(id)
 				local mx, my = nil, nil
 				if instance ~= nil then mx, my = Transport.Project(projections, instance, wx, wy) end
+				if mx ~= nil and viewX ~= nil and (math.abs(mx - viewX) > halfU or math.abs(my - viewY) > halfV) then mx = nil end
 				if mx ~= nil then
 					shown = shown + 1
 					local pin = Transport.AcquirePin(Transport.worldPins, shown, canvas)
