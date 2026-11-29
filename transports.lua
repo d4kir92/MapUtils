@@ -453,28 +453,46 @@ end
 
 function Transport.ShowPin(pin, id, route, size, angle, zoning)
 	pin.routeID = id
-	pin:SetSize(size, size)
 	local icon = Transport.media .. (Transport.icons[route.kind] or Transport.icons.ship)
-	if pin.icon ~= icon then
+	local iconChanged = pin.icon ~= icon
+	if iconChanged then
 		pin.texture:SetTexture(icon)
+		for _, texture in ipairs(pin.outline) do
+			texture:SetTexture(icon)
+		end
+
 		pin.icon = icon
 	end
 
-	local rotation = route.kind == "tram" and 0 or angle
-	pin.texture:SetRotation(rotation)
 	local _, physicalHeight = GetPhysicalScreenSize()
 	local effective = pin:GetEffectiveScale()
 	local step = (physicalHeight ~= nil and physicalHeight > 0 and effective > 0) and 768 / physicalHeight / effective or 1
-	for i, texture in ipairs(pin.outline) do
-		local outlineAngle = (i - 1) * math.pi / 4
-		texture:SetTexture(icon)
-		texture:SetRotation(rotation)
-		texture:ClearAllPoints()
-		texture:SetPoint("CENTER", pin, "CENTER", math.floor(math.cos(outlineAngle) + 0.5) * step, math.floor(math.sin(outlineAngle) + 0.5) * step)
-		texture:SetSize(size, size)
+	if pin.layoutSize ~= size or pin.layoutStep ~= step then
+		pin.layoutSize, pin.layoutStep = size, step
+		pin:SetSize(size, size)
+		for i, texture in ipairs(pin.outline) do
+			local outlineAngle = (i - 1) * math.pi / 4
+			texture:ClearAllPoints()
+			texture:SetPoint("CENTER", pin, "CENTER", math.floor(math.cos(outlineAngle) + 0.5) * step, math.floor(math.sin(outlineAngle) + 0.5) * step)
+			texture:SetSize(size, size)
+		end
 	end
 
-	pin:SetAlpha(zoning and 0.45 or 1)
+	local rotation = route.kind == "tram" and 0 or angle or 0
+	if iconChanged or pin.rotation == nil or math.abs(pin.rotation - rotation) > 0.002 then
+		pin.rotation = rotation
+		pin.texture:SetRotation(rotation)
+		for _, texture in ipairs(pin.outline) do
+			texture:SetRotation(rotation)
+		end
+	end
+
+	local alpha = zoning and 0.45 or 1
+	if pin.shownAlpha ~= alpha then
+		pin.shownAlpha = alpha
+		pin:SetAlpha(alpha)
+	end
+
 	pin:ClearAllPoints()
 	pin:Show()
 	if GameTooltip:IsOwned(pin) and GetTime() - (pin.tooltipTime or 0) >= 1 then Transport.RefreshTooltip(pin) end
@@ -655,7 +673,8 @@ function Transport.UpdateWorld()
 					local pin = Transport.AcquirePin(Transport.worldPins, shown, canvas)
 					if MapUtils.SetCanvasPinScale ~= nil then MapUtils:SetCanvasPinScale(pin, scale) end
 					Transport.ShowPin(pin, id, route, size, angle, zoning)
-					pin:SetFrameLevel(canvas:GetFrameLevel() + 2100)
+					local level = canvas:GetFrameLevel() + 2100
+					if pin:GetFrameLevel() ~= level then pin:SetFrameLevel(level) end
 					pin:SetPoint("CENTER", canvas, "TOPLEFT", w * mx, -h * my)
 				end
 			end
@@ -693,7 +712,8 @@ function Transport.UpdateMinimap()
 					shown = shown + 1
 					local pin = Transport.AcquirePin(Transport.minimapPins, shown, Minimap)
 					Transport.ShowPin(pin, id, route, Transport.minimapIconSize, angle - facing, zoning)
-					pin:SetFrameLevel(Minimap:GetFrameLevel() + 12)
+					local level = Minimap:GetFrameLevel() + 12
+					if pin:GetFrameLevel() ~= level then pin:SetFrameLevel(level) end
 					pin:SetPoint("CENTER", Minimap, "CENTER", sx, sy)
 				end
 			end
