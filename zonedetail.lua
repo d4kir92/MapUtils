@@ -1254,19 +1254,31 @@ function base.cull.Set(region, culled)
 	region.cullGuard = false
 end
 
-function base.cull.InView(region, view)
+function base.cull.GetRect(region, view)
 	local rect = region.cullRect
 	if rect == nil or rect.key ~= view.key then
 		local left, bottom, width, height = region:GetRect()
-		if left == nil or width == nil or width <= 0 then return true end
+		if left == nil or width == nil or width <= 0 then return nil end
 		rect = rect or {}
 		rect.key, rect.left, rect.bottom, rect.width, rect.height = view.key, left - view.originX, bottom - view.originY, width, height
 		region.cullRect = rect
 	end
 
-	local left, bottom = rect.left + view.originX, rect.bottom + view.originY
+	return rect.left + view.originX, rect.bottom + view.originY, rect.width, rect.height
+end
 
-	return left < view.right and left + rect.width > view.left and bottom < view.top and bottom + rect.height > view.bottom
+function base.cull.InView(region, view)
+	local left, bottom, width, height = base.cull.GetRect(region, view)
+	if left == nil then return true end
+
+	return left < view.right and left + width > view.left and bottom < view.top and bottom + height > view.bottom
+end
+
+function base.cull.Contains(region, view)
+	local left, bottom, width, height = base.cull.GetRect(region, view)
+	if left == nil then return false end
+
+	return left >= view.left and left + width <= view.right and bottom >= view.bottom and bottom + height <= view.top
 end
 
 function base.cull.Run()
@@ -1361,9 +1373,26 @@ function base.cull.Run()
 				Apply(art.frame)
 			end
 			if not art.frame.culled and (detailed or wasCulled) then
-				for i = 1, art.count do
-					local texture = art.textures[i]
-					if texture then Apply(texture) end
+				if active and base.cull.Contains(art.frame, view) then
+					if art.anyCulled ~= false then
+						for i = 1, art.count do
+							local texture = art.textures[i]
+							if texture and texture.culled then base.cull.Set(texture, false) end
+						end
+
+						art.anyCulled = false
+					end
+				else
+					local anyCulled = false
+					for i = 1, art.count do
+						local texture = art.textures[i]
+						if texture then
+							Apply(texture)
+							if texture.culled then anyCulled = true end
+						end
+					end
+
+					art.anyCulled = anyCulled
 				end
 			end
 		end
@@ -1380,6 +1409,11 @@ local function Build(mode, space)
 	base.cull.layoutVersion = (base.cull.layoutVersion or 0) + 1
 	Preload()
 	ClearAll()
+	for _, list in ipairs({unders, zones, cities}) do
+		for _, art in pairs(list) do
+			art.anyCulled = nil
+		end
+	end
 	for _, entry in pairs(base.continents) do
 		entry.drawn = false
 		for _, texture in pairs(entry.pool) do
