@@ -1226,8 +1226,12 @@ function base.cull.SetWanted(region, shown)
 end
 
 function base.cull.Set(region, culled)
+	if not culled then
+		region.cullAt = nil
+		if not region.culled then return end
+	end
+
 	base.cull.Track(region)
-	if not culled then region.cullAt = nil end
 	if region.culled == culled then return end
 	if culled then
 		local now = GetTime()

@@ -12,6 +12,8 @@ local LibraryBooks = {
 	cache = {},
 	states = {},
 	showDelay = 0.2,
+	eventDelay = 0.5,
+	showRecheck = 30,
 }
 
 MapUtils.LibraryBooks = LibraryBooks
@@ -213,6 +215,28 @@ function LibraryBooks.CheckChanged()
 	MapUtils:RefreshExploredPins()
 end
 
+function LibraryBooks.MarkDirty()
+	LibraryBooks.dirty = true
+	if LibraryBooks.checkPending then return end
+	LibraryBooks.checkPending = true
+	C_Timer.After(
+		LibraryBooks.eventDelay,
+		function()
+			LibraryBooks.checkPending = false
+			LibraryBooks.RunCheck(false)
+		end
+	)
+end
+
+function LibraryBooks.RunCheck(fromShow)
+	local now = GetTime()
+	local stale = LibraryBooks.signature == nil or fromShow and now - (LibraryBooks.lastCheck or 0) >= LibraryBooks.showRecheck
+	if not LibraryBooks.dirty and not stale then return end
+	LibraryBooks.dirty = false
+	LibraryBooks.lastCheck = now
+	LibraryBooks.CheckChanged()
+end
+
 function LibraryBooks.OnMapShow()
 	if LibraryBooks.showPending then return end
 	LibraryBooks.showPending = true
@@ -220,7 +244,7 @@ function LibraryBooks.OnMapShow()
 		LibraryBooks.showDelay,
 		function()
 			LibraryBooks.showPending = false
-			LibraryBooks.CheckChanged()
+			LibraryBooks.RunCheck(true)
 		end
 	)
 end
@@ -243,6 +267,6 @@ LibraryBooks.frame:RegisterEvent("QUEST_LOG_UPDATE")
 LibraryBooks.frame:RegisterEvent("BAG_UPDATE_DELAYED")
 LibraryBooks.frame:RegisterEvent("BANKFRAME_OPENED")
 LibraryBooks.frame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
-LibraryBooks.frame:SetScript("OnEvent", function() LibraryBooks.CheckChanged() end)
+LibraryBooks.frame:SetScript("OnEvent", MapUtils.ProfileEvent("librarybooks OnEvent", function() LibraryBooks.MarkDirty() end))
 if WorldMapFrame ~= nil then WorldMapFrame:HookScript("OnShow", function() LibraryBooks.OnMapShow() end) end
 MapUtils.ProfileTable("LibraryBooks", LibraryBooks)
