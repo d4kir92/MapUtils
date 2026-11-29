@@ -1272,6 +1272,12 @@ end
 function base.cull.Run()
 	local cull = base.cull
 	if container == nil then return end
+	if not WorldMapFrame:IsVisible() then
+		cull.dirty = true
+
+		return
+	end
+
 	local scroll = WorldMapFrame.ScrollContainer
 	local active = container:IsShown() and container.built ~= nil
 	local changed, effective
