@@ -996,19 +996,32 @@ function QG.HidePins()
 	layoutKey = nil
 end
 
+QG.clusterPool = {}
 function QG.BuildClusters(width, height, limit)
-	wipe(clusters)
+	local pool = QG.clusterPool
+	for i = #clusters, 1, -1 do
+		pool[#pool + 1] = clusters[i]
+		clusters[i] = nil
+	end
+
 	wipe(cells)
 	for _, spot in ipairs(spots) do
 		local key = math.floor(spot.x * width / limit) * 100000 + math.floor(spot.y * height / limit)
 		local cluster = cells[key]
 		if cluster == nil then
-			cluster = {
-				["x"] = 0,
-				["y"] = 0,
-				["count"] = 0,
-				["spots"] = {}
-			}
+			cluster = pool[#pool]
+			if cluster ~= nil then
+				pool[#pool] = nil
+				cluster.x, cluster.y, cluster.count = 0, 0, 0
+				wipe(cluster.spots)
+			else
+				cluster = {
+					["x"] = 0,
+					["y"] = 0,
+					["count"] = 0,
+					["spots"] = {}
+				}
+			end
 
 			cells[key] = cluster
 			tinsert(clusters, cluster)
@@ -1041,6 +1054,7 @@ function QG.BuildClusters(width, height, limit)
 					end
 
 					table.remove(clusters, j)
+					pool[#pool + 1] = b
 					merged = true
 				else
 					j = j + 1
