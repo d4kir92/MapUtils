@@ -336,4 +336,4 @@ for _, event in ipairs({"PLAYER_LOGIN", "FRIENDLIST_UPDATE", "BN_FRIEND_INFO_CHA
 	pcall(Friends.frame.RegisterEvent, Friends.frame, event)
 end
 
-Friends.frame:SetScript("OnEvent", Friends.OnEvent)
+Friends.frame:SetScript("OnEvent", MapUtils.ProfileEvent("friends OnEvent", Friends.OnEvent))

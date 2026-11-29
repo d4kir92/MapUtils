@@ -931,6 +931,6 @@ if MapUtils:IsForever() and C_ChatInfo ~= nil and C_ChatInfo.RegisterAddonMessag
 	C_ChatInfo.RegisterAddonMessagePrefix(Convergence.prefix)
 	Convergence.commFrame = CreateFrame("FRAME")
 	Convergence.commFrame:RegisterEvent("CHAT_MSG_ADDON")
-	Convergence.commFrame:SetScript("OnEvent", function(_, _, prefix, message, _, sender) Convergence.OnAddonMessage(prefix, message, sender) end)
+	Convergence.commFrame:SetScript("OnEvent", MapUtils.ProfileEvent("convergences OnEvent", function(_, _, prefix, message, _, sender) Convergence.OnAddonMessage(prefix, message, sender) end))
 end
 MapUtils.ProfileTable("Convergence", Convergence)

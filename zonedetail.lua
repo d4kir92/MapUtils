@@ -925,25 +925,64 @@ local function PreloadMap(mapID)
 	end
 end
 
-local function Preload()
-	if preload.done then return end
+function preload.Start(parent)
 	preload.done = true
-	preload.frame = CreateFrame("FRAME", nil, WorldMapFrame.ScrollContainer)
+	preload.frame = CreateFrame("FRAME", nil, parent)
 	preload.frame:SetSize(1, 1)
 	preload.frame:SetPoint("TOPLEFT")
 	preload.frame:EnableMouse(false)
 	preload.files = {}
-	PreloadMap(WORLD)
+	local queue = {WORLD}
 	for _, continentID in ipairs(CONTINENTS) do
-		if SPACE_OF[continentID] == continentID then PreloadMap(continentID) end
-		local children = C_Map.GetMapChildrenInfo(continentID, Enum.UIMapType.Zone, false)
-		if children ~= nil then
-			for _, child in ipairs(children) do
-				PreloadMap(child.mapID)
-			end
+		if SPACE_OF[continentID] == continentID then tinsert(queue, continentID) end
+		for _, child in ipairs(C_Map.GetMapChildrenInfo(continentID, Enum.UIMapType.Zone, false) or {}) do
+			tinsert(queue, child.mapID)
 		end
 	end
 
+	preload.queue, preload.index = queue, 0
+end
+
+function preload.Step(count)
+	local queue = preload.queue
+	if queue == nil then return true end
+	for _ = 1, count do
+		preload.index = preload.index + 1
+		local mapID = queue[preload.index]
+		if mapID == nil then
+			preload.queue = nil
+			preload.Watch()
+
+			return true
+		end
+
+		PreloadMap(mapID)
+	end
+
+	return false
+end
+
+function preload.Prewarm()
+	if preload.done then return end
+	if InCombatLockdown() or WorldMapFrame == nil or WorldMapFrame.ScrollContainer == nil then
+		C_Timer.After(5, preload.Prewarm)
+
+		return
+	end
+
+	preload.Start(UIParent)
+	preload.frame:SetScript("OnUpdate", function() preload.Step(2) end)
+end
+
+local function Preload()
+	if not preload.done then preload.Start(WorldMapFrame.ScrollContainer) end
+	local finished = false
+	repeat
+		finished = preload.Step(50)
+	until finished
+end
+
+function preload.Watch()
 	local started, elapsed = GetTime(), 0
 	preload.frame:SetScript("OnUpdate", function(self, delta)
 		elapsed = elapsed + delta
@@ -1579,6 +1618,8 @@ function base.fade.Update()
 	base.fade.Apply()
 end
 
+base.fade.Update = MapUtils.Profile("ZoneDetail.Fade", base.fade.Update)
+
 local function Update(force)
 	if container == nil then return end
 	local mapID = WorldMapFrame:GetMapID()
@@ -1630,7 +1671,8 @@ local function Update(force)
 	if MapUtils.zoneSwitching then return end
 	base.fade.Update()
 	MinimapLayer.Update()
-	base.cull.Run()
+	local cull = base.cull.RunProfiled or base.cull.Run
+	cull()
 end
 
 function MapUtils:TogglePreloadVisible()
@@ -1644,7 +1686,8 @@ function MapUtils:UpdateZoneDetailView()
 	base.fade.Update()
 	MinimapLayer.Update()
 	MinimapLayer.UpdateCityDetail(true)
-	base.cull.Run()
+	local cull = base.cull.RunProfiled or base.cull.Run
+	cull()
 end
 
 function MapUtils:RefreshZoneDetail()
@@ -3299,6 +3342,7 @@ loader:SetScript(
 		end
 
 		Install()
+		if event == "PLAYER_LOGIN" then C_Timer.After(5, MapUtils.Profile("ZoneDetail.Prewarm", preload.Prewarm)) end
 	end
 )
 MapUtils.ProfileTable("MinimapLayer", MinimapLayer)
