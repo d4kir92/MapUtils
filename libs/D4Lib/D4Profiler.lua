@@ -1416,8 +1416,10 @@ function Profiler.CreateUI()
 	window.toggle = Profiler.CreateButton(content, "Start", 90, function()
 		if Profiler.active then
 			Profiler.Stop()
+			D4:INFO("Profiler stopped. Use " .. Profiler.GetCommand() .. " report to copy the report.")
 		else
 			Profiler.Start()
+			D4:INFO("Profiler started. Use " .. Profiler.GetCommand() .. " stop to finish and copy the report.")
 		end
 	end)
 	window.toggle:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -4)
@@ -1569,6 +1571,7 @@ end
 
 function D4:StopProfiler()
 	Profiler.Stop()
+	D4:INFO("Profiler stopped. Report window opened.")
 	D4:ShowProfilerReport()
 end
 
