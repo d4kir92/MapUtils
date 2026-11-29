@@ -104,6 +104,7 @@ Addon.INSTANCEMAPPINS = {
         {"level", 0.765, 0.570, 2959, true},
         {"boss", 0.545, 0.510, 247126}, -- Atrexis the Grave Knight
         {"boss", 0.680, 0.180, 247032}, -- Lyn the Ignored
+        {"queststart", 0.377, 0.600, 96987}, -- Opportunistic Education
     },
     [213] = { -- Ragefire Chasm
         {"entrance", 0.611, 0.072},
