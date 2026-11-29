@@ -60,6 +60,7 @@ data\forever\instances.lua
 data\classic\transports.lua
 data\forever\transports.lua
 core.lua
+textures.lua
 pinvisibility.lua
 comm.lua
 pins.lua
