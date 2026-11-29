@@ -3262,6 +3262,20 @@ function base.UpdateHover()
 	texture:Show()
 end
 
+base.viewWatch = {state = {}, recheck = 0.25}
+function base.ViewChanged()
+	local watch = base.viewWatch
+	local scroll = WorldMapFrame.ScrollContainer
+	local now = GetTime()
+	local x, y = MapUtils:GetCanvasScroll(scroll)
+	local width, height = scroll:GetSize()
+	local changed = base.Changed(watch.state, WorldMapFrame:GetMapID(), MapUtils:GetCanvasScale(scroll) or 0, x or 0, y or 0, width or 0, height or 0, container ~= nil and container:IsShown() or false, container ~= nil and container.signature or false, container ~= nil and container.built or false)
+	if not changed and watch.lastRun ~= nil and now - watch.lastRun < watch.recheck then return false end
+	watch.lastRun = now
+
+	return true
+end
+
 local function Install()
 	if hooked then return true end
 	if WorldMapFrame == nil or WorldMapFrame.ScrollContainer == nil or WorldMapFrame.ScrollContainer.Child == nil then return false end
@@ -3332,9 +3346,12 @@ local function Install()
 	WorldMapFrame.ScrollContainer:HookScript(
 		"OnUpdate",
 		MapUtils.Profile("zonedetail OnUpdate", function()
-			base.fade.Update()
-			MinimapLayer.Update()
-			MinimapLayer.UpdateCityDetail()
+			if base.ViewChanged() or MinimapLayer.waitSince ~= nil then
+				base.fade.Update()
+				MinimapLayer.Update()
+				MinimapLayer.UpdateCityDetail()
+			end
+
 			SyncBlizzardArt()
 			base.cull.RunProfiled()
 			base.UpdateHoverProfiled()

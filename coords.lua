@@ -323,7 +323,13 @@ local function InitCoords()
 		state.last = {}
 		state.optionsTime = -1
 	end)
-	updater:SetScript("OnUpdate", MapUtils.Profile("coords OnUpdate", function() MapUtils:RefreshCoords() end))
+	updater.elapsed = 0
+	updater:SetScript("OnUpdate", MapUtils.Profile("coords OnUpdate", function(_, elapsed)
+		updater.elapsed = updater.elapsed + (elapsed or 0)
+		if state.widget and updater.elapsed < 0.05 then return end
+		updater.elapsed = 0
+		MapUtils:RefreshCoords()
+	end))
 end
 
 local events = CreateFrame("Frame")
