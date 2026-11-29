@@ -181,6 +181,7 @@ MapUtils:SetupProfiler({
 	end,
 	focus = function() return WorldMapFrame ~= nil and WorldMapFrame:IsShown() end,
 	focusLabel = "the map is open",
+	idleLabel = "the map is closed",
 	reportLines = Render.ReportLines,
 	skipLabels = {"SmoothZoom.CanPan"},
 	skipMethods = {"ToggleProfilerTextureCount", "RegisterRenderLayer", "ToggleRenderProfiler", "RunRenderBenchmark"},

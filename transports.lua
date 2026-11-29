@@ -45,6 +45,7 @@ local Transport = {
 	dockRadius = 150,
 	dockTolerance = 15,
 	interval = 0.1,
+	idleInterval = 0.5,
 	triggerInterval = 0.5,
 	triggerCooldown = 25,
 	windowMax = 7.0,
@@ -211,9 +212,12 @@ end
 
 function Transport.GetStore()
 	if type(MAUTTAB) ~= "table" then return nil end
+	local cache = Transport.storeCache
+	if cache ~= nil and cache.db == MAUTTAB and cache.sync == MAUTTAB.TRANSPORTSYNC and cache.sync ~= nil and cache.sync[cache.flavor] == cache.store then return cache.store end
 	if type(MAUTTAB.TRANSPORTSYNC) ~= "table" then MAUTTAB.TRANSPORTSYNC = {} end
 	local flavor = MapUtils:GetFlavor() or "unknown"
 	if type(MAUTTAB.TRANSPORTSYNC[flavor]) ~= "table" then MAUTTAB.TRANSPORTSYNC[flavor] = {} end
+	Transport.storeCache = {db = MAUTTAB, sync = MAUTTAB.TRANSPORTSYNC, flavor = flavor, store = MAUTTAB.TRANSPORTSYNC[flavor]}
 
 	return MAUTTAB.TRANSPORTSYNC[flavor]
 end
@@ -735,16 +739,21 @@ function Transport.UpdateMinimap()
 	end
 
 	Transport.HideFrom(Transport.minimapPins, shown + 1)
+	Transport.minimapIdle = shown == 0
 end
 
-function Transport.CreateUpdater(parent, callback)
+function Transport.GetMinimapInterval()
+	return Transport.minimapIdle and Transport.idleInterval or Transport.interval
+end
+
+function Transport.CreateUpdater(parent, callback, getInterval)
 	local updater = CreateFrame("FRAME", nil, parent)
 	updater.elapsed = 0
 	updater:SetScript(
 		"OnUpdate",
 		function(self, elapsed)
 			self.elapsed = self.elapsed + elapsed
-			if self.elapsed < Transport.interval then return end
+			if self.elapsed < (getInterval ~= nil and getInterval() or Transport.interval) then return end
 			self.elapsed = 0
 			callback()
 		end
@@ -776,7 +785,7 @@ function Transport.CreateUpdaters()
 		)
 	end
 
-	if Minimap ~= nil then Transport.CreateUpdater(Minimap, MapUtils.Profile("transports UpdateMinimap", Transport.UpdateMinimap)) end
+	if Minimap ~= nil then Transport.CreateUpdater(Minimap, MapUtils.Profile("transports UpdateMinimap", Transport.UpdateMinimap), Transport.GetMinimapInterval) end
 end
 
 function MapUtils:RefreshTransports()

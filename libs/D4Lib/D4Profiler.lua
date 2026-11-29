@@ -191,6 +191,11 @@ function Profiler.Record(label, kind, total, own, memTotal, memOwn, collected)
 		stat.focusSelf = (stat.focusSelf or 0) + own
 		stat.focusTotal = (stat.focusTotal or 0) + total
 		if total > (stat.focusPeak or 0) then stat.focusPeak = total end
+	else
+		stat.idleCalls = (stat.idleCalls or 0) + 1
+		stat.idleSelf = (stat.idleSelf or 0) + own
+		stat.idleTotal = (stat.idleTotal or 0) + total
+		if total > (stat.idlePeak or 0) then stat.idlePeak = total end
 	end
 
 	if collected then
@@ -677,6 +682,11 @@ function Profiler.OnUpdate(_, delta)
 	Profiler.frames = Profiler.frames + 1
 	Profiler.frameSum = Profiler.frameSum + lua
 	if lua > Profiler.framePeak then Profiler.framePeak = lua end
+	local focusKey = Profiler.focusActive and "focus" or "idle"
+	Profiler.focusFrames = Profiler.focusFrames or {}
+	Profiler.focusSeconds = Profiler.focusSeconds or {}
+	Profiler.focusFrames[focusKey] = (Profiler.focusFrames[focusKey] or 0) + 1
+	Profiler.focusSeconds[focusKey] = (Profiler.focusSeconds[focusKey] or 0) + (delta or 0)
 
 	local key = Profiler.GetStateKey()
 	local state = Profiler.states[key]
@@ -734,6 +744,8 @@ function Profiler.Reset()
 	wipe(Profiler.stats)
 	wipe(Profiler.frameSelf)
 	wipe(Profiler.history)
+	Profiler.focusFrames = {}
+	Profiler.focusSeconds = {}
 	Profiler.historyIndex = 0
 	Profiler.historyCount = 0
 	Profiler.frames = 0
@@ -776,6 +788,9 @@ function Profiler.Start()
 	if Profiler.blizzardBase == nil then Profiler.CaptureBlizzardBase() end
 	Profiler.startedAt = GetTime()
 	Profiler.active = true
+	Profiler.internal = false
+	Profiler.Calibrate()
+	Profiler.internal = true
 	if Profiler.ticker == nil then
 		Profiler.ticker = CreateFrame("Frame")
 		Profiler.ticker:SetScript("OnUpdate", Profiler.OnUpdate)
@@ -963,22 +978,73 @@ function Profiler.LibLines(lines, list, duration, selfSum)
 	end
 end
 
-function Profiler.FocusLines(lines)
-	local label = Profiler.options.focusLabel
-	if type(Profiler.options.focus) ~= "function" then return end
+function Profiler.FocusSection(lines, label, prefix)
+	local selfKey, callsKey, totalKey, peakKey = prefix .. "Self", prefix .. "Calls", prefix .. "Total", prefix .. "Peak"
 	local list = {}
 	for _, stat in pairs(Profiler.stats) do
-		if (stat.focusSelf or 0) > 0 then tinsert(list, stat) end
+		if (stat[selfKey] or 0) > 0 then tinsert(list, stat) end
 	end
 
 	if #list == 0 then return end
-	table.sort(list, function(a, b) return a.focusSelf > b.focusSelf end)
+	table.sort(list, function(a, b) return a[selfKey] > b[selfKey] end)
+	local duration = Profiler.GetDuration()
+	local frames = Profiler.focusFrames and Profiler.focusFrames[prefix] or 0
+	local seconds = Profiler.focusSeconds and Profiler.focusSeconds[prefix] or 0
+	local selfSum = 0
+	for _, stat in ipairs(list) do
+		selfSum = selfSum + stat[selfKey]
+	end
+
 	tinsert(lines, "")
-	tinsert(lines, format("Top functions while %s by self ms (calls / total / self / avg / peak):", tostring(label or "focused")))
+	tinsert(lines, format("Top functions while %s by self ms (%d frames, %.1f s, %.3f ms/frame, %.2f ms/s; calls / total / self / avg / peak / self ms/s):", tostring(label), frames, seconds, frames > 0 and selfSum / frames or 0, seconds > 0 and selfSum / seconds or 0))
 	for i = 1, math.min(15, #list) do
 		local stat = list[i]
-		tinsert(lines, format("  %-38s %7d %9.2f %9.2f %7.3f %7.2f", stat.label, stat.focusCalls, stat.focusTotal or 0, stat.focusSelf, (stat.focusTotal or 0) / stat.focusCalls, stat.focusPeak or 0))
+		local calls = stat[callsKey] or 0
+		tinsert(lines, format("  %-38s %7d %9.2f %9.2f %7.3f %7.2f %7.3f", stat.label, calls, stat[totalKey] or 0, stat[selfKey], calls > 0 and (stat[totalKey] or 0) / calls or 0, stat[peakKey] or 0, seconds > 0 and stat[selfKey] / seconds or (duration > 0 and stat[selfKey] / duration or 0)))
 	end
+end
+
+function Profiler.FocusLines(lines)
+	if type(Profiler.options.focus) ~= "function" then return end
+	Profiler.FocusSection(lines, Profiler.options.focusLabel or "focused", "focus")
+	Profiler.FocusSection(lines, Profiler.options.idleLabel or "not focused", "idle")
+end
+
+function Profiler.Calibrate()
+	if Profiler.callOverhead ~= nil then return end
+	local label = "__D4ProfilerCalibrate"
+	local noop = function() end
+	local wrapped = Profiler.Wrap(label, "method", noop)
+	local frameTotal, frameSelf = Profiler.frameTotal, Profiler.frameSelf[label]
+	local count = 2000
+	local start = debugprofilestop()
+	for _ = 1, count do
+		noop()
+	end
+
+	local plain = debugprofilestop() - start
+	start = debugprofilestop()
+	for _ = 1, count do
+		wrapped()
+	end
+
+	local timed = debugprofilestop() - start
+	Profiler.stats[label] = nil
+	Profiler.frameSelf[label] = frameSelf
+	Profiler.frameTotal = frameTotal
+	Profiler.callOverhead = math.max(0, (timed - plain) / count)
+end
+
+function Profiler.OverheadLine(lines, duration, selfSum)
+	if Profiler.callOverhead == nil then return end
+	local calls = 0
+	for _, stat in pairs(Profiler.stats) do
+		calls = calls + stat.calls
+	end
+
+	local overhead = calls * Profiler.callOverhead
+	local real = math.max(0, selfSum - overhead)
+	tinsert(lines, format("Profiler overhead (estimate): %.2f us per wrapped call x %d calls = %.2f ms (%.2f ms/s) | Addon Lua without profiler ~%.2f ms (%.2f ms/s, %.3f ms/frame)", Profiler.callOverhead * 1000, calls, overhead, duration > 0 and overhead / duration or 0, real, duration > 0 and real / duration or 0, Profiler.frames > 0 and real / Profiler.frames or 0))
 end
 
 function Profiler.SpikeLines(lines)
@@ -1019,6 +1085,7 @@ function Profiler.BuildReport()
 	local avgFrame = Profiler.frames > 0 and (Profiler.frameSum / Profiler.frames) or 0
 	local avgFps = duration > 0 and (Profiler.frames / duration) or 0
 	tinsert(lines, format("Duration: %.1f s | Frames: %d (%.1f fps) | Measured Lua: %.2f ms (%.2f ms/s = ~%.2f%% CPU) | Per frame: avg %.3f ms, peak %.2f ms", duration, Profiler.frames, avgFps, selfSum, msPerSec, cpuPct, avgFrame, Profiler.framePeak))
+	Profiler.OverheadLine(lines, duration, selfSum)
 
 	local memLine = format("Lua total mem: %.1f MB", collectgarbage("count") / 1024)
 	if curAddonMem ~= nil then
