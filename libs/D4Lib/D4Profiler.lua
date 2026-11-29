@@ -29,6 +29,7 @@ local Profiler = {
 	skip = {
 		Profile = true,
 		ProfileEvent = true,
+		ProfileLap = true,
 		ProfileTable = true,
 		Profiler = true,
 		ToggleProfiler = true,
@@ -256,6 +257,18 @@ function D4.Profile(label, fn)
 	Profiler.entryWrappers[wrapped] = true
 
 	return wrapped
+end
+
+function D4.ProfileLap(label)
+	local lap = Profiler.lap
+	if lap ~= nil then
+		Profiler.lap = nil
+		Profiler.Finish(lap[1], "method", lap[2], lap[3], lap[4])
+	end
+
+	if label == nil or not Profiler.active or Profiler.internal then return end
+	local prevDepth, startMem, start = Profiler.Begin()
+	Profiler.lap = {label, prevDepth, startMem, start}
 end
 
 function D4.ProfileEvent(prefix, fn)
