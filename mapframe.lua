@@ -1807,14 +1807,10 @@ function SmoothZoom.SetView(container, scale, x, y, targetScale, targetX, target
 		local childW, childH = container.Child:GetSize()
 		local viewW, viewH = container:GetSize()
 		SmoothZoom.ApplyCView(container, scale, x, y, childW, childH, viewW, viewH)
-		SmoothZoom.view = {
-			["mapID"] = container.mapID,
-			["scale"] = scale,
-			["x"] = x,
-			["y"] = y,
-			["width"] = viewW,
-			["height"] = viewH,
-		}
+		local view = SmoothZoom.viewStore or {}
+		SmoothZoom.viewStore = view
+		view.mapID, view.scale, view.x, view.y, view.width, view.height = container.mapID, scale, x, y, viewW, viewH
+		SmoothZoom.view = view
 		if MapUtils.RescaleCanvasPins ~= nil then MapUtils:RescaleCanvasPins() end
 		if SmoothZoom.viewMapID ~= container.mapID then
 			SmoothZoom.viewMapID = container.mapID

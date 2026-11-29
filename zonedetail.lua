@@ -1179,8 +1179,18 @@ base.cull = {
 	interval = 0.1,
 	hideDelay = 0.3,
 	switchWindow = 0.6,
-	minZonePixels = 12
+	minZonePixels = 12,
+	viewRect = {},
+	lists = {unders, zones, cities}
 }
+
+function base.cull.Apply(region, active, view)
+	if active then
+		base.cull.Set(region, not base.cull.InView(region, view))
+	elseif region.culled then
+		base.cull.Set(region, false)
+	end
+end
 
 function base.cull.Track(region)
 	if region.cullHooked then return end
@@ -1326,25 +1336,18 @@ function base.cull.Run()
 			local ratio = scroll:GetEffectiveScale() / effective
 			cull.rectState = cull.rectState or {}
 			if base.Changed(cull.rectState, cull.layoutVersion or 0) then cull.rectVersion = (cull.rectVersion or 0) + 1 end
-			view = {
-				left = (left - margin) * ratio,
-				right = (left + width + margin) * ratio,
-				bottom = (bottom - margin) * ratio,
-				top = (bottom + height + margin) * ratio,
-				originX = container:GetLeft() or 0,
-				originY = container:GetBottom() or 0,
-				key = cull.rectVersion or 0
-			}
+			view = cull.viewRect
+			view.left = (left - margin) * ratio
+			view.right = (left + width + margin) * ratio
+			view.bottom = (bottom - margin) * ratio
+			view.top = (bottom + height + margin) * ratio
+			view.originX = container:GetLeft() or 0
+			view.originY = container:GetBottom() or 0
+			view.key = cull.rectVersion or 0
 		end
 	end
 
-	local function Apply(region)
-		if active then
-			base.cull.Set(region, not base.cull.InView(region, view))
-		elseif region.culled then
-			base.cull.Set(region, false)
-		end
-	end
+	local Apply = cull.Apply
 
 	if detailed then
 		for _, entry in pairs(base.continents) do
@@ -1363,14 +1366,14 @@ function base.cull.Run()
 	end
 
 	local full = active and container.built == MODE_FULL
-	for index, list in ipairs({unders, zones, cities}) do
+	for index, list in ipairs(cull.lists) do
 		for _, art in pairs(list) do
 			local wasCulled = art.frame.culled
 			local continent = full and index < 3 and art.continent
 			if continent and continent.drawn and art.frame:GetWidth() * effective < cull.minZonePixels then
 				base.cull.Set(art.frame, true)
 			else
-				Apply(art.frame)
+				Apply(art.frame, active, view)
 			end
 			if not art.frame.culled and (detailed or wasCulled) then
 				if active and base.cull.Contains(art.frame, view) then
@@ -1387,7 +1390,7 @@ function base.cull.Run()
 					for i = 1, art.count do
 						local texture = art.textures[i]
 						if texture then
-							Apply(texture)
+							Apply(texture, active, view)
 							if texture.culled then anyCulled = true end
 						end
 					end
