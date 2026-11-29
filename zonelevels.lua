@@ -133,6 +133,8 @@ local ZoneInfo = {
 	justify = "LEFT",
 	levelCache = {},
 	state = {},
+	quick = {time = 0},
+	quickRecheck = 0.25,
 	fishingIcon = "|TInterface\\Icons\\Trade_Fishing:14:14:0:-2:64:64:5:59:5:59|t ",
 }
 
@@ -387,6 +389,10 @@ function ZoneInfo.Update()
 	local label = ZoneInfo.label
 	local labelInfo = label and label.GetHighestPriorityLabelInfo and label:GetHighestPriorityLabelInfo()
 	local container = WorldMapFrame.ScrollContainer
+	local now, cursorX, cursorY = GetTime(), GetCursorPosition()
+	local quick = ZoneInfo.quick
+	if ZoneInfo.key ~= nil and quick.cursorX == cursorX and quick.cursorY == cursorY and quick.mapID == WorldMapFrame:GetMapID() and quick.label == labelInfo and quick.name == (labelInfo and labelInfo.name) and now - quick.time < ZoneInfo.quickRecheck then return end
+	quick.cursorX, quick.cursorY, quick.mapID, quick.label, quick.name, quick.time = cursorX, cursorY, WorldMapFrame:GetMapID(), labelInfo, labelInfo and labelInfo.name, now
 	local x, y = ZoneInfo.CursorPosition()
 	local changed = ZoneInfo.Changed(WorldMapFrame:GetMapID(), container ~= nil and container:IsMouseOver(), x, y, labelInfo or false, labelInfo and labelInfo.name or false, MapUtils.IsMapEditMode ~= nil and MapUtils:IsMapEditMode() or false, MapUtils:GetConfig("ZONELEVELS", true), MapUtils:GetConfig("ZONERECLEVELS", true), MapUtils:GetConfig("FISHINGLEVELS", true), MapUtils:GetConfig("LEGACYPROGRESS", true), MapUtils.GetLegacyProgressVersion ~= nil and MapUtils:GetLegacyProgressVersion() or 0)
 	if not changed and ZoneInfo.key ~= nil then return end

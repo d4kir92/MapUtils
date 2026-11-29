@@ -197,12 +197,30 @@ function Transport.Decode(route)
 	return d
 end
 
-function Transport.Init()
-	for id, route in pairs(Transport.GetRoutes()) do
-		Transport.decoded[id] = Transport.Decode(route)
+function Transport.DecodeNext()
+	local queue = Transport.decodeQueue
+	if queue == nil then return end
+	local id = tremove(queue)
+	local route = id ~= nil and Transport.GetRoutes()[id] or nil
+	if route ~= nil and Transport.decoded[id] == nil then Transport.decoded[id] = Transport.Decode(route) end
+	if #queue == 0 then
+		Transport.decodeQueue = nil
+
+		return
 	end
 
-	if next(Transport.decoded) == nil then return end
+	C_Timer.After(0, Transport.DecodeNext)
+end
+
+function Transport.Init()
+	local queue = {}
+	for id in pairs(Transport.GetRoutes()) do
+		tinsert(queue, id)
+	end
+
+	if #queue == 0 then return end
+	Transport.decodeQueue = queue
+	C_Timer.After(0, Transport.DecodeNext)
 	Transport.CalibrateClock()
 	C_Timer.NewTicker(Transport.triggerInterval, MapUtils.Profile("transports CheckTriggers", Transport.CheckTriggers))
 	if MapUtils.Comm ~= nil then MapUtils.Comm.Register("T", Transport.OnMessage) end

@@ -3352,7 +3352,8 @@ local function Install()
 	WorldMapFrame.ScrollContainer:HookScript(
 		"OnUpdate",
 		MapUtils.Profile("zonedetail OnUpdate", function()
-			if base.ViewChanged() or MinimapLayer.waitSince ~= nil then
+			local viewChanged = base.ViewChanged()
+			if viewChanged or MinimapLayer.waitSince ~= nil then
 				base.fade.Update()
 				MinimapLayer.Update()
 				MinimapLayer.UpdateCityDetail()
@@ -3360,7 +3361,11 @@ local function Install()
 
 			SyncBlizzardArt()
 			base.cull.RunProfiled()
-			base.UpdateHoverProfiled()
+			local cursorX, cursorY = GetCursorPosition()
+			if viewChanged or cursorX ~= base.cursorX or cursorY ~= base.cursorY then
+				base.cursorX, base.cursorY = cursorX, cursorY
+				base.UpdateHoverProfiled()
+			end
 		end)
 	)
 
