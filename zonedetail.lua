@@ -1255,10 +1255,18 @@ function base.cull.Set(region, culled)
 end
 
 function base.cull.InView(region, view)
-	local left, bottom, width, height = region:GetRect()
-	if left == nil or width == nil or width <= 0 then return true end
+	local rect = region.cullRect
+	if rect == nil or rect.key ~= view.key then
+		local left, bottom, width, height = region:GetRect()
+		if left == nil or width == nil or width <= 0 then return true end
+		rect = rect or {}
+		rect.key, rect.left, rect.bottom, rect.width, rect.height = view.key, left - view.originX, bottom - view.originY, width, height
+		region.cullRect = rect
+	end
 
-	return left < view.right and left + width > view.left and bottom < view.top and bottom + height > view.bottom
+	local left, bottom = rect.left + view.originX, rect.bottom + view.originY
+
+	return left < view.right and left + rect.width > view.left and bottom < view.top and bottom + rect.height > view.bottom
 end
 
 function base.cull.Run()
@@ -1298,11 +1306,16 @@ function base.cull.Run()
 		else
 			local margin = math.max(cull.margin, math.max(width, height) * cull.marginShare)
 			local ratio = scroll:GetEffectiveScale() / effective
+			cull.rectState = cull.rectState or {}
+			if base.Changed(cull.rectState, effective, container.signature, cull.layoutVersion or 0) then cull.rectVersion = (cull.rectVersion or 0) + 1 end
 			view = {
 				left = (left - margin) * ratio,
 				right = (left + width + margin) * ratio,
 				bottom = (bottom - margin) * ratio,
-				top = (bottom + height + margin) * ratio
+				top = (bottom + height + margin) * ratio,
+				originX = container:GetLeft() or 0,
+				originY = container:GetBottom() or 0,
+				key = cull.rectVersion or 0
 			}
 		end
 	end
@@ -1358,6 +1371,7 @@ local function GetCityHostRect(mapID)
 end
 
 local function Build(mode, space)
+	base.cull.layoutVersion = (base.cull.layoutVersion or 0) + 1
 	Preload()
 	ClearAll()
 	for _, entry in pairs(base.continents) do
@@ -1433,6 +1447,7 @@ local function GetHostRect(mapID)
 end
 
 local function Layout(mapID, width, height)
+	base.cull.layoutVersion = (base.cull.layoutVersion or 0) + 1
 	local left, right, top = DrawnRect(width, height, GetHostRect(mapID))
 	if left == nil or container.refWidth == nil then return false end
 	local scale = (right - left) * width / container.refWidth

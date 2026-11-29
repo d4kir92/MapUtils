@@ -263,7 +263,6 @@ MapUtils:RegisterSharedSettings({
 LibraryBooks.frame = CreateFrame("Frame")
 LibraryBooks.frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 LibraryBooks.frame:RegisterEvent("QUEST_TURNED_IN")
-LibraryBooks.frame:RegisterEvent("QUEST_LOG_UPDATE")
 LibraryBooks.frame:RegisterEvent("BAG_UPDATE_DELAYED")
 LibraryBooks.frame:RegisterEvent("BANKFRAME_OPENED")
 LibraryBooks.frame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
