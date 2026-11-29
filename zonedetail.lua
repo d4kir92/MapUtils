@@ -1313,7 +1313,7 @@ function base.cull.Run()
 			local margin = math.max(cull.margin, math.max(width, height) * cull.marginShare)
 			local ratio = scroll:GetEffectiveScale() / effective
 			cull.rectState = cull.rectState or {}
-			if base.Changed(cull.rectState, effective, container.signature, cull.layoutVersion or 0) then cull.rectVersion = (cull.rectVersion or 0) + 1 end
+			if base.Changed(cull.rectState, cull.layoutVersion or 0) then cull.rectVersion = (cull.rectVersion or 0) + 1 end
 			view = {
 				left = (left - margin) * ratio,
 				right = (left + width + margin) * ratio,
@@ -1453,7 +1453,6 @@ local function GetHostRect(mapID)
 end
 
 local function Layout(mapID, width, height)
-	base.cull.layoutVersion = (base.cull.layoutVersion or 0) + 1
 	local left, right, top = DrawnRect(width, height, GetHostRect(mapID))
 	if left == nil or container.refWidth == nil then return false end
 	local scale = (right - left) * width / container.refWidth
