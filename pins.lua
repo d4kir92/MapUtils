@@ -4087,8 +4087,9 @@ local function FixSuperTrackedFrame()
 					if IsBlizzardHidden(self) then
 						target = ShouldForceAlpha() and SUPERTRACKED_ALPHA or 0
 					else
-						target = (self.GetTargetAlphaBaseValue ~= nil and self:GetTargetAlphaBaseValue() or 1) * MapUtils:GetWaypointFadeFactor(self)
+						target = self.GetTargetAlphaBaseValue ~= nil and self:GetTargetAlphaBaseValue() or 1
 					end
+					target = target * MapUtils:GetWaypointFadeFactor(self)
 					local current = self._muFadeAlpha or self:GetAlpha()
 					current = current + (target - current) * 0.15
 					self._muFadeAlpha = current
