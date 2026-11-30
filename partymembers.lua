@@ -439,9 +439,9 @@ end
 
 function Party.GetDotSize()
 	local guild = MapUtils.GuildMembers
-	if guild == nil or guild.dotSize == nil then return DOT_SIZE end
-	if guild.levelDotSize ~= nil and guild.GetConfig ~= nil and guild.GetConfig("GUILDMEMBERLEVEL", false) then return guild.levelDotSize end
-	return guild.dotSize
+	if guild == nil or guild.dotSize == nil then return DOT_SIZE * 0.6 end
+	if guild.levelDotSize ~= nil and guild.GetConfig ~= nil and guild.GetConfig("GUILDMEMBERLEVEL", false) then return guild.levelDotSize * 0.6 end
+	return guild.dotSize * 0.6
 end
 
 function Party.HidePins()

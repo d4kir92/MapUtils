@@ -1890,10 +1890,10 @@ end
 
 local playerRow = {}
 
-local function BuildPortraitPin(parent, level, sz, enableMouse)
+local function BuildPortraitPin(parent, level, sz, enableMouse, thinRing)
 	local pin = CreateFrame("Frame", nil, parent)
-	local ringInset = math.max(1, sz * 0.055)
-	local innerInset = math.max(2.6, sz * 0.16)
+	local ringInset = thinRing and 0 or math.max(1, sz * 0.055)
+	local innerInset = thinRing and 1 or math.max(2.6, sz * 0.16)
 	local iconPad = math.max(0.8, (sz - sz * 0.32) * 0.085)
 	local markInset = math.max(1, sz * 0.05)
 	local crownSize = sz * 0.58
@@ -1912,6 +1912,7 @@ local function BuildPortraitPin(parent, level, sz, enableMouse)
 	outer:SetAllPoints(pin)
 	outer:SetTexture(grp.style.mask)
 	outer:SetVertexColor(0, 0, 0, 0.92)
+	if thinRing then outer:Hide() end
 	local ring = pin:CreateTexture(nil, "BACKGROUND", nil, 1)
 	ring:SetPoint("TOPLEFT", pin, "TOPLEFT", ringInset, -ringInset)
 	ring:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT", -ringInset, ringInset)
@@ -2164,7 +2165,7 @@ local function AcquireGroupPin(layer, index)
 		if layer.level ~= nil and pin:GetFrameLevel() ~= layer.level then pin:SetFrameLevel(layer.level) end
 		return pin
 	end
-	pin = BuildPortraitPin(layer.parent, layer.level, layer.size or 22, true)
+	pin = BuildPortraitPin(layer.parent, layer.level, layer.size or 7, true, true)
 	pin._d4Layer = layer
 	pin:SetScript("OnEnter", ShowGroupPinTooltip)
 	pin:SetScript("OnLeave", HideGroupPinTooltip)
@@ -2177,7 +2178,7 @@ local function ApplyGroupPinVisual(pin, row)
 end
 
 function D4:CreateInstanceGroupLayer(parent, level, size)
-	local sz = size ~= nil and math.max(18, math.floor(size * 0.92 + 0.5)) or 22
+	local sz = size ~= nil and math.max(6, math.floor(size * 0.3 + 0.5)) or 7
 	return {
 		["parent"] = parent,
 		["level"] = level,
