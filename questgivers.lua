@@ -133,7 +133,7 @@ function QG.QuestieShowsStart(profile, questID, quest)
 	if not QG.QuestieShowsMap(profile) or profile.showAvailableQuests == false then return false end
 	local repeatable = QG.IsRepeatable(questID, quest)
 	local event = quest[5] == 1
-	local instanceKind = MapUtils:GetQuestInstanceKind(questID, quest)
+	local instanceKind = MapUtils:GetQuestInstanceKind(questID, quest, true)
 	local dungeon = instanceKind == 1
 	local raid = instanceKind == 2
 	local pvp = QG.IsPvP(questID, quest)
@@ -715,7 +715,7 @@ function QG.AddQuestLines(quests)
 		local repeatable = quest and QG.IsRepeatable(questID, quest)
 		local levelLabel = titleColor and format("%s[|r%d%s]|r", titleColor, level, titleColor) or format("[%d]", level)
 		local tag = ""
-		local instanceKind = MapUtils:GetQuestInstanceKind(questID, quest)
+		local instanceKind = MapUtils:GetQuestInstanceKind(questID, quest, true)
 		if instanceKind then tag = " |cff9d9d9d(" .. MapUtils:Trans(INSTANCE_TAGS[instanceKind]) .. ")|r" end
 		if QG.IsPvP(questID, quest) then tag = tag .. " |cff9d9d9d(" .. MapUtils:Trans("LID_QUESTTAGPVP") .. ")|r" end
 		local category = quest[5] or (repeatable and 3)
@@ -995,7 +995,7 @@ function QG.GetClusterStartPriority(cluster)
 	for _, spot in ipairs(cluster.spots) do
 		for _, questID in ipairs(spot.quests or {}) do
 			local quest = INFO[questID]
-			local kind = MapUtils:GetQuestPinKind(questID, quest, QG.showPvP)
+			local kind = MapUtils:GetQuestPinKind(questID, quest, true)
 			local priority = kind == 3 and 5 or kind == 2 and 4 or kind == 1 and 3 or (quest and QG.IsRepeatable(questID, quest) and 1 or 2)
 			if priority > best then best = priority end
 			if best == 5 then return 5 end
