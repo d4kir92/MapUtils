@@ -166,10 +166,6 @@ function MapUtils:CreatePartyPin(parent, size)
 	local sz = size or DOT_SIZE
 	local pin = CreateFrame("Frame", nil, parent)
 	pin:SetSize(sz, sz)
-	pin.outer = pin:CreateTexture(nil, "BACKGROUND", nil, 0)
-	pin.outer:SetAllPoints(pin)
-	pin.outer:SetTexture(MASK_TEX)
-	pin.outer:SetVertexColor(0, 0, 0, 0.92)
 	pin.ring = pin:CreateTexture(nil, "BACKGROUND", nil, 1)
 	pin.ring:SetTexture(MASK_TEX)
 	pin.innerBg = pin:CreateTexture(nil, "BORDER", nil, 0)
@@ -208,8 +204,8 @@ function MapUtils:ApplyPartyPin(pin, info, size, scale)
 	local sc = (scale ~= nil and scale > 0) and scale or 1
 	local baseSize = size or DOT_SIZE
 	local sz = baseSize / sc
-	local ringInset = math.max(1, baseSize * 0.055) / sc
-	local innerInset = math.max(2.6, baseSize * 0.16) / sc
+	local ringInset = 0
+	local innerInset = 1 / sc
 	local iconPad = math.max(0.8, (baseSize - baseSize * 0.32) * 0.085) / sc
 	local crownSize = (baseSize * 0.58) / sc
 	local crownOverlap = (baseSize * 0.24) / sc
@@ -441,6 +437,13 @@ local function AcquireMapPin(canvas, index)
 	return pin
 end
 
+function Party.GetDotSize()
+	local guild = MapUtils.GuildMembers
+	if guild == nil or guild.dotSize == nil then return DOT_SIZE end
+	if guild.levelDotSize ~= nil and guild.GetConfig ~= nil and guild.GetConfig("GUILDMEMBERLEVEL", false) then return guild.levelDotSize end
+	return guild.dotSize
+end
+
 function Party.HidePins()
 	for i = 1, #Party.pins do
 		local pin = Party.pins[i]
@@ -490,7 +493,7 @@ function Party.UpdatePins()
 				local pin = AcquireMapPin(canvas, count)
 				pin.member = info
 				if pin:GetFrameLevel() ~= level then pin:SetFrameLevel(level) end
-				MapUtils:ApplyPartyPin(pin, info, DOT_SIZE, scale)
+				MapUtils:ApplyPartyPin(pin, info, Party.GetDotSize(), scale)
 				if MapUtils.SetCanvasPinScale ~= nil then MapUtils:SetCanvasPinScale(pin, scale) end
 				local cx = width * px
 				local cy = -height * py
