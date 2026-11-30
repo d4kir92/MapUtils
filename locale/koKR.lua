@@ -114,6 +114,7 @@ MapUtils:AddTrans("koKR", "LID_IMPORTINVALID", "잘못된 가져오기 문자열
 MapUtils:AddTrans("koKR", "LID_INSTANCEGROUPPOS", "파티원 위치")
 MapUtils:AddTrans("koKR", "LID_INSTANCEGROUPPOSDESC", "던전 및 공격대 지도에 파티원을 표시하고 MapUtils, AzerothCompendium 또는 GuildHelper를 함께 사용하는 파티원과 내 위치를 공유합니다.")
 MapUtils:AddTrans("koKR", "LID_INSTANCEMAPS", "던전 및 공격대 지도")
+MapUtils:AddTrans("koKR", "LID_INSTANCEPINSCALE", "플레이어/파티 핀 크기: %d%%")
 MapUtils:AddTrans("koKR", "LID_INSTANCEPLAYERPOS", "플레이어 위치")
 MapUtils:AddTrans("koKR", "LID_INSTANCEPLAYERPOSDESC", "지도가 열려 있는 동안 3D 삼각측량으로 던전 및 공격대 내 실시간 위치를 추정합니다.")
 MapUtils:AddTrans("koKR", "LID_LEFTCLICK", "왼쪽 클릭")

@@ -14,6 +14,7 @@ local ADDED_1022 = "2026-10-22"
 local ADDED_1104 = "2026-11-04"
 local SHARED_KEYS = {"DUNGEONWORLDMAPPINS", "MEETINGSTONEWORLDMAPPINS", "DUNGEONMINIMAPPINS", "MEETINGSTONEMINIMAPPINS", "INSTANCEPINS_BOSS", "INSTANCEPINS_ITEM", "INSTANCEPINS_QUEST", "INSTANCEPINS_ENTRANCE", "INSTANCEPINS_LEVEL", "INSTANCEPLAYERPOS", "INSTANCEGROUPPOS", "BOSSDRAGONS", "BOSSRAREDRAGONS"}
 local maset = nil
+if MapUtils.RegisterInstancePinScale ~= nil then MapUtils:RegisterInstancePinScale(function() return MAUTTAB end) end
 local sharedCheckboxes = {}
 local cvarCheckboxes = {}
 local guildCheckboxes = {}
@@ -1024,6 +1025,19 @@ function MapUtils:InitSetting()
 		if MapUtils.IsInstancePositionAvailable ~= nil and MapUtils:IsInstancePositionAvailable() then
 			AddTooltip(AddSharedCheckbox("INSTANCEPLAYERPOS", "LID_INSTANCEPLAYERPOS", "2026-11-26"), "LID_INSTANCEPLAYERPOS", "LID_INSTANCEPLAYERPOSDESC")
 			AddTooltip(AddSharedCheckbox("INSTANCEGROUPPOS", "LID_INSTANCEGROUPPOS", "2026-11-28"), "LID_INSTANCEGROUPPOS", "LID_INSTANCEGROUPPOSDESC")
+		end
+		if MapUtils.GetInstancePinScale ~= nil then
+			maset:AddSlider({
+				["label"] = "LID_INSTANCEPINSCALE",
+				["search"] = "INSTANCEPINSCALE",
+				["added"] = "2026-11-30",
+				["value"] = math.floor(MapUtils:GetInstancePinScale() * 100 + 0.5),
+				["min"] = 50,
+				["max"] = 250,
+				["step"] = 5,
+				["decimals"] = 0,
+				["func"] = function(value) MapUtils:SetInstancePinScale(value / 100) end
+			})
 		end
 		AddSharedCheckbox("INSTANCEPINS_BOSS", "LID_SHOWBOSSPINS", ADDED_1004)
 		AddTooltip(AddSharedCheckbox("BOSSDRAGONS", "LID_BOSSDRAGONS", "2026-11-30"), "LID_BOSSDRAGONS", "LID_BOSSDRAGONSDESC")

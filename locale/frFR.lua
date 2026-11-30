@@ -114,6 +114,7 @@ MapUtils:AddTrans("frFR", "LID_IMPORTINVALID", "Chaîne d'importation invalide."
 MapUtils:AddTrans("frFR", "LID_INSTANCEGROUPPOS", "Membres du groupe")
 MapUtils:AddTrans("frFR", "LID_INSTANCEGROUPPOSDESC", "Affiche les membres du groupe sur les cartes de donjons et de raids et partage votre position avec les membres du groupe qui utilisent aussi MapUtils, AzerothCompendium ou GuildHelper.")
 MapUtils:AddTrans("frFR", "LID_INSTANCEMAPS", "Cartes de donjons et de raids")
+MapUtils:AddTrans("frFR", "LID_INSTANCEPINSCALE", "Taille des marqueurs joueur/groupe : %d%%")
 MapUtils:AddTrans("frFR", "LID_INSTANCEPLAYERPOS", "Position du joueur")
 MapUtils:AddTrans("frFR", "LID_INSTANCEPLAYERPOSDESC", "Estime votre position en direct dans les donjons et raids par triangulation 3D lorsque la carte est ouverte.")
 MapUtils:AddTrans("frFR", "LID_LEFTCLICK", "Clic gauche")

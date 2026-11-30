@@ -114,6 +114,7 @@ MapUtils:AddTrans("ptBR", "LID_IMPORTINVALID", "Texto de importação inválido.
 MapUtils:AddTrans("ptBR", "LID_INSTANCEGROUPPOS", "Membros do grupo")
 MapUtils:AddTrans("ptBR", "LID_INSTANCEGROUPPOSDESC", "Mostra os membros do grupo nos mapas de masmorras e raides e compartilha sua posição com membros do grupo que também usam MapUtils, AzerothCompendium ou GuildHelper.")
 MapUtils:AddTrans("ptBR", "LID_INSTANCEMAPS", "Mapas de masmorras e raides")
+MapUtils:AddTrans("ptBR", "LID_INSTANCEPINSCALE", "Tamanho dos marcadores de jogador/grupo: %d%%")
 MapUtils:AddTrans("ptBR", "LID_INSTANCEPLAYERPOS", "Posição do jogador")
 MapUtils:AddTrans("ptBR", "LID_INSTANCEPLAYERPOSDESC", "Estima sua posição ao vivo dentro de masmorras e raides por triangulação 3D enquanto o mapa estiver aberto.")
 MapUtils:AddTrans("ptBR", "LID_LEFTCLICK", "Clique esquerdo")

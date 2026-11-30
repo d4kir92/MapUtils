@@ -1890,21 +1890,90 @@ end
 
 local playerRow = {}
 
-local function BuildPortraitPin(parent, level, sz, enableMouse, thinRing)
-	local pin = CreateFrame("Frame", nil, parent)
+if reg.pinScale == nil then
+	reg.pinScale = {
+		["stores"] = {},
+		["value"] = nil,
+	}
+end
+
+local PIN_SCALE_MIN, PIN_SCALE_MAX = 0.5, 2.5
+
+function D4:RegisterInstancePinScale(getStore)
+	if type(getStore) ~= "function" then return end
+	tinsert(reg.pinScale.stores, getStore)
+	reg.pinScale.value = nil
+end
+
+function D4:GetInstancePinScale()
+	local ps = reg.pinScale
+	if ps.value ~= nil then return ps.value end
+	local best, stamp, found = 1, -1, false
+	for i = 1, #ps.stores do
+		local store = ps.stores[i]()
+		if type(store) == "table" then
+			found = true
+			local v = tonumber(store["INSTANCEPINSCALE"])
+			local t = tonumber(store["INSTANCEPINSCALE_T"]) or 0
+			if v ~= nil and t > stamp then best, stamp = v, t end
+		end
+	end
+	best = math.min(PIN_SCALE_MAX, math.max(PIN_SCALE_MIN, best))
+	if found then ps.value = best end
+	return best
+end
+
+function D4:SetInstancePinScale(value)
+	local v = math.min(PIN_SCALE_MAX, math.max(PIN_SCALE_MIN, tonumber(value) or 1))
+	local stamp = time()
+	for i = 1, #reg.pinScale.stores do
+		local store = reg.pinScale.stores[i]()
+		if type(store) == "table" then
+			store["INSTANCEPINSCALE"] = v
+			store["INSTANCEPINSCALE_T"] = stamp
+		end
+	end
+	reg.pinScale.value = v
+end
+
+local function LayoutPortraitPin(pin, sz)
+	if pin._d4Size == sz then return end
+	pin._d4Size = sz
+	local thinRing = pin._d4Thin
 	local ringInset = thinRing and 0 or math.max(1, sz * 0.055)
 	local innerInset = thinRing and 1 or math.max(2.6, sz * 0.16)
 	local iconPad = math.max(0.8, (sz - sz * 0.32) * 0.085)
 	local markInset = math.max(1, sz * 0.05)
-	local crownSize = sz * 0.58
-	local crownOverlap = sz * 0.24
 	local ptrSize = sz * 2.1
 	pin:SetSize(sz, sz)
+	pin.pointer:SetSize(ptrSize, ptrSize)
+	pin.ring:ClearAllPoints()
+	pin.ring:SetPoint("TOPLEFT", pin, "TOPLEFT", ringInset, -ringInset)
+	pin.ring:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT", -ringInset, ringInset)
+	pin.innerBg:ClearAllPoints()
+	pin.innerBg:SetPoint("TOPLEFT", pin, "TOPLEFT", innerInset, -innerInset)
+	pin.innerBg:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT", -innerInset, innerInset)
+	pin.icon:ClearAllPoints()
+	pin.icon:SetPoint("TOPLEFT", pin.innerBg, "TOPLEFT", -iconPad, iconPad)
+	pin.icon:SetPoint("BOTTOMRIGHT", pin.innerBg, "BOTTOMRIGHT", iconPad, -iconPad)
+	pin.deadMark:ClearAllPoints()
+	pin.deadMark:SetPoint("TOPLEFT", pin.innerBg, "TOPLEFT", markInset, -markInset)
+	pin.deadMark:SetPoint("BOTTOMRIGHT", pin.innerBg, "BOTTOMRIGHT", -markInset, markInset)
+	pin.crown:SetSize(sz * 0.58, sz * 0.58)
+	pin.crown:ClearAllPoints()
+	pin.crown:SetPoint("BOTTOM", pin, "TOP", 0, -sz * 0.24)
+end
+
+local function ScalePortraitPin(pin)
+	if pin ~= nil and pin._d4BaseSize ~= nil then LayoutPortraitPin(pin, pin._d4BaseSize * D4:GetInstancePinScale()) end
+end
+
+local function BuildPortraitPin(parent, level, sz, enableMouse, thinRing)
+	local pin = CreateFrame("Frame", nil, parent)
 	pin:EnableMouse(enableMouse == true)
 	if enableMouse == true and pin.SetMouseClickEnabled ~= nil then pcall(pin.SetMouseClickEnabled, pin, false) end
 	if level ~= nil then pin:SetFrameLevel(level) end
 	local pointer = pin:CreateTexture(nil, "BACKGROUND", nil, -1)
-	pointer:SetSize(ptrSize, ptrSize)
 	pointer:SetPoint("CENTER", pin, "CENTER", 0, 0)
 	pointer:SetTexture(TEX_POINTER)
 	pointer:Hide()
@@ -1914,12 +1983,8 @@ local function BuildPortraitPin(parent, level, sz, enableMouse, thinRing)
 	outer:SetVertexColor(0, 0, 0, 0.92)
 	if thinRing then outer:Hide() end
 	local ring = pin:CreateTexture(nil, "BACKGROUND", nil, 1)
-	ring:SetPoint("TOPLEFT", pin, "TOPLEFT", ringInset, -ringInset)
-	ring:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT", -ringInset, ringInset)
 	ring:SetTexture(grp.style.mask)
 	local innerBg = pin:CreateTexture(nil, "BORDER", nil, 0)
-	innerBg:SetPoint("TOPLEFT", pin, "TOPLEFT", innerInset, -innerInset)
-	innerBg:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT", -innerInset, innerInset)
 	innerBg:SetTexture(grp.style.mask)
 	innerBg:SetVertexColor(0.06, 0.06, 0.08, 1)
 	local mask = pin:CreateMaskTexture()
@@ -1930,8 +1995,6 @@ local function BuildPortraitPin(parent, level, sz, enableMouse, thinRing)
 	portrait:AddMaskTexture(mask)
 	portrait:Hide()
 	local icon = pin:CreateTexture(nil, "ARTWORK", nil, 0)
-	icon:SetPoint("TOPLEFT", innerBg, "TOPLEFT", -iconPad, iconPad)
-	icon:SetPoint("BOTTOMRIGHT", innerBg, "BOTTOMRIGHT", iconPad, -iconPad)
 	icon:AddMaskTexture(mask)
 	icon:Hide()
 	local fallback = pin:CreateTexture(nil, "ARTWORK", nil, 0)
@@ -1941,12 +2004,8 @@ local function BuildPortraitPin(parent, level, sz, enableMouse, thinRing)
 	fallback:Hide()
 	local deadMark = pin:CreateTexture(nil, "OVERLAY", nil, 1)
 	deadMark:SetTexture(grp.style.deadMark)
-	deadMark:SetPoint("TOPLEFT", innerBg, "TOPLEFT", markInset, -markInset)
-	deadMark:SetPoint("BOTTOMRIGHT", innerBg, "BOTTOMRIGHT", -markInset, markInset)
 	deadMark:Hide()
 	local crown = pin:CreateTexture(nil, "OVERLAY", nil, 2)
-	crown:SetSize(crownSize, crownSize)
-	crown:SetPoint("BOTTOM", pin, "TOP", 0, -crownOverlap)
 	if crown.SetAtlas ~= nil and grp.HasAtlas(grp.style.crownAtlas) then
 		crown:SetAtlas(grp.style.crownAtlas)
 	else
@@ -1965,6 +2024,9 @@ local function BuildPortraitPin(parent, level, sz, enableMouse, thinRing)
 	pin.crown = crown
 	pin.circle = ring
 	pin.tex = pointer
+	pin._d4Thin = thinRing == true
+	pin._d4BaseSize = sz
+	ScalePortraitPin(pin)
 	pin:Hide()
 	return pin
 end
@@ -2037,14 +2099,40 @@ local function ApplyPortraitPin(pin, row)
 	pin._d4Leader = row.leader == true
 end
 
+function D4:InstanceArtUV(bounds, wx, wy)
+	local m = bounds[6]
+	if type(m) == "table" then return m[1] * wx + m[2] * wy + m[3], m[4] * wx + m[5] * wy + m[6] end
+	if m == 1 then return (bounds[3] - wx) / (bounds[3] - bounds[2]), (wy - bounds[4]) / (bounds[5] - bounds[4]) end
+	return (bounds[5] - wy) / (bounds[5] - bounds[4]), (bounds[3] - wx) / (bounds[3] - bounds[2])
+end
+
+function D4:InstanceArtWorld(bounds, u, v)
+	local m = bounds[6]
+	if type(m) == "table" then
+		local det = m[1] * m[5] - m[2] * m[4]
+		local du, dv = u - m[3], v - m[6]
+		return (m[5] * du - m[2] * dv) / det, (m[1] * dv - m[4] * du) / det
+	end
+	if m == 1 then return bounds[3] - u * (bounds[3] - bounds[2]), bounds[4] + v * (bounds[5] - bounds[4]) end
+	return bounds[3] - v * (bounds[3] - bounds[2]), bounds[5] - u * (bounds[5] - bounds[4])
+end
+
+function D4:InstanceArtFacingOffset(bounds, aw, ah)
+	local m = bounds[6]
+	if type(m) == "table" then return math.atan2(-m[1] * (aw or 1), -m[4] * (ah or 1)) end
+	if m == 1 then return math.pi * 0.5 end
+	return 0
+end
+
 function D4:CreateInstancePosArrow(parent, level, size)
-	local a = BuildPortraitPin(parent, level, size or ARROW_SIZE, false)
+	local a = BuildPortraitPin(parent, level, (size or ARROW_SIZE) * 0.42, false, true)
 	D4:SetInstancePosArrowState(a, nil, false)
 	return a
 end
 
 function D4:SetInstancePosArrowState(arrow, facing, showArrow)
 	if arrow == nil then return end
+	ScalePortraitPin(arrow)
 	local uName, uClass, uDead, uLeader, _, uRace, uSex, uFaction, uTaxi, uGhost = grp.GetUnitMeta("player", "", "")
 	playerRow.name = uName
 	playerRow.class = uClass
@@ -2097,8 +2185,8 @@ function D4:UpdateInstancePosArrow(arrow, artTex, artKey, ownerKey, enabled)
 		if arrow:IsShown() then arrow:Hide() end
 		return false
 	end
-	local u = (bounds[5] - wy) / dy
-	local v = (bounds[3] - wx) / dx
+	local u, v = D4:InstanceArtUV(bounds, wx, wy)
+	if facing ~= nil and bounds[6] ~= nil then facing = facing + D4:InstanceArtFacingOffset(bounds, aw, ah) end
 	if u < -0.06 or u > 1.06 or v < -0.06 or v > 1.06 then
 		if arrow:IsShown() then arrow:Hide() end
 		arrow._d4X = nil
@@ -2165,7 +2253,7 @@ local function AcquireGroupPin(layer, index)
 		if layer.level ~= nil and pin:GetFrameLevel() ~= layer.level then pin:SetFrameLevel(layer.level) end
 		return pin
 	end
-	pin = BuildPortraitPin(layer.parent, layer.level, layer.size or 7, true, true)
+	pin = BuildPortraitPin(layer.parent, layer.level, layer.size or 10, true, true)
 	pin._d4Layer = layer
 	pin:SetScript("OnEnter", ShowGroupPinTooltip)
 	pin:SetScript("OnLeave", HideGroupPinTooltip)
@@ -2174,11 +2262,12 @@ local function AcquireGroupPin(layer, index)
 end
 
 local function ApplyGroupPinVisual(pin, row)
+	ScalePortraitPin(pin)
 	ApplyPortraitPin(pin, row)
 end
 
 function D4:CreateInstanceGroupLayer(parent, level, size)
-	local sz = size ~= nil and math.max(6, math.floor(size * 0.3 + 0.5)) or 7
+	local sz = size ~= nil and size * 0.42 or 10
 	return {
 		["parent"] = parent,
 		["level"] = level,
@@ -2233,8 +2322,7 @@ function D4:UpdateInstanceGroupPins(layer, artTex, artKey, enabled)
 	local shown = 0
 	for i = 1, count do
 		local row = grpScratch[i]
-		local u = (bounds[5] - row.y) / dy
-		local v = (bounds[3] - row.x) / dx
+		local u, v = D4:InstanceArtUV(bounds, row.x, row.y)
 		if u >= -0.06 and u <= 1.06 and v >= -0.06 and v <= 1.06 then
 			shown = shown + 1
 			local pin = AcquireGroupPin(layer, shown)
@@ -2246,7 +2334,10 @@ function D4:UpdateInstanceGroupPins(layer, artTex, artKey, enabled)
 				pin:ClearAllPoints()
 				pin:SetPoint("CENTER", artTex, "TOPLEFT", ax, ay)
 			end
+			local rowFacing = row.facing
+			if rowFacing ~= nil and bounds[6] ~= nil then row.facing = rowFacing + D4:InstanceArtFacingOffset(bounds, aw, ah) end
 			ApplyGroupPinVisual(pin, row)
+			row.facing = rowFacing
 			if not pin:IsShown() then pin:Show() end
 		end
 	end

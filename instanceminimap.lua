@@ -173,16 +173,11 @@ local function BuildPinProjector(artKey, mapData)
 	if artTable == nil then return nil end
 	local bounds = artTable[artKey] or artTable[strlower(artKey)]
 	if bounds == nil then return nil end
-	local dx = bounds[3] - bounds[2]
-	local dy = bounds[5] - bounds[4]
-	if dx <= 0 or dy <= 0 then return nil end
-	local ox = (mapData.wy - bounds[5]) * mapData.ps / mapData.w
-	local sx = dy * mapData.ps / mapData.w
-	local oy = (mapData.wx - bounds[3]) * mapData.ps / mapData.h
-	local sy = dx * mapData.ps / mapData.h
+	if bounds[3] - bounds[2] <= 0 or bounds[5] - bounds[4] <= 0 or MapUtils.InstanceArtWorld == nil then return nil end
 	return function(u, v)
 		if u == nil or v == nil then return nil, nil end
-		return ox + u * sx, oy + v * sy
+		local wx, wy = MapUtils:InstanceArtWorld(bounds, u, v)
+		return (mapData.wy - wy) * mapData.ps / mapData.w, (mapData.wx - wx) * mapData.ps / mapData.h
 	end
 end
 

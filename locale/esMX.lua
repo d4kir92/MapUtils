@@ -114,6 +114,7 @@ MapUtils:AddTrans("esMX", "LID_IMPORTINVALID", "Cadena de importación no válid
 MapUtils:AddTrans("esMX", "LID_INSTANCEGROUPPOS", "Miembros del grupo")
 MapUtils:AddTrans("esMX", "LID_INSTANCEGROUPPOSDESC", "Muestra a los miembros del grupo en los mapas de mazmorras y bandas y comparte tu posición con los miembros del grupo que también usen MapUtils, AzerothCompendium o GuildHelper.")
 MapUtils:AddTrans("esMX", "LID_INSTANCEMAPS", "Mapas de mazmorras y bandas")
+MapUtils:AddTrans("esMX", "LID_INSTANCEPINSCALE", "Tamaño de los marcadores de jugador/grupo: %d%%")
 MapUtils:AddTrans("esMX", "LID_INSTANCEPLAYERPOS", "Posición del jugador")
 MapUtils:AddTrans("esMX", "LID_INSTANCEPLAYERPOSDESC", "Calcula tu posición en tiempo real dentro de calabozos y bandas mediante triangulación 3D mientras el mapa está abierto.")
 MapUtils:AddTrans("esMX", "LID_LEFTCLICK", "Clic izquierdo")

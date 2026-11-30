@@ -114,6 +114,7 @@ MapUtils:AddTrans("ruRU", "LID_IMPORTINVALID", "Неверная строка и
 MapUtils:AddTrans("ruRU", "LID_INSTANCEGROUPPOS", "Участники группы")
 MapUtils:AddTrans("ruRU", "LID_INSTANCEGROUPPOSDESC", "Показывает участников группы на картах подземелий и рейдов и делится вашей позицией с участниками группы, которые также используют MapUtils, AzerothCompendium или GuildHelper.")
 MapUtils:AddTrans("ruRU", "LID_INSTANCEMAPS", "Карты подземелий и рейдов")
+MapUtils:AddTrans("ruRU", "LID_INSTANCEPINSCALE", "Размер меток игрока/группы: %d%%")
 MapUtils:AddTrans("ruRU", "LID_INSTANCEPLAYERPOS", "Позиция игрока")
 MapUtils:AddTrans("ruRU", "LID_INSTANCEPLAYERPOSDESC", "Определяет ваше положение в подземельях и рейдах с помощью 3D-триангуляции, пока открыта карта.")
 MapUtils:AddTrans("ruRU", "LID_LEFTCLICK", "Левый клик")
