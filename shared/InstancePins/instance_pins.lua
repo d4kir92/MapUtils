@@ -1,7 +1,7 @@
 local _, D4 = ...
 local PIN_SIZE = 26
 local BOSS_PIN_SIZE = 34
-local BOSS_PIN_BASE_SCALE = 0.6
+local BOSS_PIN_BASE_SCALE = 0.72
 local PIN_REF_ART_SIZE = 620
 local PIN_ART_SCALE_MIN = 0.35
 local PIN_ART_SCALE_MAX = 4

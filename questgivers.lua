@@ -276,6 +276,9 @@ function QG.ReadPlayer()
 	end
 	QG.showPvP = MapUtils:GetConfig("QUESTGIVERPVP", false) == true
 	QG.showCloth = MapUtils:GetConfig("QUESTGIVERCLOTH", false) == true
+	QG.showNormal = MapUtils:GetConfig("QUESTGIVERNORMAL", true) == true
+	QG.showDungeon = MapUtils:GetConfig("QUESTGIVERDUNGEON", true) == true
+	QG.showRaid = MapUtils:GetConfig("QUESTGIVERRAID", true) == true
 	QG.questieProfile = QG.GetQuestieProfile()
 	QG.questieMask = QG.GetQuestieMask(QG.questieProfile)
 end
@@ -327,6 +330,15 @@ function QG.IsPvP(questID, quest)
 	return MapUtils:IsPvPQuest(questID, quest, true)
 end
 
+function QG.IsShownKind(questID, quest)
+	local instanceKind = MapUtils.GetQuestInstanceKind and MapUtils:GetQuestInstanceKind(questID, quest, true)
+	if instanceKind == 2 then return QG.showRaid end
+	if instanceKind == 1 then return QG.showDungeon end
+	if QG.showNormal or quest[5] or QG.IsRepeatable(questID, quest) or QG.IsPvP(questID, quest) or QG.IsClothDonation(quest) then return true end
+
+	return false
+end
+
 function QG.IsAvailable(questID, quest, giverSide)
 	if inLog[questID] or quest[2] > player.level then return false end
 	local level = QG.GetLevel(quest)
@@ -341,6 +353,7 @@ function QG.IsAvailable(questID, quest, giverSide)
 	if quest[5] ~= 2 and not enabledCategories[3] and QG.IsRepeatable(questID, quest) then return false end
 	if not QG.showPvP and QG.IsPvP(questID, quest) then return false end
 	if not QG.showCloth and QG.IsClothDonation(quest) then return false end
+	if not (QG.showNormal and QG.showDungeon and QG.showRaid) and not QG.IsShownKind(questID, quest) then return false end
 	if QG.QuestieShowsStart(QG.questieProfile, questID, quest) then return false end
 	if quest[7] and player.race and not QG.HasBit(quest[7], player.race) then return false end
 	if quest[8] and player.class and not QG.HasBit(quest[8], player.class) then return false end
@@ -460,7 +473,7 @@ function QG.GetAvailableCache()
 		key = key .. (enabledCategories[index] and "1" or "0")
 	end
 
-	key = key .. (QG.showPvP and "1" or "0") .. (QG.showCloth and "1" or "0") .. (player.showLowLevel and "1" or "0") .. ":" .. (QG.questieMask or -1)
+	key = key .. (QG.showPvP and "1" or "0") .. (QG.showCloth and "1" or "0") .. (QG.showNormal and "1" or "0") .. (QG.showDungeon and "1" or "0") .. (QG.showRaid and "1" or "0") .. (player.showLowLevel and "1" or "0") .. ":" .. (QG.questieMask or -1)
 	local now = GetTime()
 	if QG.available == nil or QG.stale or QG.availableKey ~= key or now - (QG.availableTime or 0) > QG.availableMaxAge then
 		if QG.available == nil then
@@ -946,15 +959,21 @@ function QG.CreatePin(canvas)
 	return pin
 end
 
+QG.ICON_SHIFT = {
+	[REPEATABLE_ATLAS] = 0.1
+}
+
 function QG.SetPinIcon(pin, atlas, fallback)
 	local key = atlas or fallback
 	if pin.iconKey == key then return end
 	pin.iconKey = key
 	if atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
 		pin.icon:SetAtlas(atlas)
+		pin.iconShift = QG.ICON_SHIFT[atlas] or 0
 	else
 		pin.icon:SetTexCoord(0, 1, 0, 1)
 		pin.icon:SetTexture(fallback)
+		pin.iconShift = 0
 	end
 end
 
@@ -1117,6 +1136,8 @@ function QG.Layout(canvas)
 		end
 
 		pin.icon:SetSize(size * ICON_SCALE, size * ICON_SCALE)
+		pin.icon:ClearAllPoints()
+		pin.icon:SetPoint("CENTER", size * ICON_SCALE * (pin.iconShift or 0), 0)
 		local extend = (circle - size) / 2
 		pin:SetHitRectInsets(-extend, -extend, -extend, -extend)
 		pin.baseLevel = level
