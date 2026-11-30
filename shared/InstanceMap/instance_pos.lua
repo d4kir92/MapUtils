@@ -2125,7 +2125,7 @@ function D4:InstanceArtFacingOffset(bounds, aw, ah)
 end
 
 function D4:CreateInstancePosArrow(parent, level, size)
-	local a = BuildPortraitPin(parent, level, (size or ARROW_SIZE) * 0.42, false, true)
+	local a = BuildPortraitPin(parent, level, (size or ARROW_SIZE) * 0.588, false, true)
 	D4:SetInstancePosArrowState(a, nil, false)
 	return a
 end
@@ -2253,7 +2253,7 @@ local function AcquireGroupPin(layer, index)
 		if layer.level ~= nil and pin:GetFrameLevel() ~= layer.level then pin:SetFrameLevel(layer.level) end
 		return pin
 	end
-	pin = BuildPortraitPin(layer.parent, layer.level, layer.size or 10, true, true)
+	pin = BuildPortraitPin(layer.parent, layer.level, layer.size or 14, true, true)
 	pin._d4Layer = layer
 	pin:SetScript("OnEnter", ShowGroupPinTooltip)
 	pin:SetScript("OnLeave", HideGroupPinTooltip)
@@ -2267,7 +2267,7 @@ local function ApplyGroupPinVisual(pin, row)
 end
 
 function D4:CreateInstanceGroupLayer(parent, level, size)
-	local sz = size ~= nil and size * 0.42 or 10
+	local sz = size ~= nil and size * 0.588 or 14
 	return {
 		["parent"] = parent,
 		["level"] = level,
