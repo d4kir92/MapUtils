@@ -4011,7 +4011,7 @@ function MapUtils:GetWaypointFadeFactor(frame)
 		local yards = C_Navigation.GetDistance()
 		if type(yards) == "number" and not (issecretvalue and issecretvalue(yards)) and yards > 0 then
 			local radius = (MapUtils:GetConfig("WAYPOINTFADERADIUS", 15) or 15) / 0.9144
-			factor = 0.3 + 0.7 * math.min(1, math.max(0, (yards - radius * 0.5) / (radius * 0.5)))
+			factor = math.min(1, math.max(0, (yards - radius) / (radius * 0.5)))
 		end
 	end
 	if frame ~= nil and frame.GetCenter ~= nil and GetCursorPosition ~= nil then
@@ -4021,7 +4021,7 @@ function MapUtils:GetWaypointFadeFactor(frame)
 			local mx, my = GetCursorPosition()
 			local dx, dy = mx / scale - cx, my / scale - cy
 			local near = 90
-			factor = factor * (0.1 + 0.9 * math.min(1, math.sqrt(dx * dx + dy * dy) / near))
+			factor = factor * math.min(1, math.max(0, (math.sqrt(dx * dx + dy * dy) - 15) / near))
 		end
 	end
 
