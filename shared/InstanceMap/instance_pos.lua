@@ -2277,6 +2277,49 @@ function D4:CreateInstanceGroupLayer(parent, level, size)
 	}
 end
 
+function D4:CreateInstancePortraitPin(parent, level, size)
+	local pin = BuildPortraitPin(parent, level, size or 18, false, true)
+	LayoutPortraitPin(pin, size or 18)
+	return pin
+end
+
+function D4:ApplyInstancePortraitPin(pin, row)
+	if pin == nil or row == nil then return end
+	row.moving = false
+	ApplyPortraitPin(pin, row)
+end
+
+function D4:GetInstanceGroupMembers(out)
+	wipe(out)
+	local units = {"player"}
+	local isRaid = IsInRaid ~= nil and IsInRaid()
+	local count = grp.GetChannel() == nil and 0 or (isRaid and (GetNumGroupMembers ~= nil and GetNumGroupMembers() or 0) or 4)
+	if IsSecret(count) or type(count) ~= "number" then count = 0 end
+	local prefix = isRaid and "raid" or "party"
+	for i = 1, count do
+		local unit = prefix .. i
+		if (UnitExists == nil or UnitExists(unit)) and (UnitIsUnit == nil or not UnitIsUnit(unit, "player")) then tinsert(units, unit) end
+	end
+	for _, unit in ipairs(units) do
+		local uName, uClass, uDead, uLeader, uOnline, uRace, uSex, uFaction, uTaxi, uGhost = grp.GetUnitMeta(unit, unit, "")
+		tinsert(out, {
+			["unit"] = unit,
+			["isPlayer"] = unit == "player",
+			["name"] = uName,
+			["class"] = uClass,
+			["dead"] = uDead,
+			["leader"] = uLeader,
+			["online"] = uOnline,
+			["race"] = uRace,
+			["sex"] = uSex,
+			["faction"] = uFaction,
+			["taxi"] = uTaxi,
+			["ghost"] = uGhost,
+		})
+	end
+	return #out
+end
+
 function D4:HideInstanceGroupPins(layer)
 	if layer == nil then return end
 	for i = 1, #layer.pins do

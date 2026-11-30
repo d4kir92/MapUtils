@@ -1214,8 +1214,10 @@ function WheelZoom.Apply()
 end
 
 function MapUtils:GetFollowZoomAnchor(container)
-	if MapUtils.IsFollowingPlayer == nil or not MapUtils:IsFollowingPlayer() or container.mapID == nil or C_Map.GetPlayerMapPosition == nil then return nil end
-	local pos = C_Map.GetPlayerMapPosition(container.mapID, "player")
+	if MapUtils.GetFollowUnit == nil or container.mapID == nil or C_Map.GetPlayerMapPosition == nil then return nil end
+	local unit = MapUtils:GetFollowUnit()
+	if unit == nil then return nil end
+	local pos = C_Map.GetPlayerMapPosition(container.mapID, unit)
 	if pos == nil then return nil end
 	local x, y = pos:GetXY()
 	if x == nil or y == nil or MapUtils:IsSecret(x) or MapUtils:IsSecret(y) or (x == 0 and y == 0) or x < 0 or x > 1 or y < 0 or y > 1 then return nil end
