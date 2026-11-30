@@ -4079,3 +4079,28 @@ superTrackedLoader:SetScript(
 	end
 )
 MapUtils.ProfileTable("PinCache", PinCache)
+function MapUtils:IsNearUserWaypoint(radiusMeters)
+	if C_Map == nil or C_Map.GetBestMapForUnit == nil or C_Map.GetPlayerMapPosition == nil or C_Map.GetWorldPosFromMapPos == nil then return false end
+	local mapID = C_Map.GetBestMapForUnit("player")
+	if mapID == nil then return false end
+	local playerPos = C_Map.GetPlayerMapPosition(mapID, "player")
+	if playerPos == nil then return false end
+	local targetPos = MapUtils:GetUserWaypointPositionForMap(mapID)
+	if targetPos == nil then return false end
+	local playerContinent, playerWorld = C_Map.GetWorldPosFromMapPos(mapID, playerPos)
+	local targetContinent, targetWorld = C_Map.GetWorldPosFromMapPos(mapID, targetPos)
+	if playerContinent == nil or playerContinent ~= targetContinent or playerWorld == nil or targetWorld == nil then return false end
+	local dx, dy = playerWorld.x - targetWorld.x, playerWorld.y - targetWorld.y
+	local radius = radiusMeters / 0.9144
+
+	return dx * dx + dy * dy <= radius * radius
+end
+
+function MapUtils:CheckWaypointArrival()
+	if not MapUtils:GetConfig("WAYPOINTAUTOCLEAR", false) or not MapUtils:HasUserWaypoint() then return end
+	if not MapUtils:IsNearUserWaypoint(MapUtils:GetConfig("WAYPOINTAUTOCLEARRADIUS", 15)) then return end
+	MapUtils:ClearUserWaypoint()
+	PlayWaypointSound("UI_MAP_WAYPOINT_REMOVE")
+end
+
+if C_Timer ~= nil and C_Timer.NewTicker ~= nil then C_Timer.NewTicker(0.5, MapUtils.Profile("pins waypoint arrival", function() MapUtils:CheckWaypointArrival() end)) end

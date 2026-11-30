@@ -933,6 +933,8 @@ function MapUtils:InitSetting()
 	end
 	AddCategory("NAVIGATION", 2, nil, ADDED_0928)
 	AddTooltip(AddCheckbox("ALWAYSSHOWWAYPOINT", false, nil, nil, ADDED_0928), "LID_ALWAYSSHOWWAYPOINT", "LID_ALWAYSSHOWWAYPOINTDESC")
+	AddTooltip(AddCheckbox("WAYPOINTAUTOCLEAR", false, nil, nil, "2026-11-30"), "LID_WAYPOINTAUTOCLEAR", "LID_WAYPOINTAUTOCLEARDESC")
+	Requires(AddSlider("WAYPOINTAUTOCLEARRADIUS", 15, 5, 100, 5, nil, nil, "2026-11-30"), "WAYPOINTAUTOCLEAR")
 	if (C_Navigation and C_Navigation.GetDistance) or WorldMapPin_GetDistance then
 		AddDropdown("WAYPOINTDISTANCE", "METERS", {
 			{["value"] = "METERS", ["label"] = MapUtils:Trans("LID_DISTANCEMETERS")},
