@@ -12,7 +12,7 @@ local ADDED_1017 = "2026-10-17"
 local ADDED_1019 = "2026-10-19"
 local ADDED_1022 = "2026-10-22"
 local ADDED_1104 = "2026-11-04"
-local SHARED_KEYS = {"DUNGEONWORLDMAPPINS", "MEETINGSTONEWORLDMAPPINS", "DUNGEONMINIMAPPINS", "MEETINGSTONEMINIMAPPINS", "INSTANCEPINS_BOSS", "INSTANCEPINS_ITEM", "INSTANCEPINS_QUEST", "INSTANCEPINS_ENTRANCE", "INSTANCEPINS_LEVEL", "INSTANCEPLAYERPOS", "INSTANCEGROUPPOS"}
+local SHARED_KEYS = {"DUNGEONWORLDMAPPINS", "MEETINGSTONEWORLDMAPPINS", "DUNGEONMINIMAPPINS", "MEETINGSTONEMINIMAPPINS", "INSTANCEPINS_BOSS", "INSTANCEPINS_ITEM", "INSTANCEPINS_QUEST", "INSTANCEPINS_ENTRANCE", "INSTANCEPINS_LEVEL", "INSTANCEPLAYERPOS", "INSTANCEGROUPPOS", "BOSSDRAGONS", "BOSSRAREDRAGONS"}
 local maset = nil
 local sharedCheckboxes = {}
 local cvarCheckboxes = {}
@@ -393,6 +393,10 @@ function MapUtils:ToggleSettings()
 	maset:Toggle()
 end
 
+function MapUtils:IsBossDragonShown(rank)
+	return MapUtils:GetConfig((rank == 2 or rank == 4) and "BOSSRAREDRAGONS" or "BOSSDRAGONS", false) ~= false
+end
+
 function MapUtils:OnSharedOptionChanged(key, value)
 	if sharedCheckboxes[key] ~= nil then sharedCheckboxes[key]:SetChecked(value) end
 	MapUtils:RefreshPins()
@@ -466,7 +470,7 @@ MapUtils:RegisterSharedSettings(
 	{
 		["keys"] = SHARED_KEYS,
 		["getDB"] = function() return MAUTTAB end,
-		["get"] = function(key) return MapUtils:GetConfig(key, true) end,
+		["get"] = function(key) return MapUtils:GetConfig(key, key ~= "BOSSDRAGONS" and key ~= "BOSSRAREDRAGONS") end,
 		["set"] = function(key, value) MAUTTAB[key] = value end,
 		["onChange"] = function(key, value) MapUtils:OnSharedOptionChanged(key, value) end,
 	}
@@ -527,7 +531,7 @@ local function AddSharedCheckbox(key, label, added)
 			["label"] = label,
 			["search"] = key,
 			["added"] = added,
-			["value"] = MapUtils:GetConfig(key, true),
+			["value"] = MapUtils:GetConfig(key, key ~= "BOSSDRAGONS" and key ~= "BOSSRAREDRAGONS"),
 			["func"] = function(value) MapUtils:SetSharedOption(key, value) end
 		}
 	)
@@ -1016,6 +1020,8 @@ function MapUtils:InitSetting()
 			AddTooltip(AddSharedCheckbox("INSTANCEGROUPPOS", "LID_INSTANCEGROUPPOS", "2026-11-28"), "LID_INSTANCEGROUPPOS", "LID_INSTANCEGROUPPOSDESC")
 		end
 		AddSharedCheckbox("INSTANCEPINS_BOSS", "LID_SHOWBOSSPINS", ADDED_1004)
+		AddTooltip(AddSharedCheckbox("BOSSDRAGONS", "LID_BOSSDRAGONS", "2026-11-30"), "LID_BOSSDRAGONS", "LID_BOSSDRAGONSDESC")
+		AddTooltip(AddSharedCheckbox("BOSSRAREDRAGONS", "LID_BOSSRAREDRAGONS", "2026-11-30"), "LID_BOSSRAREDRAGONS", "LID_BOSSRAREDRAGONSDESC")
 		AddSharedCheckbox("INSTANCEPINS_ITEM", "LID_SHOWQUESTITEMPINS", ADDED_1004)
 		AddSharedCheckbox("INSTANCEPINS_QUEST", "LID_SHOWQUESTPINS", "2026-11-15")
 		AddSharedCheckbox("INSTANCEPINS_ENTRANCE", "LID_SHOWENTRANCEPINS", ADDED_1004)

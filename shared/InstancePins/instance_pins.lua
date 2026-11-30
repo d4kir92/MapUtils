@@ -114,6 +114,10 @@ local function CreatePin(parent, options)
     pin.ring:SetTexture(PIN_RING_TEXTURE)
     pin.ring:SetTexCoord(0, 0.6, 0, 0.6)
     pin.ring:SetPoint("CENTER", pin.portrait, "CENTER", 0, 0)
+    pin.rankBorder = pin:CreateTexture(nil, "BACKGROUND", nil, 1)
+    pin.rankBorder:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    pin.rankBorder:SetPoint("CENTER", pin.portrait, "CENTER", 0, 0)
+    pin.rankBorder:Hide()
     local scale = (BOSS_PIN_SIZE - 4) / 64
     local badgeSize = 16 * (BOSS_PIN_SIZE - 4) / 34
     pin.dragon = pin:CreateTexture(nil, "OVERLAY", nil, 2)
@@ -161,7 +165,9 @@ local function StylePin(pin, row, media, killed)
     pin.portrait:SetVertexColor(1, 1, 1)
     pin.icon:SetShown(not isBoss and not isItem)
     pin.ring:SetSize((size - 4) * PIN_RING_SCALE, (size - 4) * PIN_RING_SCALE)
-    pin.ring:SetShown(isBoss or isItem)
+    pin.ring:SetShown(isItem)
+    pin.rankBorder:SetSize(size - 1, size - 1)
+    pin.rankBorder:SetShown(isBoss)
     pin.dragon:Hide()
     pin.dead:Hide()
     pin.badge:Hide()
@@ -175,7 +181,9 @@ local function StylePin(pin, row, media, killed)
             pin.dead:Show()
         end
         local style = BADGE_STYLES[row[8]] or BADGE_STYLES[0]
-        if style.dragon and media then
+        pin.rankBorder:SetVertexColor(style.ring[1], style.ring[2], style.ring[3], 1)
+        pin.rankBorder:SetDesaturated(killed == true)
+        if style.dragon and media and D4.IsBossDragonShown ~= nil and D4:IsBossDragonShown(row[8]) then
             pin.dragon:SetTexture(media .. style.dragon)
             pin.dragon:Show()
         end
