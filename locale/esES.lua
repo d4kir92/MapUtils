@@ -324,6 +324,8 @@ MapUtils:AddTrans("esES", "LID_WAYPOINTDISTANCE", "Unidad de distancia del punto
 MapUtils:AddTrans("esES", "LID_WAYPOINTFADE", "Atenuar el punto de ruta al estar cerca")
 MapUtils:AddTrans("esES", "LID_WAYPOINTFADEDESC", "Hace transparente el marcador del punto de ruta cuando estás cerca y aún más cuando el cursor del ratón se acerca.")
 MapUtils:AddTrans("esES", "LID_WAYPOINTFADERADIUS", "Distancia de atenuación: %d m")
+MapUtils:AddTrans("esES", "LID_WAYPOINTPINICON", "Reemplazar marcador 3D con icono de pin")
+MapUtils:AddTrans("esES", "LID_WAYPOINTPINICONDESC", "Reemplaza el diamante 3D de Blizzard por el icono del pin de MapUtils o de entrega de misión seguido.")
 MapUtils:AddTrans("esES", "LID_WIDGETSCALE", "Escala: %d%%")
 MapUtils:AddTrans("esES", "LID_WIDGETSTYLE", "Estilo")
 MapUtils:AddTrans("esES", "LID_WIDGETSTYLEDESC", "Widget: posición libre en el mapa.\nPlegable: añade un botón para plegar los iconos.\nBarra lateral: se acopla al borde del mapa, se oculta sola y aparece al acercar el ratón. Solo se puede mover a lo largo del borde.")

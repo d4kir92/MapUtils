@@ -2571,7 +2571,7 @@ local function IsEntryWaypoint(mapID, entry)
 	return math.abs(x - entry.x) < WAYPOINT_TOLERANCE and math.abs(y - entry.y) < WAYPOINT_TOLERANCE
 end
 
-local function ToggleWaypoint(mapID, entry)
+local function ToggleWaypoint(mapID, entry, displayEntry)
 	if mapID == nil or not MapUtils:HasWaypointSupport() then return end
 	if IsEntryWaypoint(mapID, entry) then
 		if MapUtils:IsWaypointTracked() then
@@ -2583,7 +2583,7 @@ local function ToggleWaypoint(mapID, entry)
 			PlayWaypointSound("UI_MAP_WAYPOINT_REMOVE")
 		else
 			MapUtils:SetWaypointTracked(true)
-			MapUtils:SetWaypointPinIcon(PinCache.BuildWaypointIconSpec(entry))
+			MapUtils:SetWaypointPinIcon(PinCache.BuildWaypointIconSpec(displayEntry or entry))
 			PlayWaypointSound("UI_MAP_WAYPOINT_SUPER_TRACK_ON")
 		end
 
@@ -2599,7 +2599,7 @@ local function ToggleWaypoint(mapID, entry)
 
 	waypointEntry = entry
 	waypointKey = GetWaypointKey()
-	MapUtils:SetWaypointPinIcon(PinCache.BuildWaypointIconSpec(entry))
+	MapUtils:SetWaypointPinIcon(PinCache.BuildWaypointIconSpec(displayEntry or entry))
 	PlayWaypointSound("UI_MAP_WAYPOINT_SUPER_TRACK_ON")
 end
 
@@ -2734,7 +2734,7 @@ local function OnPinClick(pin, button)
 		if IsCovered() then
 			if button == "RightButton" then MapUtils:ToggleInstanceMap() end
 		elseif button == "LeftButton" and entry.source ~= nil then
-			ToggleWaypoint(entry.sourceMapID, entry.source)
+			ToggleWaypoint(entry.sourceMapID, entry.source, entry)
 		elseif button == "LeftButton" then
 			ToggleWaypoint(pin.mapID, entry)
 		elseif button == "RightButton" and entry.kind ~= "dungeon" and entry.kind ~= "flight" and GetDestinationMapID(entry) ~= nil then
@@ -4189,21 +4189,23 @@ function PinCache.GetWaypointBadge()
 	badge.icon:SetSize(26, 26)
 	if badge.icon.SetSnapToPixelGrid ~= nil then badge.icon:SetSnapToPixelGrid(false) end
 	if badge.icon.SetTexelSnappingBias ~= nil then badge.icon:SetTexelSnappingBias(0) end
-	badge.bookBorder = badge:CreateTexture(nil, "BACKGROUND")
-	if badge.bookBorder.SetColorTexture ~= nil then
-		badge.bookBorder:SetColorTexture(1, 1, 1, 1)
-	else
-		badge.bookBorder:SetTexture("Interface\\Buttons\\WHITE8x8")
-	end
-	badge.bookBorder:SetPoint("CENTER", badge, "CENTER", 0, 0)
-	badge.bookBorder:SetSize(24, 24)
-	badge.bookBorder:Hide()
 	badge.bookIcon = badge:CreateTexture(nil, "ARTWORK")
 	badge.bookIcon:SetPoint("CENTER", badge, "CENTER", 0, 0)
-	badge.bookIcon:SetSize(20, 20)
+	badge.bookIcon:SetSize(24, 24)
 	if badge.bookIcon.SetSnapToPixelGrid ~= nil then badge.bookIcon:SetSnapToPixelGrid(false) end
 	if badge.bookIcon.SetTexelSnappingBias ~= nil then badge.bookIcon:SetTexelSnappingBias(0) end
+	if badge.CreateMaskTexture ~= nil and badge.bookIcon.AddMaskTexture ~= nil then
+		badge.bookMask = badge:CreateMaskTexture()
+		badge.bookMask:SetTexture(PinCache.bookMaskPath, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		badge.bookMask:SetAllPoints(badge.bookIcon)
+		badge.bookIcon:AddMaskTexture(badge.bookMask)
+	end
 	badge.bookIcon:Hide()
+	badge.bookRing = badge:CreateTexture(nil, "OVERLAY")
+	badge.bookRing:SetTexture(PinCache.bookRingPath)
+	badge.bookRing:SetPoint("CENTER", badge, "CENTER", 0, 0)
+	badge.bookRing:SetSize(26, 26)
+	badge.bookRing:Hide()
 
 	badge.left = badge:CreateTexture(nil, "ARTWORK")
 	badge.left:SetPoint("RIGHT", badge, "CENTER", 0, 0)
@@ -4232,7 +4234,7 @@ function PinCache.ApplyWaypointBadge(badge, spec)
 	if spec.splitLeft ~= nil and spec.splitRight ~= nil then
 		badge.icon:Hide()
 		badge.bookIcon:Hide()
-		badge.bookBorder:Hide()
+		badge.bookRing:Hide()
 		SetTextureIcon(badge.left, spec.splitLeft, "left")
 		SetTextureIcon(badge.right, spec.splitRight, "right")
 		badge.left:Show()
@@ -4251,17 +4253,17 @@ function PinCache.ApplyWaypointBadge(badge, spec)
 		badge.bookIcon:Show()
 		local c = spec.ringColor
 		if c ~= nil then
-			badge.bookBorder:SetVertexColor(c[1], c[2], c[3], 1)
-			badge.bookBorder:Show()
+			badge.bookRing:SetVertexColor(c[1], c[2], c[3], 1)
+			badge.bookRing:Show()
 		else
-			badge.bookBorder:Hide()
+			badge.bookRing:Hide()
 		end
 
 		return
 	end
 
 	badge.bookIcon:Hide()
-	badge.bookBorder:Hide()
+	badge.bookRing:Hide()
 	badge.icon:Show()
 	local shift = spec.shift or 0
 	badge.icon:ClearAllPoints()
@@ -4310,7 +4312,7 @@ end
 
 function MapUtils:UpdateWaypointPinBadge()
 	local badge = PinCache.waypointBadge
-	if MapUtils.IsInstancePositionScanning ~= nil and MapUtils:IsInstancePositionScanning() then
+	if not MapUtils:GetConfig("WAYPOINTPINICON", true) or (MapUtils.IsInstancePositionScanning ~= nil and MapUtils:IsInstancePositionScanning()) then
 		PinCache.SetBlizzardWaypointIconHidden(false)
 		if badge ~= nil then badge:Hide() end
 

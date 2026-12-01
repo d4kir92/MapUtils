@@ -324,6 +324,8 @@ MapUtils:AddTrans("deDE", "LID_WAYPOINTDISTANCE", "Entfernungseinheit für Wegpu
 MapUtils:AddTrans("deDE", "LID_WAYPOINTFADE", "Wegpunkt in der Nähe ausblenden")
 MapUtils:AddTrans("deDE", "LID_WAYPOINTFADEDESC", "Macht die Wegpunkt-Markierung transparent, wenn du in der Nähe bist, und noch transparenter, wenn der Mauszeiger in ihre Nähe kommt.")
 MapUtils:AddTrans("deDE", "LID_WAYPOINTFADERADIUS", "Ausblendentfernung: %d m")
+MapUtils:AddTrans("deDE", "LID_WAYPOINTPINICON", "3D-Wegpunkt durch Pin-Symbol ersetzen")
+MapUtils:AddTrans("deDE", "LID_WAYPOINTPINICONDESC", "Ersetzt Blizzards 3D-Wegpunkt-Diamanten durch das Symbol des verfolgten MapUtils-Pins oder der Quest-Abgabe.")
 MapUtils:AddTrans("deDE", "LID_WIDGETSCALE", "Skalierung: %d%%")
 MapUtils:AddTrans("deDE", "LID_WIDGETSTYLE", "Darstellung")
 MapUtils:AddTrans("deDE", "LID_WIDGETSTYLEDESC", "Widget: frei auf der Karte platzierbar.\nEinklappbar: zusätzlicher Knopf zum Ein- und Ausklappen der Symbole.\nSeitenleiste: sitzt am Kartenrand, fährt automatisch ein und fährt aus, wenn die Maus in die Nähe kommt. Lässt sich nur am Rand entlang verschieben.")

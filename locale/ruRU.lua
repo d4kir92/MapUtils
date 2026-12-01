@@ -324,6 +324,8 @@ MapUtils:AddTrans("ruRU", "LID_WAYPOINTDISTANCE", "Единица расстоя
 MapUtils:AddTrans("ruRU", "LID_WAYPOINTFADE", "Прозрачная путевая точка вблизи")
 MapUtils:AddTrans("ruRU", "LID_WAYPOINTFADEDESC", "Делает метку путевой точки прозрачной, когда вы рядом, и ещё прозрачнее, когда к ней приближается курсор мыши.")
 MapUtils:AddTrans("ruRU", "LID_WAYPOINTFADERADIUS", "Расстояние затухания: %d м")
+MapUtils:AddTrans("ruRU", "LID_WAYPOINTPINICON", "Заменять 3D-метку значком пина")
+MapUtils:AddTrans("ruRU", "LID_WAYPOINTPINICONDESC", "Заменяет 3D-ромб Blizzard значком отслеживаемого пина MapUtils или сдачи задания.")
 MapUtils:AddTrans("ruRU", "LID_WIDGETSCALE", "Масштаб: %d%%")
 MapUtils:AddTrans("ruRU", "LID_WIDGETSTYLE", "Вид")
 MapUtils:AddTrans("ruRU", "LID_WIDGETSTYLEDESC", "Виджет: свободное положение на карте.\nСворачиваемый: добавляет кнопку для сворачивания значков.\nБоковая панель: прикрепляется к краю карты, прячется автоматически и выезжает при приближении мыши. Перемещается только вдоль края.")

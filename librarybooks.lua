@@ -156,7 +156,9 @@ function MapUtils:GetLibraryBookPins(mapID)
 						source = {
 							kind = "librarybook",
 							x = point[2],
-							y = point[3]
+							y = point[3],
+							icon = icon,
+							state = state
 						},
 						icon = icon,
 						name = book.name,

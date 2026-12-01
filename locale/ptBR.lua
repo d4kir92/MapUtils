@@ -324,6 +324,8 @@ MapUtils:AddTrans("ptBR", "LID_WAYPOINTDISTANCE", "Unidade de distância do pont
 MapUtils:AddTrans("ptBR", "LID_WAYPOINTFADE", "Esmaecer o ponto de referência quando estiver perto")
 MapUtils:AddTrans("ptBR", "LID_WAYPOINTFADEDESC", "Deixa o marcador do ponto de referência transparente quando você está perto e ainda mais transparente quando o cursor do mouse se aproxima.")
 MapUtils:AddTrans("ptBR", "LID_WAYPOINTFADERADIUS", "Distância de esmaecimento: %d m")
+MapUtils:AddTrans("ptBR", "LID_WAYPOINTPINICON", "Substituir marcador 3D pelo ícone do pin")
+MapUtils:AddTrans("ptBR", "LID_WAYPOINTPINICONDESC", "Substitui o losango 3D da Blizzard pelo ícone do pin do MapUtils ou da entrega de missão rastreada.")
 MapUtils:AddTrans("ptBR", "LID_WIDGETSCALE", "Escala: %d%%")
 MapUtils:AddTrans("ptBR", "LID_WIDGETSTYLE", "Estilo")
 MapUtils:AddTrans("ptBR", "LID_WIDGETSTYLEDESC", "Widget: posição livre no mapa.\nRecolhível: adiciona um botão para recolher os ícones.\nBarra lateral: fica presa à borda do mapa, recolhe-se sozinha e aparece quando o mouse se aproxima. Só pode ser movida ao longo da borda.")

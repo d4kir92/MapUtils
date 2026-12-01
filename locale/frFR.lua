@@ -324,6 +324,8 @@ MapUtils:AddTrans("frFR", "LID_WAYPOINTDISTANCE", "Unité de distance du point d
 MapUtils:AddTrans("frFR", "LID_WAYPOINTFADE", "Estomper le point de passage à proximité")
 MapUtils:AddTrans("frFR", "LID_WAYPOINTFADEDESC", "Rend le marqueur du point de passage transparent lorsque vous en êtes proche, et encore plus lorsque le curseur de la souris s'en approche.")
 MapUtils:AddTrans("frFR", "LID_WAYPOINTFADERADIUS", "Distance d'estompage : %d m")
+MapUtils:AddTrans("frFR", "LID_WAYPOINTPINICON", "Remplacer le repère 3D par l'icône du pin")
+MapUtils:AddTrans("frFR", "LID_WAYPOINTPINICONDESC", "Remplace le losange 3D de Blizzard par l'icône du pin MapUtils ou de la quête à rendre suivie.")
 MapUtils:AddTrans("frFR", "LID_WIDGETSCALE", "Échelle : %d%%")
 MapUtils:AddTrans("frFR", "LID_WIDGETSTYLE", "Affichage")
 MapUtils:AddTrans("frFR", "LID_WIDGETSTYLEDESC", "Widget : position libre sur la carte.\nRepliable : ajoute un bouton pour replier les icônes.\nBarre latérale : s'accroche au bord de la carte, se rétracte automatiquement et ressort quand la souris s'approche. Elle ne se déplace que le long du bord.")
