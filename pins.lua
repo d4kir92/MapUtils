@@ -291,6 +291,71 @@ piers[1411] = {
 	},
 }
 
+piers[1412] = {
+	{
+		["name"] = "Mulgore",
+		["nameMapID"] = 1412,
+		["foreverOnly"] = true,
+		["x"] = 0.34285,
+		["y"] = 0.25755,
+		["faction"] = "Horde",
+		["transport"] = "zeppelin",
+		["routes"] = {
+			{
+				["mapID"] = 2521,
+			},
+		},
+	},
+}
+
+piers[1421] = {
+	{
+		["name"] = "Dalaran",
+		["foreverOnly"] = true,
+		["x"] = 0.71914,
+		["y"] = 0.40518,
+		["faction"] = "Alliance",
+		["transport"] = "zeppelin",
+		["routes"] = {
+			{
+				["mapID"] = 2521,
+			},
+		},
+	},
+}
+
+piers[2521] = {
+	{
+		["name"] = "Zephras Isle",
+		["nameMapID"] = 2521,
+		["foreverOnly"] = true,
+		["x"] = 0.58051,
+		["y"] = 0.80671,
+		["faction"] = "Horde",
+		["transport"] = "zeppelin",
+		["routes"] = {
+			{
+				["mapID"] = 1412,
+			},
+		},
+	},
+	{
+		["name"] = "Zephras Isle",
+		["nameMapID"] = 2521,
+		["foreverOnly"] = true,
+		["x"] = 0.65863,
+		["y"] = 0.83226,
+		["faction"] = "Alliance",
+		["transport"] = "zeppelin",
+		["routes"] = {
+			{
+				["dest"] = "Dalaran",
+				["mapID"] = 1421,
+			},
+		},
+	},
+}
+
 piers[1413] = {
 	{
 		["name"] = "Ratchet",

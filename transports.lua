@@ -475,7 +475,7 @@ end
 
 function Transport.ShowPin(pin, id, route, size, angle, zoning)
 	pin.routeID = id
-	local icon = Transport.media .. (Transport.icons[route.kind] or Transport.icons.ship)
+	local icon = Transport.media .. (route.icon or Transport.icons[route.kind] or Transport.icons.ship)
 	local iconChanged = pin.icon ~= icon
 	if iconChanged then
 		pin.texture:SetTexture(icon)
@@ -1062,6 +1062,16 @@ function MapUtils:ToggleTransportLog()
 	MAUTTAB.TRANSPORTLOG.on = not MAUTTAB.TRANSPORTLOG.on
 	local log = MAUTTAB.TRANSPORTLOG[MapUtils:GetFlavor() or "unknown"]
 	MapUtils:INFO(format("Transport log %s (%d entries, saved on /reload or logout)", MAUTTAB.TRANSPORTLOG.on and "ON" or "OFF", type(log) == "table" and #log or 0))
+end
+
+function MapUtils:ClearTransportLog()
+	if type(MAUTTAB) ~= "table" then return end
+	if type(MAUTTAB.TRANSPORTLOG) ~= "table" then MAUTTAB.TRANSPORTLOG = {} end
+	local flavor = MapUtils:GetFlavor() or "unknown"
+	local log = MAUTTAB.TRANSPORTLOG[flavor]
+	local count = type(log) == "table" and #log or 0
+	MAUTTAB.TRANSPORTLOG[flavor] = {}
+	MapUtils:INFO(format("Transport log cleared (%d entries removed, log is %s)", count, MAUTTAB.TRANSPORTLOG.on and "ON" or "OFF"))
 end
 
 function Transport.CheckTriggers()

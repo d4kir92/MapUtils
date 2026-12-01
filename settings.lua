@@ -712,6 +712,8 @@ local function HandleSlash(args)
 		MapUtils:ToggleInstanceMap()
 	elseif sub == "transports" and MapUtils.PrintTransports ~= nil then
 		MapUtils:PrintTransports()
+	elseif sub == "shiplog clear" and MapUtils.ClearTransportLog ~= nil then
+		MapUtils:ClearTransportLog()
 	elseif sub == "shiplog" and MapUtils.ToggleTransportLog ~= nil then
 		MapUtils:ToggleTransportLog()
 	elseif sub == "taint" and MapUtils.PrintTaintReport ~= nil then
