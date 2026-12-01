@@ -288,7 +288,7 @@ function EditMode.HasNineSlice()
 end
 
 function EditMode.IsShown(element)
-	return EditMode.Get(element, "SHOWN", true) ~= false
+	return EditMode.Get(element, "SHOWN", element.defaultShown ~= false) ~= false
 end
 
 function EditMode.TintPieces(mover, hidden)

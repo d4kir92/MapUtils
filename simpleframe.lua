@@ -253,12 +253,14 @@ local function UpdateQuestCount()
 	local numQuests, maxQuests = GetQuestCounts()
 	if numQuests == nil or maxQuests == nil then
 		questCount:SetText("")
+		if bar ~= nil and bar.questCountButton ~= nil then bar.questCountButton:Hide() end
 
 		return
 	end
 
 	local color = numQuests > maxQuests and RED_FONT_COLOR_CODE or "|cffffffff"
 	questCount:SetFormattedText("%s%d|r/%d", color, numQuests, maxQuests)
+	if bar ~= nil and bar.questCountButton ~= nil then bar.questCountButton:Show() end
 end
 
 local function SetBackground(texture)
@@ -313,6 +315,14 @@ local function CreateBar()
 	bar.text:SetAllPoints()
 	bar.text:EnableMouse(false)
 	questCount = bar.text:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	if MapUtils.BindQuestCountMenu ~= nil then
+		local countButton = CreateFrame("Button", nil, bar)
+		countButton:SetPoint("TOPLEFT", questCount, "TOPLEFT", -4, 4)
+		countButton:SetPoint("BOTTOMRIGHT", questCount, "BOTTOMRIGHT", 4, -4)
+		countButton:SetFrameLevel(bar.text:GetFrameLevel() + 1)
+		MapUtils:BindQuestCountMenu(countButton)
+		bar.questCountButton = countButton
+	end
 end
 
 local function GetQuestWidth()
@@ -394,6 +404,13 @@ local function Layout()
 	questCount:ClearAllPoints()
 	questCount:SetPoint("RIGHT", rightMost, rightPoint, rightOffset - 4, 0)
 	if questShown and searchBox ~= nil and Place(searchBox, level, {"LEFT", bar, "RIGHT", -questWidth + 10, CONTENT_RAISE}, {"RIGHT", questCount, "LEFT", -8, 0}) then searchBox:SetHeight(SEARCH_HEIGHT) end
+	if bar.questCountButton ~= nil then
+		if MapUtils.RaiseQuestCountButton ~= nil then
+			MapUtils:RaiseQuestCountButton(bar.questCountButton, level + 2)
+		else
+			bar.questCountButton:SetFrameLevel(level + 2)
+		end
+	end
 	local filterButton = map.WorldMapTrackingOptionsButton
 	local navRight = bar
 	local navPoint = "RIGHT"
@@ -479,6 +496,7 @@ local function Apply()
 	back:Show()
 	UpdateQuestCount()
 	Layout()
+	if MapUtils.RefreshQuestCountMenu ~= nil then MapUtils:RefreshQuestCountMenu() end
 end
 
 local function Remove()
@@ -510,6 +528,7 @@ local function Remove()
 
 	if MapUtils.LayoutWorldMapFullscreenButton ~= nil then MapUtils:LayoutWorldMapFullscreenButton() end
 	if MapUtils.LayoutMapMenuButton ~= nil then MapUtils:LayoutMapMenuButton() end
+	if MapUtils.RefreshQuestCountMenu ~= nil then MapUtils:RefreshQuestCountMenu() end
 end
 
 function MapUtils:RefreshSimpleMapFrame()
@@ -546,8 +565,14 @@ if MapUtils:IsSimpleMapFrameAvailable() then
 		navChildren = count
 		ShrinkNavBar()
 	end)
-	QuestMapFrame:HookScript("OnShow", Layout)
-	QuestMapFrame:HookScript("OnHide", Layout)
+	QuestMapFrame:HookScript("OnShow", function()
+		Layout()
+		C_Timer.After(0, Layout)
+	end)
+	QuestMapFrame:HookScript("OnHide", function()
+		Layout()
+		C_Timer.After(0, Layout)
+	end)
 	local events = CreateFrame("Frame")
 	events:RegisterEvent("PLAYER_LOGIN")
 	events:RegisterEvent("QUEST_LOG_UPDATE")

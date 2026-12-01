@@ -990,13 +990,11 @@ function Notify.Create()
 end
 
 function Party.GetMembers()
-	local members = {}
+	local members = {"player"}
 	for i = 1, Party.maxMembers do
 		local unit = "party" .. i
 		if UnitExists(unit) then tinsert(members, unit) end
 	end
-
-	if #members > 0 then tinsert(members, 1, "player") end
 
 	return members
 end
@@ -1296,7 +1294,8 @@ function MapUtils:SetFollowUnit(unit)
 	Player.followUnit = unit
 	Player.followGUID = unit ~= nil and Player.GetGUID(unit) or nil
 	Player.elapsed = Player.followInterval
-	Player.SetGlow(Player.button, unit == "player")
+	if Player.ticker ~= nil then Player.ticker:SetShown(unit ~= nil) end
+	Player.SetGlow(Player.button, unit == "player" and Player.frame ~= nil and Player.frame:IsShown())
 	Party.RefreshGlow()
 end
 
@@ -1353,8 +1352,10 @@ end
 function Player.Layout()
 	local frame = Player.frame
 	if frame == nil then return end
+	local visible = MapUtils:IsMapEditElementVisible(Player.element)
 	frame:SetSize(Player.size, Player.size)
-	frame:SetShown(MapUtils:IsMapEditElementVisible(Player.element))
+	frame:SetShown(visible)
+	Player.SetGlow(Player.button, visible and Player.followUnit == "player")
 end
 
 function Player.Create()
@@ -1369,7 +1370,8 @@ function Player.Create()
 	Player.CreateGlow(button, button, Player.size * Player.glowScale)
 	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	button:SetScript("OnClick", Player.OnClick)
-	Player.ticker = CreateFrame("Frame")
+	Player.ticker = CreateFrame("Frame", nil, map)
+	Player.ticker:Hide()
 	Player.ticker:SetScript("OnUpdate", MapUtils.Profile("widgets follow OnUpdate", Player.OnUpdate))
 	button:SetScript("OnEnter", Player.ShowTooltip)
 	button:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1378,6 +1380,7 @@ function Player.Create()
 		key = "PLAYERWIDGET",
 		title = "LID_PLAYERWIDGET",
 		frame = frame,
+		defaultShown = false,
 		defaultPoint = {"BOTTOM", 0, Widgets.inset},
 		defaultAlign = "CENTER",
 		options = {

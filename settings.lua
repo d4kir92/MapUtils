@@ -124,7 +124,7 @@ Preset.LIST = {
 			["NOTIFYWIDGET"] = true,
 			["MAPSETTINGSWIDGET"] = true,
 			["PARTYWIDGET"] = true,
-			["PLAYERWIDGET"] = true
+			["PLAYERWIDGET"] = false
 		},
 		["pins"] = {
 			["WORLDMAPPINS"] = true,
