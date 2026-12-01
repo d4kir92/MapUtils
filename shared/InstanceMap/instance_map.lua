@@ -806,6 +806,15 @@ function D4:CreateInstanceMap(provider)
             end
         end
 
+        if wing == nil and D4.IsInstancePositionInArt ~= nil then
+            for _, level in ipairs(levels) do
+                if D4:IsInstancePositionInArt(level.file, 0.02) then
+                    wing = LevelGroup(level)
+                    break
+                end
+            end
+        end
+
         if wing == nil then return cached ~= nil and cached.levels or levels end
         if cached ~= nil and cached.group == wing and cached.source == levels then return cached.levels end
         local out = {}

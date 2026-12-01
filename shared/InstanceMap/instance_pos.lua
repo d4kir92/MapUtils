@@ -1884,6 +1884,16 @@ function D4:GetInstanceArtBounds(artKey)
 	return reg.impl.GetArtBounds(artKey)
 end
 
+function D4:IsInstancePositionInArt(artKey, margin)
+	local bounds = reg.impl.GetArtBounds(artKey)
+	if bounds == nil or bounds[1] ~= GetCurrentInstanceID() then return false end
+	local wx, wy = reg.impl.Get()
+	if wx == nil then return false end
+	local u, v = D4:InstanceArtUV(bounds, wx, wy)
+	local m = margin or 0
+	return u >= -m and u <= 1 + m and v >= -m and v <= 1 + m
+end
+
 function D4:GetLiveInstancePosition(ownerKey, instID, enabled)
 	return reg.impl.GetLive(ownerKey, instID, enabled)
 end
