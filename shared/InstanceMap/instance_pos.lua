@@ -1965,7 +1965,28 @@ local function LayoutPortraitPin(pin, sz)
 end
 
 local function ScalePortraitPin(pin)
-	if pin ~= nil and pin._d4BaseSize ~= nil then LayoutPortraitPin(pin, pin._d4BaseSize * D4:GetInstancePinScale()) end
+	if pin == nil or pin._d4BaseSize == nil then return end
+	local owner = pin._d4Layer or pin
+	local getter = owner._d4ScaleGetter
+	local scale = getter ~= nil and tonumber(getter()) or nil
+	if scale == nil then
+		scale = D4:GetInstancePinScale()
+	else
+		scale = math.min(8, math.max(0.1, scale))
+	end
+	LayoutPortraitPin(pin, pin._d4BaseSize * scale)
+end
+
+function D4:SetInstancePinScaleGetter(target, getter)
+	if type(target) ~= "table" then return end
+	target._d4ScaleGetter = type(getter) == "function" and getter or nil
+	if target.pins ~= nil then
+		for i = 1, #target.pins do
+			ScalePortraitPin(target.pins[i])
+		end
+	else
+		ScalePortraitPin(target)
+	end
 end
 
 local function BuildPortraitPin(parent, level, sz, enableMouse, thinRing)
@@ -2318,6 +2339,146 @@ function D4:GetInstanceGroupMembers(out)
 		})
 	end
 	return #out
+end
+
+function D4:FindInstanceMemberPoint(arrow, layer, member)
+	if member == nil then return nil end
+	if member.isPlayer then
+		if arrow ~= nil and arrow:IsShown() and arrow._d4X ~= nil then return arrow._d4X, arrow._d4Y end
+		return nil
+	end
+	if layer == nil then return nil end
+	for i = 1, layer.activeCount or 0 do
+		local pin = layer.pins[i]
+		if pin ~= nil and pin:IsShown() and pin._d4X ~= nil and pin._d4Name == member.name then return pin._d4X, pin._d4Y end
+	end
+	return nil
+end
+
+function D4:IsSameInstanceMember(a, b)
+	if a == nil or b == nil then return false end
+	if a.isPlayer or b.isPlayer then return a.isPlayer == b.isPlayer end
+	return a.name == b.name
+end
+
+local function ShowGroupListRowTooltip(row)
+	local member = row.member
+	if member == nil then return end
+	local host = row._d4List.host
+	GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+	GameTooltip:SetText(member.name or "", row.r or 1, row.g or 1, row.b or 1)
+	if row.hasPos then
+		GameTooltip:AddLine(D4:Trans("LID_MAPCENTERMEMBER"), 0.25, 1, 0.25)
+		GameTooltip:AddLine(D4:Trans(host.isFollowing(member) and "LID_MAPUNFOLLOWMEMBER" or "LID_MAPFOLLOWMEMBER"), 0.25, 1, 0.25)
+	else
+		GameTooltip:AddLine(D4:Trans("LID_MAPNOPOSITION"), 0.65, 0.65, 0.65, true)
+	end
+	GameTooltip:Show()
+end
+
+local function HideGroupListRowTooltip(row)
+	if GameTooltip ~= nil and GameTooltip:IsOwned(row) then GameTooltip:Hide() end
+end
+
+local function OnGroupListRowClick(row, button)
+	local list = row._d4List
+	local host = list.host
+	if button == "RightButton" then
+		if host.isFollowing(row.member) then
+			host.setFollowing(nil)
+		elseif row.hasPos then
+			host.setFollowing(row.member)
+		end
+	else
+		host.centerOn(row.member)
+	end
+	list:Update(true)
+	if GameTooltip:IsOwned(row) then ShowGroupListRowTooltip(row) end
+end
+
+local function CreateGroupListRow(list)
+	local row = CreateFrame("Button", nil, list)
+	row._d4List = list
+	row:SetHeight(20)
+	row.bg = row:CreateTexture(nil, "BACKGROUND")
+	row.bg:SetAllPoints()
+	row.bg:SetColorTexture(0, 0, 0, 0.45)
+	row:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+	row.pin = D4:CreateInstancePortraitPin(row, nil, 16)
+	row.pin:SetPoint("LEFT", row, "LEFT", 3, 0)
+	row.pin:Show()
+	row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	row.name:SetPoint("LEFT", row.pin, "RIGHT", 4, 0)
+	row.name:SetJustifyH("LEFT")
+	row.name:SetWordWrap(false)
+	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	row:SetScript("OnClick", OnGroupListRowClick)
+	row:SetScript("OnEnter", ShowGroupListRowTooltip)
+	row:SetScript("OnLeave", HideGroupListRowTooltip)
+	return row
+end
+
+local function UpdateGroupList(list, force)
+	local now = GetTime()
+	if not force and list.updatedAt ~= nil and now - list.updatedAt < 0.5 then return end
+	list.updatedAt = now
+	local host = list.host
+	local count = D4:GetInstanceGroupMembers(list.members)
+	if count < 1 then
+		list:Hide()
+		return
+	end
+	local width = 0
+	for index, member in ipairs(list.members) do
+		local row = list.rows[index]
+		if row == nil then
+			row = CreateGroupListRow(list)
+			row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(index - 1) * 22)
+			list.rows[index] = row
+		end
+		row.member = member
+		row.hasPos = host.findPoint(member) ~= nil
+		local color = member.class and (C_ClassColor and C_ClassColor.GetClassColor and C_ClassColor.GetClassColor(member.class) or RAID_CLASS_COLORS and RAID_CLASS_COLORS[member.class])
+		row.r, row.g, row.b = 1, 1, 1
+		if color then row.r, row.g, row.b = color.r, color.g, color.b end
+		D4:ApplyInstancePortraitPin(row.pin, member)
+		row.name:SetText(member.name or "")
+		if row.hasPos then
+			row.name:SetTextColor(row.r, row.g, row.b)
+			row:SetAlpha(1)
+		else
+			row.name:SetTextColor(0.55, 0.55, 0.55)
+			row:SetAlpha(0.55)
+		end
+		if row.pin.portrait and row.pin.portrait.SetDesaturated then row.pin.portrait:SetDesaturated(not row.hasPos or member.dead == true) end
+		if host.isFollowing(member) then
+			row.bg:SetColorTexture(0.55, 0.42, 0.05, 0.7)
+		else
+			row.bg:SetColorTexture(0, 0, 0, 0.45)
+		end
+		width = math.max(width, math.ceil(row.name:GetStringWidth()) + 30)
+		row:Show()
+	end
+	for index = count + 1, #list.rows do
+		list.rows[index]:Hide()
+	end
+	for index = 1, count do
+		list.rows[index]:SetWidth(width)
+	end
+	list:SetSize(width, count * 22 - 2)
+	list:Show()
+end
+
+function D4:CreateInstanceGroupList(parent, level, host)
+	local list = CreateFrame("Frame", nil, parent)
+	list:SetPoint("LEFT", parent, "LEFT", 6, 0)
+	list:SetSize(1, 1)
+	if level ~= nil then list:SetFrameLevel(level) end
+	list.host = host
+	list.rows = {}
+	list.members = {}
+	list.Update = UpdateGroupList
+	return list
 end
 
 function D4:HideInstanceGroupPins(layer)
