@@ -4129,14 +4129,14 @@ function PinCache.GetWaypointBadge()
 	if host == nil then return nil end
 	local badge = CreateFrame("FRAME", nil, host)
 	badge:EnableMouse(false)
-	badge:SetSize(22, 22)
+	badge:SetSize(28, 28)
 	badge:SetPoint("CENTER", host.Icon or host, "CENTER", 0, 0)
 	badge:SetFrameLevel((host.GetFrameLevel ~= nil and host:GetFrameLevel() or 1) + 5)
 	badge.shadow = badge:CreateTexture(nil, "BACKGROUND")
 	badge.shadow:SetTexture(PinCache.bookMaskPath)
-	badge.shadow:SetVertexColor(0, 0, 0, 0.5)
+	badge.shadow:SetVertexColor(0.08, 0.07, 0.06, 0.98)
 	badge.shadow:SetPoint("CENTER")
-	badge.shadow:SetSize(19, 19)
+	badge.shadow:SetSize(26, 26)
 	badge.icon = badge:CreateTexture(nil, "ARTWORK")
 	badge.icon:SetPoint("CENTER")
 	badge.icon:SetSize(20, 20)
@@ -4159,19 +4159,35 @@ function PinCache.GetWaypointBadge()
 	badge.ring = badge:CreateTexture(nil, "OVERLAY")
 	badge.ring:SetTexture(PinCache.bookRingPath)
 	badge.ring:SetPoint("CENTER")
-	badge.ring:SetSize(20, 20)
-	badge.ring:Hide()
+	badge.ring:SetSize(28, 28)
+	badge.ring:SetVertexColor(1, 0.82, 0.25, 1)
 	badge:Hide()
 	PinCache.waypointBadge = badge
 
 	return badge
 end
 
+function PinCache.SetBlizzardWaypointIconHidden(hidden)
+	PinCache.waypointBadgeActive = hidden == true
+	local host = SuperTrackedFrame or WorldSpacePin
+	local icon = host and host.Icon
+	if icon ~= nil and icon.SetAlpha ~= nil then
+		icon:SetAlpha(hidden and 0 or 1)
+	end
+end
+
 function PinCache.ApplyWaypointBadge(badge, spec)
+	local c = spec.ringColor
+	if c ~= nil then
+		badge.ring:SetVertexColor(c[1], c[2], c[3], 1)
+	else
+		badge.ring:SetVertexColor(1, 0.82, 0.25, 1)
+	end
+
+	badge.shadow:Show()
+	badge.ring:Show()
 	if spec.splitLeft ~= nil and spec.splitRight ~= nil then
 		badge.icon:Hide()
-		badge.ring:Hide()
-		badge.shadow:Show()
 		SetTextureIcon(badge.left, spec.splitLeft, "left")
 		SetTextureIcon(badge.right, spec.splitRight, "right")
 		badge.left:Show()
@@ -4183,36 +4199,25 @@ function PinCache.ApplyWaypointBadge(badge, spec)
 	badge.left:Hide()
 	badge.right:Hide()
 	badge.icon:Show()
-	badge.shadow:Show()
 	if badge.mask ~= nil and badge.icon.RemoveMaskTexture ~= nil then
 		pcall(badge.icon.RemoveMaskTexture, badge.icon, badge.mask)
 	end
 
 	if spec.round then
 		badge.icon:ClearAllPoints()
-		badge.icon:SetSize(17, 17)
+		badge.icon:SetSize(22, 22)
 		badge.icon:SetPoint("CENTER", badge, "CENTER", 0, 0)
 		badge.icon:SetTexture(spec.icon)
 		badge.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		if badge.mask ~= nil and badge.icon.AddMaskTexture ~= nil then
 			badge.icon:AddMaskTexture(badge.mask)
 		end
-
-		local c = spec.ringColor
-		if c ~= nil then
-			badge.ring:SetVertexColor(c[1], c[2], c[3], 1)
-		else
-			badge.ring:SetVertexColor(1, 0.82, 0, 1)
-		end
-
-		badge.ring:Show()
 	else
 		local shift = spec.shift or 0
 		badge.icon:ClearAllPoints()
 		badge.icon:SetSize(20, 20)
 		badge.icon:SetPoint("CENTER", badge, "CENTER", shift * 20, 0)
 		SetTextureIcon(badge.icon, spec.icon)
-		badge.ring:Hide()
 	end
 
 	if badge.icon.SetDesaturated ~= nil then badge.icon:SetDesaturated(spec.desaturated == true) end
@@ -4222,6 +4227,7 @@ function MapUtils:UpdateWaypointPinBadge()
 	local saved = PinCache.waypointBadgeSpec
 	local badge = PinCache.waypointBadge
 	if saved == nil or (MapUtils.IsInstancePositionScanning ~= nil and MapUtils:IsInstancePositionScanning()) then
+		PinCache.SetBlizzardWaypointIconHidden(false)
 		if badge ~= nil then badge:Hide() end
 
 		return
@@ -4229,6 +4235,7 @@ function MapUtils:UpdateWaypointPinBadge()
 
 	if not MapUtils:HasUserWaypoint() then
 		PinCache.waypointBadgeSpec = nil
+		PinCache.SetBlizzardWaypointIconHidden(false)
 		if badge ~= nil then badge:Hide() end
 
 		return
@@ -4237,12 +4244,14 @@ function MapUtils:UpdateWaypointPinBadge()
 	local point = MapUtils:GetUserWaypoint()
 	if point == nil or point.position == nil or point.uiMapID ~= saved.mapID or math.abs(point.position.x - saved.x) > WAYPOINT_TOLERANCE or math.abs(point.position.y - saved.y) > WAYPOINT_TOLERANCE then
 		PinCache.waypointBadgeSpec = nil
+		PinCache.SetBlizzardWaypointIconHidden(false)
 		if badge ~= nil then badge:Hide() end
 
 		return
 	end
 
 	if not MapUtils:IsWaypointTracked() then
+		PinCache.SetBlizzardWaypointIconHidden(false)
 		if badge ~= nil then badge:Hide() end
 
 		return
@@ -4258,6 +4267,7 @@ function MapUtils:UpdateWaypointPinBadge()
 	end
 
 	PinCache.ApplyWaypointBadge(badge, saved.spec)
+	PinCache.SetBlizzardWaypointIconHidden(true)
 	badge:Show()
 end
 
@@ -4281,6 +4291,7 @@ end
 
 function MapUtils:ClearWaypointPinIcon()
 	PinCache.waypointBadgeSpec = nil
+	PinCache.SetBlizzardWaypointIconHidden(false)
 	if PinCache.waypointBadge ~= nil then PinCache.waypointBadge:Hide() end
 end
 
@@ -4332,31 +4343,43 @@ local function FixSuperTrackedFrame()
 		return base == nil or base == 0
 	end
 
+	local fadeAlpha = nil
 	hooksecurefunc(
 		frame,
 		"UpdateAlpha",
 		MapUtils.Profile(
 			"pins supertracked alpha",
 			function(self)
+				if PinCache.waypointBadgeActive and self.Icon ~= nil and self.Icon.SetAlpha ~= nil then
+					self.Icon:SetAlpha(0)
+				end
+
 				if MapUtils.IsInstancePositionScanning ~= nil and MapUtils:IsInstancePositionScanning() then
 					forceState.time = -1
-					self._muFadeAlpha = 0
+					fadeAlpha = 0
 					self:SetAlpha(0)
 				elseif MapUtils:GetConfig("WAYPOINTFADE", true) then
 					local target
-					if IsBlizzardHidden(self) then
+					if PinCache.waypointBadgeActive then
+						target = (not IsBlizzardHidden(self) or ShouldForceAlpha()) and 1 or 0
+					elseif IsBlizzardHidden(self) then
 						target = ShouldForceAlpha() and SUPERTRACKED_ALPHA or 0
 					else
 						target = self.GetTargetAlphaBaseValue ~= nil and self:GetTargetAlphaBaseValue() or 1
 					end
+
 					target = target * MapUtils:GetWaypointFadeFactor(self)
-					local current = self._muFadeAlpha or self:GetAlpha()
+					local current = fadeAlpha or self:GetAlpha()
 					current = current + (target - current) * 0.15
-					self._muFadeAlpha = current
+					fadeAlpha = current
 					self:SetAlpha(current)
 				else
-					self._muFadeAlpha = nil
-					if ShouldForceAlpha() and IsBlizzardHidden(self) then self:SetAlpha(SUPERTRACKED_ALPHA) end
+					fadeAlpha = nil
+					if PinCache.waypointBadgeActive then
+						if not IsBlizzardHidden(self) or ShouldForceAlpha() then self:SetAlpha(1) end
+					elseif ShouldForceAlpha() and IsBlizzardHidden(self) then
+						self:SetAlpha(SUPERTRACKED_ALPHA)
+					end
 				end
 			end
 		)

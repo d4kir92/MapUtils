@@ -774,14 +774,12 @@ function QuestMenu.ApplyAutoTrack(force)
 	local cfg = QuestMenu.GetAutoTrackConfig()
 	if not cfg.enabled then return end
 	local list = QuestMenu.GetLogQuests()
+	local playerMapID, playerZoneName = QuestMenu.GetPlayerZone()
 	local currentZoneSet = nil
-	if cfg.currentZone then
-		local playerMapID, playerZoneName = QuestMenu.GetPlayerZone()
+	if cfg.currentZone and (playerMapID ~= nil or playerZoneName ~= nil) then
 		local viewedMapID = QuestMenu.GetViewedZone()
-		if playerMapID ~= nil or playerZoneName ~= nil then
-			local _, zoneSet = QuestMenu.CollectZoneQuests(playerMapID, playerZoneName, playerMapID ~= nil and playerMapID == viewedMapID, true)
-			currentZoneSet = zoneSet
-		end
+		local _, zoneSet = QuestMenu.CollectZoneQuests(playerMapID, playerZoneName, playerMapID ~= nil and playerMapID == viewedMapID, true)
+		currentZoneSet = zoneSet
 	end
 
 	local keepSet = {}
@@ -802,12 +800,18 @@ function QuestMenu.ApplyAutoTrack(force)
 					questID = questID,
 					title = "",
 					level = 0,
+					header = playerZoneName,
 				})
 			end
 		end
 	end
 
 	table.sort(ordered, function(a, b)
+		local aCurr = (currentZoneSet ~= nil and currentZoneSet[a.questID] == true) or (playerZoneName ~= nil and a.header == playerZoneName)
+		local bCurr = (currentZoneSet ~= nil and currentZoneSet[b.questID] == true) or (playerZoneName ~= nil and b.header == playerZoneName)
+		if aCurr ~= bCurr then return aCurr end
+		local aHeader, bHeader = a.header or "", b.header or ""
+		if aHeader ~= bHeader then return aHeader < bHeader end
 		if a.level ~= b.level then return a.level < b.level end
 		if a.title ~= b.title then return a.title < b.title end
 
@@ -820,11 +824,11 @@ function QuestMenu.ApplyAutoTrack(force)
 		targetSet[ordered[index].questID] = true
 	end
 
-	local watched, watchedSet = QuestMenu.GetWatchedList()
+	local watched = QuestMenu.GetWatchedList()
 	local same = #watched == limit
 	if same then
-		for questID in pairs(targetSet) do
-			if not watchedSet[questID] then
+		for index = 1, limit do
+			if watched[index] ~= ordered[index].questID then
 				same = false
 				break
 			end
