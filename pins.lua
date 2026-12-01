@@ -4189,9 +4189,18 @@ function PinCache.GetWaypointBadge()
 	badge.icon:SetSize(26, 26)
 	if badge.icon.SetSnapToPixelGrid ~= nil then badge.icon:SetSnapToPixelGrid(false) end
 	if badge.icon.SetTexelSnappingBias ~= nil then badge.icon:SetTexelSnappingBias(0) end
+	badge.bookBorder = badge:CreateTexture(nil, "BACKGROUND")
+	if badge.bookBorder.SetColorTexture ~= nil then
+		badge.bookBorder:SetColorTexture(1, 1, 1, 1)
+	else
+		badge.bookBorder:SetTexture("Interface\\Buttons\\WHITE8x8")
+	end
+	badge.bookBorder:SetPoint("CENTER", badge, "CENTER", 0, 0)
+	badge.bookBorder:SetSize(24, 24)
+	badge.bookBorder:Hide()
 	badge.bookIcon = badge:CreateTexture(nil, "ARTWORK")
 	badge.bookIcon:SetPoint("CENTER", badge, "CENTER", 0, 0)
-	badge.bookIcon:SetSize(24, 24)
+	badge.bookIcon:SetSize(20, 20)
 	if badge.bookIcon.SetSnapToPixelGrid ~= nil then badge.bookIcon:SetSnapToPixelGrid(false) end
 	if badge.bookIcon.SetTexelSnappingBias ~= nil then badge.bookIcon:SetTexelSnappingBias(0) end
 	badge.bookIcon:Hide()
@@ -4204,11 +4213,6 @@ function PinCache.GetWaypointBadge()
 	badge.right:SetPoint("LEFT", badge, "CENTER", 0, 0)
 	badge.right:SetSize(13, 26)
 	badge.right:Hide()
-	badge.ring = badge:CreateTexture(nil, "OVERLAY")
-	badge.ring:SetTexture(PinCache.bookRingPath)
-	badge.ring:SetPoint("CENTER")
-	badge.ring:SetSize(26, 26)
-	badge.ring:Hide()
 	badge:Hide()
 	PinCache.waypointBadge = badge
 
@@ -4228,7 +4232,7 @@ function PinCache.ApplyWaypointBadge(badge, spec)
 	if spec.splitLeft ~= nil and spec.splitRight ~= nil then
 		badge.icon:Hide()
 		badge.bookIcon:Hide()
-		badge.ring:Hide()
+		badge.bookBorder:Hide()
 		SetTextureIcon(badge.left, spec.splitLeft, "left")
 		SetTextureIcon(badge.right, spec.splitRight, "right")
 		badge.left:Show()
@@ -4241,34 +4245,29 @@ function PinCache.ApplyWaypointBadge(badge, spec)
 	badge.right:Hide()
 	if spec.round then
 		badge.icon:Hide()
-		badge.bookIcon:SetTexCoord(0, 1, 0, 1)
-		local applied = SetPortraitToTexture ~= nil and pcall(SetPortraitToTexture, badge.bookIcon, spec.icon)
-		if not applied then
-			badge.bookIcon:SetTexture(spec.icon)
-			badge.bookIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		end
-
+		badge.bookIcon:SetTexture(spec.icon)
+		badge.bookIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		if badge.bookIcon.SetDesaturated ~= nil then badge.bookIcon:SetDesaturated(spec.desaturated == true) end
 		badge.bookIcon:Show()
 		local c = spec.ringColor
 		if c ~= nil then
-			badge.ring:SetVertexColor(c[1], c[2], c[3], 1)
-			badge.ring:Show()
+			badge.bookBorder:SetVertexColor(c[1], c[2], c[3], 1)
+			badge.bookBorder:Show()
 		else
-			badge.ring:Hide()
+			badge.bookBorder:Hide()
 		end
 
 		return
 	end
 
 	badge.bookIcon:Hide()
+	badge.bookBorder:Hide()
 	badge.icon:Show()
 	local shift = spec.shift or 0
 	badge.icon:ClearAllPoints()
 	badge.icon:SetSize(26, 26)
 	badge.icon:SetPoint("CENTER", badge, "CENTER", shift * 26, 0)
 	SetTextureIcon(badge.icon, spec.icon)
-	badge.ring:Hide()
 	if badge.icon.SetDesaturated ~= nil then badge.icon:SetDesaturated(spec.desaturated == true) end
 end
 
