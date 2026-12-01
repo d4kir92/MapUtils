@@ -560,8 +560,9 @@ function QuestMenu.FocusAll()
 		C_QuestLog.RemoveQuestWatch(questID)
 	end
 
-	for _, entry in ipairs(list) do
-		C_QuestLog.AddQuestWatch(entry.questID)
+	local limit = (type(MAX_QUEST_WATCHES) == "number" and MAX_QUEST_WATCHES > 0) and math.min(#list, MAX_QUEST_WATCHES) or #list
+	for index = limit, 1, -1 do
+		C_QuestLog.AddQuestWatch(list[index].questID)
 	end
 end
 
@@ -705,7 +706,8 @@ function QuestMenu.OpenAbandonGreyConfirm()
 		local incompleteTag = " |cff888888(" .. (INCOMPLETE or "Incomplete") .. ")|r"
 		for _, entry in ipairs(group.items) do
 			if shown >= QuestMenu.maxPreview then break end
-			tinsert(lines, prefix .. entry.title .. "|r" .. (entry.complete and completeTag or incompleteTag))
+			local levelTag = (entry.level ~= nil and entry.level > 0) and format("[%d] ", entry.level) or ""
+			tinsert(lines, prefix .. levelTag .. entry.title .. "|r" .. (entry.complete and completeTag or incompleteTag))
 			shown = shown + 1
 		end
 	end
