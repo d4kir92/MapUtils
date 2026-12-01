@@ -3583,7 +3583,7 @@ local function UpdateMinimapPins()
 			ApplyIcon(pin, GetEntryIcon(entry))
 			ApplyEntryTint(pin, entry)
 			pin:SetAlpha(PinCache.IsOwnedLibraryBook(entry) and 0.5 or 1)
-			local minimapSize = ICON_SIZE * (pin.icon == TRANSPORT_ICONS["ship"] and SHIP_ICON_SCALE or 1)
+			local minimapSize = ICON_SIZE * (pin.icon == TRANSPORT_ICONS["ship"] and SHIP_ICON_SCALE or 1) * MapUtils:GetPinKindMinimapSizeFactor(entry.kind)
 			pin:SetSize(minimapSize, minimapSize)
 			LayoutPinIcon(pin, minimapSize * GetEntryIconScale(entry), 0, 0)
 		end

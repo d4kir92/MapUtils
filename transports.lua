@@ -849,6 +849,7 @@ function Transport.UpdateMinimap()
 		local store = Transport.GetStore()
 		local now = Transport.Now()
 		local level = Minimap:GetFrameLevel() + 12
+		local iconSize = Transport.minimapIconSize * MapUtils:GetPinMinimapSizeFactor("VESSELWORLDMAPPINS")
 		for id, route in pairs(routes) do
 			local vesselInstance, wx, wy, angle, zoning = Transport.GetPosition(id, routes, store, now)
 			if vesselInstance ~= nil and vesselInstance == instance then
@@ -858,7 +859,7 @@ function Transport.UpdateMinimap()
 				if sx * sx + sy * sy <= radius * radius then
 					shown = shown + 1
 					local pin = Transport.AcquirePin(Transport.minimapPins, shown, Minimap)
-					Transport.ShowPin(pin, id, route, Transport.minimapIconSize, angle - facing, zoning)
+					Transport.ShowPin(pin, id, route, iconSize, angle - facing, zoning)
 					if pin:GetFrameLevel() ~= level then pin:SetFrameLevel(level) end
 					pin:SetPoint("CENTER", Minimap, "CENTER", sx, sy)
 				end

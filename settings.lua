@@ -400,6 +400,7 @@ end
 
 function MapUtils:OnSharedOptionChanged(key, value)
 	if sharedCheckboxes[key] ~= nil then sharedCheckboxes[key]:SetChecked(value) end
+	if maset ~= nil then maset:UpdateDependencies() end
 	MapUtils:RefreshPins()
 	if MapUtils.RefreshInstanceMap ~= nil then MapUtils:RefreshInstanceMap() end
 	if MapUtils.RefreshInstancePosition ~= nil then MapUtils:RefreshInstancePosition() end
@@ -650,6 +651,14 @@ end
 
 local function RefreshPins()
 	MapUtils:RefreshPins()
+end
+
+local function AddPinMinimapSize(key, minimapKey, refresh)
+	local pv = MapUtils.PinVisibility
+	local slider = AddSlider(key .. "_MINIMAPSIZE", 100, pv.sizeMin, pv.sizeMax, pv.sizeStep, refresh or RefreshPins, "LID_MINIMAPPINSIZE", "2026-12-02", true)
+	Requires(slider, minimapKey)
+
+	return slider
 end
 
 local function AddTerrainFadeSliders(prefix, city)
@@ -1002,19 +1011,23 @@ function MapUtils:InitSetting()
 	}, function() MapUtils:RefreshPins() end)
 	AddPinCategory("WORLDMAPPINS", RefreshPins)
 	AddCheckbox("MINIMAPPINS", true, function() MapUtils:RefreshPins() end)
+	AddPinMinimapSize("WORLDMAPPINS", "MINIMAPPINS")
 	if MapUtils.TRANSPORTROUTES ~= nil then
 		AddPinCategory("VESSELWORLDMAPPINS", function() MapUtils:RefreshTransports() end, "LID_VESSELWORLDMAPPINS", "2026-10-28")
 		AddCheckbox("VESSELMINIMAPPINS", true, function() MapUtils:RefreshTransports() end, nil, "2026-10-28")
+		AddPinMinimapSize("VESSELWORLDMAPPINS", "VESSELMINIMAPPINS", function() MapUtils:RefreshTransports() end)
 	end
 
 	AddExploreCheckbox("PIER")
 	AddCategory("DUNGEONS", 2)
 	AddPinCategory("DUNGEONWORLDMAPPINS", RefreshPins)
 	AddSharedCheckbox("DUNGEONMINIMAPPINS", "LID_MINIMAPPINS")
+	AddPinMinimapSize("DUNGEONWORLDMAPPINS", "DUNGEONMINIMAPPINS")
 	AddExploreCheckbox("DUNGEON")
 	AddCategory("MEETINGSTONES", 2, nil, ADDED_0928)
 	AddPinCategory("MEETINGSTONEWORLDMAPPINS", RefreshPins, nil, ADDED_0928)
 	AddSharedCheckbox("MEETINGSTONEMINIMAPPINS", "LID_MINIMAPPINS", ADDED_0928)
+	AddPinMinimapSize("MEETINGSTONEWORLDMAPPINS", "MEETINGSTONEMINIMAPPINS")
 	AddExploreCheckbox("MEETINGSTONE")
 	if not MapUtils.nativeInstanceMaps then
 		AddCategory("INSTANCEMAPPINS", 2, "LID_INSTANCEMAPS", ADDED_1004)
@@ -1055,6 +1068,7 @@ function MapUtils:InitSetting()
 		AddCategory("SPIRITHEALERS", 2, nil, "2026-10-06")
 		AddPinCategory("SPIRITHEALERWORLDMAPPINS", RefreshPins)
 		AddCheckbox("SPIRITHEALERMINIMAPPINS", false, function() MapUtils:RefreshPins() end, "LID_MINIMAPPINS")
+		AddPinMinimapSize("SPIRITHEALERWORLDMAPPINS", "SPIRITHEALERMINIMAPPINS")
 		AddDropdown("SPIRITHEALERSTYLE", "NORMAL", {
 			{value = "NORMAL", label = MapUtils:Trans("LID_NORMAL")},
 			{value = "CHIBI", label = "Chibi"},
@@ -1064,6 +1078,7 @@ function MapUtils:InitSetting()
 		AddCategory("CONVERGENCES", 2, nil, ADDED_1017)
 		AddPinCategory("CONVERGENCEWORLDMAPPINS", RefreshPins, nil, ADDED_1017)
 		AddCheckbox("CONVERGENCEMINIMAPPINS", false, function() MapUtils:RefreshPins() end, "LID_MINIMAPPINS", ADDED_1017)
+		AddPinMinimapSize("CONVERGENCEWORLDMAPPINS", "CONVERGENCEMINIMAPPINS")
 		AddCheckbox("CONVERGENCENONSKYBORNE", false, function() MapUtils:RefreshPins() end, "LID_CONVERGENCENONSKYBORNE", ADDED_1017)
 		AddExploreCheckbox("CONVERGENCE")
 	end
@@ -1076,6 +1091,7 @@ function MapUtils:InitSetting()
 	AddCategory("FLIGHTPOINTS", 2)
 	AddPinCategory("FLIGHTWORLDMAPPINS", RefreshPins)
 	AddCheckbox("FLIGHTMINIMAPPINS", true, function() MapUtils:RefreshPins() end, "LID_MINIMAPPINS")
+	AddPinMinimapSize("FLIGHTWORLDMAPPINS", "FLIGHTMINIMAPPINS")
 	AddExploreCheckbox("FLIGHT")
 	AddCategory("ZONECROSSINGS", 2, nil, ADDED_1003)
 	AddPinCategory("CROSSINGWORLDMAPPINS", RefreshPins, nil, ADDED_1003)
@@ -1091,6 +1107,7 @@ function MapUtils:InitSetting()
 		AddCategory("LIBRARYBOOKS", 3, nil, "2026-11-13")
 		AddPinCategory("LIBRARYBOOKWORLDMAPPINS", function() MapUtils:RefreshLibraryBooks() end, nil, "2026-11-13")
 		AddCheckbox("LIBRARYBOOKMINIMAPPINS", true, function() MapUtils:RefreshPins() end, "LID_MINIMAPPINS", "2026-11-13")
+		AddPinMinimapSize("LIBRARYBOOKWORLDMAPPINS", "LIBRARYBOOKMINIMAPPINS")
 		AddTooltip(AddCheckbox("LIBRARYBOOKSHOWUNEXPLORED", true, function() MapUtils.LibraryBooks.Set("LIBRARYBOOKSHOWUNEXPLORED", MAUTTAB["LIBRARYBOOKSHOWUNEXPLORED"] == true) end, "LID_SHOWUNEXPLORED", "2026-11-13"), "LID_SHOWUNEXPLORED", "LID_LIBRARYBOOKSHOWUNEXPLOREDDESC")
 	end
 

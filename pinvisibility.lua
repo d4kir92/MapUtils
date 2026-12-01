@@ -7,6 +7,8 @@ local PinVisibility = {
 	enabledKeys = {},
 	azerothKeys = {},
 	sizeKeys = {},
+	minimapSizeKeys = {},
+	minimapBaseScale = 0.6,
 	kindKeys = {
 		["dungeon"] = "DUNGEONWORLDMAPPINS",
 		["meetingstone"] = "MEETINGSTONEWORLDMAPPINS",
@@ -173,20 +175,14 @@ function MapUtils:GetPinSizeDefault(key)
 	return PinVisibility.sizeDefaults[key] or 100
 end
 
-function MapUtils:GetPinSizeFactor(key)
-	local db = MAUTTAB
-	if db == nil then
-		db = {}
-		MAUTTAB = db
-	end
-
-	local sk = PinVisibility.sizeKeys[key]
+function PinVisibility.ReadSize(cache, key, suffix, default)
+	local sk = cache[key]
 	if sk == nil then
-		sk = key .. "_SIZE"
-		PinVisibility.sizeKeys[key] = sk
+		sk = key .. suffix
+		cache[key] = sk
 	end
 
-	local value = tonumber(db[sk]) or (PinVisibility.sizeDefaults[key] or 100)
+	local value = tonumber(PinVisibility.GetDB()[sk]) or default
 	if value < PinVisibility.sizeMin then
 		value = PinVisibility.sizeMin
 	elseif value > PinVisibility.sizeMax then
@@ -196,6 +192,18 @@ function MapUtils:GetPinSizeFactor(key)
 	return value / 100
 end
 
+function MapUtils:GetPinSizeFactor(key)
+	return PinVisibility.ReadSize(PinVisibility.sizeKeys, key, "_SIZE", PinVisibility.sizeDefaults[key] or 100)
+end
+
 function MapUtils:GetPinKindSizeFactor(kind)
 	return MapUtils:GetPinSizeFactor(PinVisibility.kindKeys[kind] or PinVisibility.pierKey)
+end
+
+function MapUtils:GetPinMinimapSizeFactor(key)
+	return PinVisibility.ReadSize(PinVisibility.minimapSizeKeys, key, "_MINIMAPSIZE", 100) * PinVisibility.minimapBaseScale
+end
+
+function MapUtils:GetPinKindMinimapSizeFactor(kind)
+	return MapUtils:GetPinMinimapSizeFactor(PinVisibility.kindKeys[kind] or PinVisibility.pierKey)
 end
