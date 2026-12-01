@@ -119,7 +119,7 @@ local function CreatePin(parent, options)
     pin.rankBorder:SetPoint("CENTER", pin.portrait, "CENTER", 0, 0)
     pin.rankBorder:Hide()
     local scale = (BOSS_PIN_SIZE - 4) / 64
-    local badgeSize = 16 * (BOSS_PIN_SIZE - 4) / 34
+    local badgeSize = BOSS_PIN_SIZE * 0.5
     pin.dragon = pin:CreateTexture(nil, "OVERLAY", nil, 2)
     pin.dragon:SetSize(256 * scale, 128 * scale)
     pin.dragon:SetPoint("CENTER", pin, "CENTER", -54 * scale, -20 * scale)
@@ -130,7 +130,7 @@ local function CreatePin(parent, options)
     pin.dead:Hide()
     pin.badge = CreateFrame("Frame", nil, pin)
     pin.badge:SetSize(badgeSize, badgeSize)
-    pin.badge:SetPoint("CENTER", pin, "CENTER", 19.5 * scale, -22 * scale)
+    pin.badge:SetPoint("CENTER", pin, "CENTER", 32 * scale, -30 * scale)
     pin.badgeRing = pin.badge:CreateTexture(nil, "BORDER")
     pin.badgeRing:SetAllPoints(pin.badge)
     pin.badgeFill = pin.badge:CreateTexture(nil, "ARTWORK")
@@ -138,9 +138,12 @@ local function CreatePin(parent, options)
     pin.badgeFill:SetPoint("BOTTOMRIGHT", pin.badge, "BOTTOMRIGHT", -1.5, 1.5)
     pin.badgeFill:SetColorTexture(0.05, 0.04, 0.03, 0.95)
     pin.badgeText = pin.badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    pin.badgeText:SetPoint("CENTER", pin.badge, "CENTER", 0.5, 0)
-    local fontFile, _, fontFlags = pin.badgeText:GetFont()
-    if fontFile then pin.badgeText:SetFont(fontFile, 8, fontFlags) end
+    pin.badgeText:SetAllPoints(pin.badge)
+    pin.badgeText:SetJustifyH("CENTER")
+    pin.badgeText:SetJustifyV("MIDDLE")
+    pin.badgeText:SetWordWrap(false)
+    local fontFile = pin.badgeText:GetFont()
+    if fontFile then pin.badgeText:SetFont(fontFile, 10, "OUTLINE") end
     pin.badgeSkull = pin.badge:CreateTexture(nil, "OVERLAY")
     pin.badgeSkull:SetSize(badgeSize - 5, badgeSize - 5)
     pin.badgeSkull:SetPoint("CENTER", pin.badge, "CENTER", 0, 0)
@@ -196,10 +199,18 @@ local function StylePin(pin, row, media, killed)
         pin.badgeRing:SetColorTexture(style.ring[1], style.ring[2], style.ring[3], 1)
         pin.badgeText:SetShown(not isSkull)
         pin.badgeSkull:SetShown(isSkull)
+        local badgeSize = BOSS_PIN_SIZE * 0.5
         if not isSkull then
-            pin.badgeText:SetText(level)
+            local levelString = tostring(level)
+            pin.badgeText:ClearAllPoints()
+            pin.badgeText:SetPoint("TOPLEFT", pin.badge, "TOPLEFT", -0.5, 1)
+            pin.badgeText:SetPoint("BOTTOMRIGHT", pin.badge, "BOTTOMRIGHT", -0.5, 1)
+            pin.badgeText:SetText(levelString)
             pin.badgeText:SetTextColor(D4:GetLevelDifficultyColor(level))
+            badgeSize = math.max(badgeSize, math.ceil(pin.badgeText.GetUnboundedStringWidth and pin.badgeText:GetUnboundedStringWidth() or pin.badgeText:GetStringWidth()) + 5)
         end
+
+        pin.badge:SetSize(badgeSize, badgeSize)
 
         pin.badge:Show()
     elseif isItem then

@@ -2381,7 +2381,14 @@ local function ShowGroupListRowTooltip(row)
 		GameTooltip:AddLine(D4:Trans("LID_MAPCENTERMEMBER"), 0.25, 1, 0.25)
 		GameTooltip:AddLine(D4:Trans(host.isFollowing(member) and "LID_MAPUNFOLLOWMEMBER" or "LID_MAPFOLLOWMEMBER"), 0.25, 1, 0.25)
 	else
-		GameTooltip:AddLine(D4:Trans("LID_MAPNOPOSITION"), 0.65, 0.65, 0.65, true)
+		local key = member.key or (member.name and strlower(member.name))
+		local textKey = "LID_MAPNOPOSITION"
+		if member.isPlayer then
+			textKey = "LID_MAPNOPOSITIONSELF"
+		elseif key ~= nil and GROUP.peers[key] ~= nil then
+			textKey = "LID_MAPNOPOSITIONELSEWHERE"
+		end
+		GameTooltip:AddLine(D4:Trans(textKey), 0.65, 0.65, 0.65, true)
 	end
 	GameTooltip:Show()
 end
