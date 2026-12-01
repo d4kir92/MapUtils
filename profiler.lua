@@ -2,7 +2,7 @@ local _, MapUtils = ...
 local Core = MapUtils.Profiler
 local Render = {
 	countTextures = true,
-	stateSampleInterval = 1,
+	stateSampleInterval = 3,
 	hitchThreshold = 0.025,
 	hitchMax = 20,
 	longestMax = 10,
@@ -10,6 +10,29 @@ local Render = {
 	longest = {},
 	mapTypeNames = {[0] = "cosmic", [1] = "world", [2] = "continent", [3] = "zone", [4] = "dungeon", [5] = "micro", [6] = "orphan"},
 }
+
+function Render.CountCanvasPins()
+	local own, blizz = 0, 0
+	for _, list in ipairs(MapUtils.CanvasPinLists or {}) do
+		for i = 1, #list do
+			if list[i]:IsShown() then own = own + 1 end
+		end
+	end
+
+	if WorldMapFrame ~= nil and WorldMapFrame.pinPools ~= nil then
+		for _, pool in pairs(WorldMapFrame.pinPools) do
+			if pool.GetNumActive ~= nil then
+				blizz = blizz + (pool:GetNumActive() or 0)
+			elseif pool.EnumerateActive ~= nil then
+				for _ in pool:EnumerateActive() do
+					blizz = blizz + 1
+				end
+			end
+		end
+	end
+
+	return own, blizz
+end
 
 function MapUtils:ToggleProfilerTextureCount()
 	Render.countTextures = not Render.countTextures
@@ -76,14 +99,18 @@ function Render.OnFrame(state, delta, lua, key, prevKey, gcText, top, prevHistor
 	if key ~= "map closed" and Render.countTextures and (Render.lastStateSample == nil or now - Render.lastStateSample >= Render.stateSampleInterval) then
 		Render.lastStateSample = now
 		Render.countedLastFrame = true
+		if Core ~= nil and Core.MarkSelfCostFrame ~= nil then Core.MarkSelfCostFrame() end
 		local results = Render.MeasureLayers()
 		local textures, masks = 0, 0
 		for _, stats in pairs(results) do
 			textures, masks = textures + stats.textures, masks + stats.masks
 		end
 
+		local ownPins, blizzPins = Render.CountCanvasPins()
 		state.textures = (state.textures or 0) + textures
 		state.masks = (state.masks or 0) + masks
+		state.ownPins = (state.ownPins or 0) + ownPins
+		state.blizzPins = (state.blizzPins or 0) + blizzPins
 		state.samples = (state.samples or 0) + 1
 	end
 end
@@ -164,12 +191,12 @@ MapUtils:SetupProfiler({
 		return format("Flavor: %s | map style %s, city style %s", tostring(MapUtils.GetFlavor and MapUtils:GetFlavor() or "?"), tostring(zoneStyle), tostring(settings["CITYMAPSTYLE"] or zoneStyle))
 	end,
 	stateKey = Render.GetStateKey,
-	stateHeader = "tex / masks",
+	stateHeader = "tex / masks / own+blizz pins",
 	stateColumns = function(state)
 		local samples = state.samples or 0
-		if samples == 0 then return "    -     -" end
+		if samples == 0 then return "    -     -        -" end
 
-		return format("%5d %5d", state.textures / samples, state.masks / samples)
+		return format("%5d %5d %4d+%4d", state.textures / samples, state.masks / samples, (state.ownPins or 0) / samples, (state.blizzPins or 0) / samples)
 	end,
 	onFrame = Render.OnFrame,
 	onReset = function()
@@ -512,8 +539,9 @@ function Render.BenchContext()
 	local mapID = WorldMapFrame:GetMapID()
 	local info = mapID and C_Map.GetMapInfo(mapID)
 	local width, height = scroll:GetSize()
+	local ownPins, blizzPins = Render.CountCanvasPins()
 
-	return format("map %s (%s), canvas scale %.3f, view %.0fx%.0f, one map %s, flavor %s, build %s", tostring(mapID), info and info.name or "?", MapUtils:GetCanvasScale(scroll) or 0, width or 0, height or 0, tostring(MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap()), tostring(MapUtils.GetFlavor and MapUtils:GetFlavor()), tostring(GetBuildInfo()))
+	return format("map %s (%s), canvas scale %.3f, view %.0fx%.0f, pins %d own + %d blizz/addons, one map %s, flavor %s, build %s", tostring(mapID), info and info.name or "?", MapUtils:GetCanvasScale(scroll) or 0, width or 0, height or 0, ownPins, blizzPins, tostring(MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap()), tostring(MapUtils.GetFlavor and MapUtils:GetFlavor()), tostring(GetBuildInfo()))
 end
 
 function Render.BenchFinish(bench, aborted)

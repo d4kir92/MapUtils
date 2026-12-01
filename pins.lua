@@ -2447,7 +2447,8 @@ function MapUtils:ShowPinHighlight(pin)
 end
 
 function MapUtils:HidePinHighlight(pin)
-	for _, texture in pairs(pin.hoverTextures or {}) do
+	if pin == nil or pin.hoverTextures == nil then return end
+	for _, texture in pairs(pin.hoverTextures) do
 		texture:Hide()
 	end
 end
@@ -3114,14 +3115,20 @@ function MapUtils:GetOneMapForeignPins(mapID, piersOn, dungeonsOn, convergencesO
 		if hostLeft == nil or hostRight <= hostLeft or hostBottom <= hostTop then return nil end
 		local sources = oneMap and MapUtils:GetZoneDetailSources() or MapUtils:GetAzerothPinSources(mapID)
 		local spaceCache = MapUtils.OneMapSpacePinCache
-		if spaceCache.key ~= spaceKey or spaceCache.sources ~= sources then
-			spaceCache.key = spaceKey
-			spaceCache.sources = sources
-			spaceCache.entries = PinCache.CollectOneMapSpacePins(space, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn)
+		local spaceEntry = spaceCache[spaceKey]
+		if spaceEntry == nil or spaceEntry.sources ~= sources then
+			if MapUtils.Profiler ~= nil and MapUtils.Profiler.CountCache ~= nil then MapUtils.Profiler.CountCache("OneMapSpacePinCache", false) end
+			spaceEntry = {
+				sources = sources,
+				entries = PinCache.CollectOneMapSpacePins(space, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn),
+			}
+			spaceCache[spaceKey] = spaceEntry
+		elseif MapUtils.Profiler ~= nil and MapUtils.Profiler.CountCache ~= nil then
+			MapUtils.Profiler.CountCache("OneMapSpacePinCache", true)
 		end
 
 		staticCache.key = staticKey
-		staticCache.items = PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hostTop, hostBottom, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, spaceCache.entries)
+		staticCache.items = PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hostTop, hostBottom, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, spaceEntry.entries)
 		staticCache.sources = sources
 		staticCache.space = space
 		staticCache.hostLeft, staticCache.hostRight, staticCache.hostTop, staticCache.hostBottom = hostLeft, hostRight, hostTop, hostBottom
@@ -3822,7 +3829,7 @@ function MapUtils:RefreshPins()
 	wipe(flights)
 	MapUtils.OneMapPinCache.key = nil
 	MapUtils.OneMapStaticPinCache.key = nil
-	MapUtils.OneMapSpacePinCache.key = nil
+	wipe(MapUtils.OneMapSpacePinCache)
 	worldMapID = nil
 	worldScale = nil
 	worldPiers = nil

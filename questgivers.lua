@@ -568,8 +568,11 @@ function QG.Collect(mapID)
 		local sourceID, left, right, top, bottom, outside = source[1], source[2], source[3], source[4], source[5], source[6]
 		local active = sourceGivers[sourceID]
 		if active == nil then
+			if MapUtils.Profiler ~= nil and MapUtils.Profiler.CountCache ~= nil then MapUtils.Profiler.CountCache("QG.sourceGivers", false) end
 			active = QG.BuildSourceGivers(sourceID, available, showStarts, showEnds)
 			sourceGivers[sourceID] = active
+		elseif MapUtils.Profiler ~= nil and MapUtils.Profiler.CountCache ~= nil then
+			MapUtils.Profiler.CountCache("QG.sourceGivers", true)
 		end
 
 		local dx, dy = right - left, bottom - top

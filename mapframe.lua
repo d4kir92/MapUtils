@@ -1806,6 +1806,19 @@ function SmoothZoom.EnforceView(container)
 	end
 end
 
+function SmoothZoom.BlizzardOnCanvasScaleChanged(container)
+	container:GetMap():OnCanvasScaleChanged()
+end
+
+function SmoothZoom.BlizzardSetMapID(map, mapID)
+	if map == WorldMapFrame and MapUtils:IsForever() and C_Map.OpenWorldMap ~= nil and map:IsShown() then
+		C_Map.OpenWorldMap(mapID)
+		if map:GetMapID() == mapID then return end
+	end
+
+	map:SetMapID(mapID)
+end
+
 function SmoothZoom.SetView(container, scale, x, y, targetScale, targetX, targetY, preserveCityScale)
 	local minScale = SmoothZoom.GetMinScale(container)
 	local maxScale = SmoothZoom.IsSpace(container.mapID) and math.max(scale, targetScale) or SmoothZoom.GetMaxScale(container)
@@ -1862,7 +1875,7 @@ function SmoothZoom.SetView(container, scale, x, y, targetScale, targetX, target
 		else
 			SmoothZoom.lastBlizzScaleTime = now
 			SmoothZoom.blizzScalePending = nil
-			container:GetMap():OnCanvasScaleChanged()
+			SmoothZoom.BlizzardOnCanvasScaleChanged(container)
 		end
 	end
 
@@ -2604,7 +2617,7 @@ function SmoothZoom.OnUpdate(container, elapsed)
 	if SmoothZoom.blizzScalePending then
 		SmoothZoom.blizzScalePending = nil
 		SmoothZoom.lastBlizzScaleTime = GetTime()
-		container:GetMap():OnCanvasScaleChanged()
+		SmoothZoom.BlizzardOnCanvasScaleChanged(container)
 	end
 
 	if taintFree and MapUtils:IsOneMap() then
@@ -2754,12 +2767,7 @@ end
 function MapUtils:SetWorldMapID(mapID, map)
 	map = map or WorldMapFrame
 	if map == nil or mapID == nil then return end
-	if map == WorldMapFrame and MapUtils:IsForever() and C_Map.OpenWorldMap ~= nil and map:IsShown() then
-		C_Map.OpenWorldMap(mapID)
-		if map:GetMapID() == mapID then return end
-	end
-
-	map:SetMapID(mapID)
+	SmoothZoom.BlizzardSetMapID(map, mapID)
 end
 
 local CombatPins = {
@@ -2829,8 +2837,11 @@ function CombatPins.PointPool(pool)
 	end
 end
 
-function CombatPins.ScanPools()
+function CombatPins.ScanPools(force)
 	if CombatPins.IsGamepad() then return end
+	local now = GetTime()
+	if not force and CombatPins.lastScan ~= nil and now - CombatPins.lastScan < 0.25 then return end
+	CombatPins.lastScan = now
 	for _, pool in pairs(frame.pinPools or {}) do
 		if not CombatPins.seen[pool] then
 			CombatPins.seen[pool] = true
@@ -2908,9 +2919,19 @@ function MapUtils:InstallCombatPins()
 	CombatPins.installed = true
 	MapUtils.combatPinsInstalled = true
 	CombatPins.Sweep()
-	CombatPins.ScanPools()
-	frame:HookScript("OnShow", function() for _, pool in pairs(frame.pinPools or {}) do CombatPins.PointPool(pool) end end)
-	if frame.ScrollContainer ~= nil and frame.ScrollContainer.MarkCanvasDirty ~= nil then hooksecurefunc(frame.ScrollContainer, "MarkCanvasDirty", MapUtils.Profile("mapframe CombatPins ScanPools", CombatPins.ScanPools)) end
+	CombatPins.ScanPools(true)
+	frame:HookScript("OnShow", function()
+		CombatPins.lastScan = GetTime()
+		for _, pool in pairs(frame.pinPools or {}) do
+			CombatPins.PointPool(pool)
+		end
+	end)
+	if frame.ScrollContainer ~= nil and frame.ScrollContainer.MarkCanvasDirty ~= nil then
+		local scan = MapUtils.Profile("mapframe CombatPins ScanPools", function() CombatPins.ScanPools(false) end)
+		hooksecurefunc(frame.ScrollContainer, "MarkCanvasDirty", function()
+			if CombatPins.lastScan == nil or GetTime() - CombatPins.lastScan >= 0.25 then scan() end
+		end)
+	end
 	CombatPins.events = CreateFrame("Frame")
 	CombatPins.events:RegisterEvent("ADDON_LOADED")
 	CombatPins.events:RegisterEvent("PLAYER_REGEN_ENABLED")
