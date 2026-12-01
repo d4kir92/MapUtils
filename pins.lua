@@ -255,7 +255,7 @@ local PinCache = {
 	["simpleSpiritHealer"] = "Vehicle-TempleofKotmogu-GreenBall",
 	["halfCoords"] = {},
 	["druidFlights"] = {[62] = true, [63] = true},
-	["zoomLayoutInterval"] = 0.08
+	["zoomLayoutInterval"] = 0.25
 }
 
 local MINIMAP_YARDS = {}
@@ -1780,7 +1780,7 @@ function PinCache.PlaceOutline(pin, physicalHeight)
 	if physicalHeight == nil then physicalHeight = select(2, GetPhysicalScreenSize()) end
 	local effective = pin:GetEffectiveScale()
 	local step = (physicalHeight ~= nil and physicalHeight > 0 and effective > 0) and 768 / physicalHeight / effective or (pin.pixel or 1)
-	if pin.outlineStep == step then return end
+	if pin.outlineStep ~= nil and math.abs(pin.outlineStep - step) <= step * 0.01 then return end
 	pin.outlineStep = step
 	for i = 1, used do
 		local texture = pin.outline[i]
@@ -1796,9 +1796,14 @@ function PinCache.WatchOutline(pin)
 	if PinCache.outlineParents == nil then
 		PinCache.outlineParents = {}
 		PinCache.outlineWatcher = CreateFrame("Frame")
+		PinCache.outlineWatcher.elapsed = 0
 		PinCache.outlineWatcher:SetScript(
 			"OnUpdate",
-			function()
+			function(self, elapsed)
+				self.elapsed = self.elapsed + elapsed
+				if self.elapsed < 0.1 then return end
+				self.elapsed = 0
+				if MapUtils.IsSmoothZooming ~= nil and MapUtils:IsSmoothZooming() then return end
 				local _, physicalHeight = GetPhysicalScreenSize()
 				for parent, state in pairs(PinCache.outlineParents) do
 					local scale = parent:GetEffectiveScale()
@@ -2908,6 +2913,7 @@ MapUtils.BuildPinList = BuildList
 MapUtils.GetEntryWorldPos = GetEntryWorldPos
 MapUtils.OneMapPinCache = {}
 MapUtils.OneMapStaticPinCache = {}
+MapUtils.OneMapSpacePinCache = {}
 function MapUtils:GetAzerothPinSources(mapID)
 	MapUtils.AzerothPinSources = MapUtils.AzerothPinSources or {}
 	local cached = MapUtils.AzerothPinSources[mapID]
@@ -2923,9 +2929,9 @@ function MapUtils:GetAzerothPinSources(mapID)
 	return sources
 end
 
-function PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hostTop, hostBottom, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn)
-	local items = {}
-	if not (piersOn or dungeonsOn or libraryBooksOn or flightsOn or meetingStonesOn or crossingsOn or spiritHealersOn) then return items end
+function PinCache.CollectOneMapSpacePins(space, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn)
+	local entries = {}
+	if not (piersOn or dungeonsOn or libraryBooksOn or flightsOn or meetingStonesOn or crossingsOn or spiritHealersOn) then return entries end
 	local seen = {}
 	local function GetBucket(entry, create)
 		local kind, name = entry.kind, entry.name
@@ -2963,13 +2969,6 @@ function PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hos
 		return false
 	end
 
-	local own = BuildList(mapID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, false, nil, libraryBooksOn)
-	if own ~= nil then
-		for _, entry in ipairs(own) do
-			Remember(entry, hostLeft + entry.x * (hostRight - hostLeft), hostTop + entry.y * (hostBottom - hostTop))
-		end
-	end
-
 	local enabled = {
 		["dungeon"] = dungeonsOn,
 		["librarybook"] = libraryBooksOn,
@@ -2980,28 +2979,81 @@ function PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hos
 	}
 
 	for _, sourceID in ipairs(sources) do
-		if sourceID ~= mapID then
-			local left, right, top, bottom = C_Map.GetMapRectOnMap(sourceID, space)
-			local list = left ~= nil and right > left and bottom > top and BuildList(sourceID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, false, nil, libraryBooksOn)
-			if list then
-				for _, entry in ipairs(list) do
-					if entry.kind == nil and piersOn or entry.kind ~= nil and enabled[entry.kind] then
-						local u, v = left + entry.x * (right - left), top + entry.y * (bottom - top)
-						if entry.kind == nil or not IsSeen(entry, u, v) then
-							Remember(entry, u, v)
-							tinsert(
-								items,
-								{
-									["entry"] = entry,
-									["mapID"] = sourceID,
-									["x"] = (u - hostLeft) / (hostRight - hostLeft),
-									["y"] = (v - hostTop) / (hostBottom - hostTop)
-								}
-							)
-						end
+		local left, right, top, bottom = C_Map.GetMapRectOnMap(sourceID, space)
+		local list = left ~= nil and right > left and bottom > top and BuildList(sourceID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, false, nil, libraryBooksOn)
+		if list then
+			for _, entry in ipairs(list) do
+				if entry.kind == nil and piersOn or entry.kind ~= nil and enabled[entry.kind] then
+					local u, v = left + entry.x * (right - left), top + entry.y * (bottom - top)
+					if entry.kind == nil or not IsSeen(entry, u, v) then
+						Remember(entry, u, v)
+						entries[#entries + 1] = {
+							["entry"] = entry,
+							["mapID"] = sourceID,
+							["u"] = u,
+							["v"] = v
+						}
 					end
 				end
 			end
+		end
+	end
+
+	return entries
+end
+
+function PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hostTop, hostBottom, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, spaceEntries)
+	local items = {}
+	if not (piersOn or dungeonsOn or libraryBooksOn or flightsOn or meetingStonesOn or crossingsOn or spiritHealersOn) then return items end
+	local hostW, hostH = hostRight - hostLeft, hostBottom - hostTop
+	local own = BuildList(mapID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, false, nil, libraryBooksOn)
+	local ownByKind = nil
+	if own ~= nil and #own > 0 then
+		ownByKind = {}
+		for _, entry in ipairs(own) do
+			local kind = entry.kind
+			if kind ~= nil then
+				local name = entry.name
+				if name == nil then name = false end
+				local byName = ownByKind[kind]
+				if byName == nil then
+					byName = {}
+					ownByKind[kind] = byName
+				end
+
+				local bucket = byName[name]
+				if bucket == nil then
+					bucket = {}
+					byName[name] = bucket
+				end
+
+				bucket[#bucket + 1] = hostLeft + entry.x * hostW
+				bucket[#bucket + 1] = hostTop + entry.y * hostH
+			end
+		end
+	end
+
+	local function IsInOwn(entry, u, v)
+		if ownByKind == nil or entry.kind == nil then return false end
+		local byName = ownByKind[entry.kind]
+		local bucket = byName and byName[entry.name == nil and false or entry.name]
+		if bucket == nil then return false end
+		for index = 1, #bucket, 2 do
+			if math.abs(bucket[index] - u) < 0.004 and math.abs(bucket[index + 1] - v) < 0.004 then return true end
+		end
+
+		return false
+	end
+
+	for i = 1, #spaceEntries do
+		local src = spaceEntries[i]
+		if src.mapID ~= mapID and not IsInOwn(src.entry, src.u, src.v) then
+			items[#items + 1] = {
+				["entry"] = src.entry,
+				["mapID"] = src.mapID,
+				["x"] = (src.u - hostLeft) / hostW,
+				["y"] = (src.v - hostTop) / hostH
+			}
 		end
 	end
 
@@ -3053,15 +3105,23 @@ function MapUtils:GetOneMapForeignPins(mapID, piersOn, dungeonsOn, convergencesO
 
 	if not (piersOn or dungeonsOn or convergencesOn or libraryBooksOn or flightsOn or meetingStonesOn or crossingsOn or spiritHealersOn) then return nil end
 	local space = oneMap and MapUtils:GetZoneDetailSpace() or mapID
-	local staticKey = format("%d:%s:%s:%s:%s:%s:%s:%s:%s", mapID, tostring(oneMap), tostring(piersOn), tostring(dungeonsOn), tostring(libraryBooksOn), tostring(flightsOn), tostring(meetingStonesOn), tostring(crossingsOn), tostring(spiritHealersOn))
+	local spaceKey = format("%d:%s:%s:%s:%s:%s:%s:%s:%s", space, tostring(oneMap), tostring(piersOn), tostring(dungeonsOn), tostring(libraryBooksOn), tostring(flightsOn), tostring(meetingStonesOn), tostring(crossingsOn), tostring(spiritHealersOn))
+	local staticKey = format("%d:%s", mapID, spaceKey)
 	local staticCache = MapUtils.OneMapStaticPinCache
 	if staticCache.key ~= staticKey then
 		local hostLeft, hostRight, hostTop, hostBottom = 0, 1, 0, 1
 		if mapID ~= space then hostLeft, hostRight, hostTop, hostBottom = C_Map.GetMapRectOnMap(mapID, space) end
 		if hostLeft == nil or hostRight <= hostLeft or hostBottom <= hostTop then return nil end
 		local sources = oneMap and MapUtils:GetZoneDetailSources() or MapUtils:GetAzerothPinSources(mapID)
+		local spaceCache = MapUtils.OneMapSpacePinCache
+		if spaceCache.key ~= spaceKey or spaceCache.sources ~= sources then
+			spaceCache.key = spaceKey
+			spaceCache.sources = sources
+			spaceCache.entries = PinCache.CollectOneMapSpacePins(space, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn)
+		end
+
 		staticCache.key = staticKey
-		staticCache.items = PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hostTop, hostBottom, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn)
+		staticCache.items = PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hostTop, hostBottom, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, spaceCache.entries)
 		staticCache.sources = sources
 		staticCache.space = space
 		staticCache.hostLeft, staticCache.hostRight, staticCache.hostTop, staticCache.hostBottom = hostLeft, hostRight, hostTop, hostBottom
@@ -3175,7 +3235,7 @@ function PinCache.CullWorldPins(child, w, h, baseLevel, layoutChanged)
 			pin:Hide()
 		end
 	end
-	if showed and child:GetScale() ~= worldScale and MapUtils.RescaleCanvasPins ~= nil then MapUtils:RescaleCanvasPins() end
+	if showed and child:GetScale() ~= worldScale and MapUtils.RescaleCanvasPins ~= nil then MapUtils:RescaleCanvasPins(true) end
 end
 
 local function UpdateWorldPins()
@@ -3762,6 +3822,7 @@ function MapUtils:RefreshPins()
 	wipe(flights)
 	MapUtils.OneMapPinCache.key = nil
 	MapUtils.OneMapStaticPinCache.key = nil
+	MapUtils.OneMapSpacePinCache.key = nil
 	worldMapID = nil
 	worldScale = nil
 	worldPiers = nil
@@ -4427,6 +4488,8 @@ local function FixSuperTrackedFrame()
 	end
 
 	local fadeAlpha = nil
+	local fadeFactor = 1
+	local fadeFactorTime = -1
 	hooksecurefunc(
 		frame,
 		"UpdateAlpha",
@@ -4442,16 +4505,28 @@ local function FixSuperTrackedFrame()
 					fadeAlpha = 0
 					if self:GetAlpha() ~= 0 then self:SetAlpha(0) end
 				elseif type(MAUTTAB) ~= "table" or MAUTTAB["WAYPOINTFADE"] ~= false then
+					local hidden = IsBlizzardHidden(self)
 					local target
 					if PinCache.waypointBadgeActive then
-						target = (not IsBlizzardHidden(self) or ShouldForceAlpha()) and 1 or 0
-					elseif IsBlizzardHidden(self) then
+						target = (not hidden or ShouldForceAlpha()) and 1 or 0
+					elseif hidden then
 						target = ShouldForceAlpha() and SUPERTRACKED_ALPHA or 0
 					else
 						target = self.GetTargetAlphaBaseValue ~= nil and self:GetTargetAlphaBaseValue() or 1
 					end
 
-					if target > 0 then target = target * MapUtils:GetWaypointFadeFactor(self) end
+					if target > 0 then
+						local now = GetTime()
+						if now - fadeFactorTime >= 0.05 then
+							fadeFactorTime = now
+							fadeFactor = MapUtils:GetWaypointFadeFactor(self)
+						end
+
+						target = target * fadeFactor
+					elseif fadeAlpha == 0 and self:GetAlpha() == 0 then
+						return
+					end
+
 					local current = fadeAlpha or self:GetAlpha()
 					if math.abs(target - current) <= 0.002 then
 						current = target

@@ -418,24 +418,28 @@ function ZoneInfo.Changed(...)
 end
 
 function ZoneInfo.Update()
-	local frame = ZoneInfo.Create()
+	local frame = ZoneInfo.frame or ZoneInfo.Create()
 	if frame == nil then return end
 	if frame.propagatePending and not InCombatLockdown() then ZoneInfo.ApplyMousePropagation(frame) end
 	if ZoneInfo.hovered and frame:IsShown() and frame:IsMouseOver() then return end
 	ZoneInfo.hovered = false
+	local now, cursorX, cursorY = GetTime(), GetCursorPosition()
+	local quick = ZoneInfo.quick
+	if ZoneInfo.key ~= nil then
+		local sameCursor = quick.cursorX == cursorX and quick.cursorY == cursorY
+		if not sameCursor and now - quick.time < ZoneInfo.hoverInterval then return end
+		if sameCursor and now - quick.time < ZoneInfo.quickRecheck then
+			local label = ZoneInfo.label
+			local labelInfo = label and label.GetHighestPriorityLabelInfo and label:GetHighestPriorityLabelInfo()
+			if quick.label == labelInfo and quick.name == (labelInfo and labelInfo.name) and quick.mapID == WorldMapFrame:GetMapID() then return end
+		end
+	end
+
 	local label = ZoneInfo.label
 	local labelInfo = label and label.GetHighestPriorityLabelInfo and label:GetHighestPriorityLabelInfo()
 	local labelName = labelInfo and labelInfo.name
 	local mapID = WorldMapFrame:GetMapID()
 	local container = WorldMapFrame.ScrollContainer
-	local now, cursorX, cursorY = GetTime(), GetCursorPosition()
-	local quick = ZoneInfo.quick
-	if ZoneInfo.key ~= nil and quick.mapID == mapID and quick.label == labelInfo and quick.name == labelName then
-		local sameCursor = quick.cursorX == cursorX and quick.cursorY == cursorY
-		if sameCursor and now - quick.time < ZoneInfo.quickRecheck then return end
-		if not sameCursor and now - quick.time < ZoneInfo.hoverInterval then return end
-	end
-
 	quick.cursorX, quick.cursorY, quick.mapID, quick.label, quick.name, quick.time = cursorX, cursorY, mapID, labelInfo, labelName, now
 	local x, y = ZoneInfo.CursorPosition()
 	local changed = ZoneInfo.Changed(mapID, container ~= nil and container:IsMouseOver(), x, y, labelInfo or false, labelName or false, MapUtils.IsMapEditMode ~= nil and MapUtils:IsMapEditMode() or false, MapUtils:GetConfig("ZONELEVELS", true), MapUtils:GetConfig("ZONERECLEVELS", true), MapUtils:GetConfig("FISHINGLEVELS", true), MapUtils:GetConfig("LEGACYPROGRESS", true), MapUtils.GetLegacyProgressVersion ~= nil and MapUtils:GetLegacyProgressVersion() or 0)

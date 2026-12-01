@@ -1833,12 +1833,18 @@ function SmoothZoom.SetView(container, scale, x, y, targetScale, targetX, target
 		return
 	end
 
+	local prevScale = container.currentScale
+	local scaleChanged = prevScale == nil or math.abs(prevScale - scale) > 0.00001 or SmoothZoom.scaleAppliedMapID ~= container.mapID
 	container.currentScale = scale
 	container.targetScale = targetScale
 	container.zoomTarget = targetScale
-	container.Child:SetScale(scale)
-	container:CalculateScrollExtents()
-	SmoothZoom.WidenExtents(container)
+	if scaleChanged then
+		container.Child:SetScale(scale)
+		container:CalculateScrollExtents()
+		SmoothZoom.WidenExtents(container)
+		SmoothZoom.scaleAppliedMapID = container.mapID
+	end
+
 	local minX, maxX, minY, maxY = container.scrollXExtentsMin, container.scrollXExtentsMax, container.scrollYExtentsMin, container.scrollYExtentsMax
 	x = Clamp(x, minX, maxX)
 	y = Clamp(y, minY, maxY)
@@ -1847,7 +1853,19 @@ function SmoothZoom.SetView(container, scale, x, y, targetScale, targetX, target
 	container.targetScrollX, container.targetScrollY = Clamp(targetX, minX, maxX), Clamp(targetY, minY, maxY)
 	container:SetNormalizedHorizontalScroll(x)
 	container:SetNormalizedVerticalScroll(y)
-	container:GetMap():OnCanvasScaleChanged()
+	local animating = SmoothZoom.anim ~= nil or SmoothZoom.center ~= nil
+	if scaleChanged or (SmoothZoom.blizzScalePending and not animating) then
+		local now = GetTime()
+		if animating and now - (SmoothZoom.lastBlizzScaleTime or 0) < 0.033 then
+			SmoothZoom.blizzScalePending = true
+			if MapUtils.RescaleCanvasPins ~= nil then MapUtils:RescaleCanvasPins() end
+		else
+			SmoothZoom.lastBlizzScaleTime = now
+			SmoothZoom.blizzScalePending = nil
+			container:GetMap():OnCanvasScaleChanged()
+		end
+	end
+
 	container:MarkAreaTriggersDirty()
 	container:MarkViewRectDirty()
 	if SmoothZoom.viewMapID ~= container.mapID then
@@ -2583,6 +2601,12 @@ function SmoothZoom.OnUpdate(container, elapsed)
 		return
 	end
 
+	if SmoothZoom.blizzScalePending then
+		SmoothZoom.blizzScalePending = nil
+		SmoothZoom.lastBlizzScaleTime = GetTime()
+		container:GetMap():OnCanvasScaleChanged()
+	end
+
 	if taintFree and MapUtils:IsOneMap() then
 		local now = GetTime()
 		if now - (SmoothZoom.lastPinRescale or 0) >= 0.1 then
@@ -2828,25 +2852,39 @@ function CombatPins.Sweep()
 	end
 
 	CombatPins.queue, CombatPins.queueIndex = queue, 1
-	CombatPins.Step()
+	C_Timer.After(0, CombatPins.Step)
 end
 
 function CombatPins.Step()
 	local queue = CombatPins.queue
 	if queue == nil then return end
 	local first = CombatPins.queueIndex or 1
-	local last = math.min(#queue, first + 1999)
-	for i = first, last do
-		CombatPins.Point(queue[i])
+	local total = #queue
+	local passthrough = CombatPins.passthrough
+	local propagation = CombatPins.propagation
+	local passthroughFn = CombatPins.Passthrough
+	local propagationFn = CombatPins.Propagation
+	local start = debugprofilestop()
+	local index = first
+	while index <= total do
+		local batchEnd = math.min(total, index + 127)
+		for i = index, batchEnd do
+			local value = queue[i]
+			if rawget(value, "CheckMouseButtonPassthrough") == passthrough then value.CheckMouseButtonPassthrough = passthroughFn end
+			if propagation ~= nil and rawget(value, "UpdateMousePropagation") == propagation then value.UpdateMousePropagation = propagationFn end
+		end
+
+		index = batchEnd + 1
+		if debugprofilestop() - start >= 1.5 then break end
 	end
 
-	if last >= #queue then
+	if index > total then
 		CombatPins.queue, CombatPins.queueIndex = nil, nil
 
 		return
 	end
 
-	CombatPins.queueIndex = last + 1
+	CombatPins.queueIndex = index
 	C_Timer.After(0, CombatPins.Step)
 end
 
@@ -3056,8 +3094,18 @@ function SmoothZoom.StepCenter(container, elapsed)
 	if t >= 1 then SmoothZoom.center = nil end
 	if center.oneMap or SmoothZoom.IsTaintFree() then
 		SmoothZoom.SetView(container, scale, x, y, scale, x, y, center.glide)
-		SmoothZoom.ShowLoadedArt()
-		if MapUtils.UpdateWorldPinsNow ~= nil then MapUtils.UpdateWorldPinsNow() end
+		if not center.artShown or t >= 1 then
+			center.artShown = true
+			SmoothZoom.ShowLoadedArt()
+		end
+
+		if MapUtils.UpdateWorldPinsNow ~= nil then
+			local now = GetTime()
+			if t >= 1 or now - (center.lastPinUpdate or 0) >= 0.1 then
+				center.lastPinUpdate = now
+				MapUtils:UpdateWorldPinsNow()
+			end
+		end
 	else
 		WheelZoom.own = true
 		container:InstantPanAndZoom(scale, x, y)

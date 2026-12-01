@@ -830,6 +830,28 @@ function QuestMenu.ApplyAutoTrack(force)
 	local orderKey = table.concat(keyParts, ",")
 	local watched = QuestMenu.GetWatchedList()
 	if not force and not QuestMenu.watchDirty and QuestMenu.lastAutoOrderKey == orderKey and #watched == limit then return end
+	local matches = #watched == limit
+	if matches and limit > 0 then
+		local forward, reverse = true, true
+		for index = 1, limit do
+			local qid = ordered[index].questID
+			if watched[index] ~= qid then forward = false end
+			if watched[limit - index + 1] ~= qid then reverse = false end
+			if not forward and not reverse then
+				matches = false
+				break
+			end
+		end
+	end
+
+	if matches then
+		QuestMenu.lastAutoOrderKey = orderKey
+		QuestMenu.watchDirty = false
+		QuestMenu.ClearUnkeptSuperTrack(targetSet)
+
+		return
+	end
+
 	QuestMenu.applying = true
 	for _, questID in ipairs(watched) do
 		C_QuestLog.RemoveQuestWatch(questID)

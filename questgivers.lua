@@ -184,7 +184,11 @@ function QG.GetStanding(factionID)
 	return nil
 end
 
-function QG.ReadLog()
+function QG.ReadLog(force)
+	local now = GetTime()
+	if not force and QG.logDirty == false and QG.logReadTime ~= nil and now - QG.logReadTime < 5 then return end
+	QG.logDirty = false
+	QG.logReadTime = now
 	wipe(inLog)
 	wipe(complete)
 	if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
@@ -212,7 +216,11 @@ function MapUtils:GetQuestTurnInDefault()
 	return MapUtils.RefreshQuestTurnIns == nil
 end
 
-function QG.ReadSkills()
+function QG.ReadSkills(force)
+	local now = GetTime()
+	if not force and QG.skillsDirty == false and QG.skillsReadTime ~= nil and now - QG.skillsReadTime < 30 then return end
+	QG.skillsDirty = false
+	QG.skillsReadTime = now
 	wipe(skills)
 	if GetProfessions and GetProfessionInfo then
 		for _, index in pairs({GetProfessions()}) do
@@ -495,50 +503,104 @@ function QG.GetAvailableCache()
 	return QG.available
 end
 
+QG.spotPool = QG.spotPool or {}
+QG.sourceGivers = QG.sourceGivers or {}
+
+function QG.BuildSourceGivers(sourceID, available, showStarts, showEnds)
+	local active = {}
+	for _, giver in ipairs(GIVERS[sourceID]) do
+		local quests = nil
+		if showStarts then
+			local starts = giver[3]
+			local giverFlags = giver[4] or 0
+			for i = 1, #starts do
+				local questID = starts[i]
+				local key = questID * 4 + giverFlags
+				local ok = available[key]
+				if ok == nil then
+					local quest = INFO[questID]
+					ok = quest ~= nil and QG.IsAvailable(questID, quest, giver[4])
+					available[key] = ok
+				end
+
+				if ok then
+					quests = quests or {}
+					quests[#quests + 1] = questID
+				end
+			end
+		end
+
+		local turnins = showEnds and giver[5] ~= nil and QG.GetTurnIns(giver) or nil
+		if quests or turnins then active[#active + 1] = {giver, quests, turnins} end
+	end
+
+	return active
+end
+
 function QG.Collect(mapID)
-	wipe(spots)
+	local pool = QG.spotPool
+	for i = 1, #spots do
+		pool[#pool + 1] = spots[i]
+		spots[i] = nil
+	end
+
 	if not QG.IsShownOnMap(mapID) then return end
 	QG.ReadPlayer()
 	QG.ReadLog()
 	QG.ReadSkills()
 	local available = QG.GetAvailableCache()
+	local nativeCount, nativeSum = 0, 0
+	for questID in pairs(complete) do
+		if nativeQuests.current[questID] then nativeCount, nativeSum = nativeCount + 1, nativeSum + questID end
+	end
+
+	local cacheKey = format("%s|%s|%s|%d|%d", QG.availableKey or "", QG.showStarts and "1" or "0", QG.showEnds and "1" or "0", nativeCount, nativeSum)
+	if QG.sourceGiversKey ~= cacheKey then
+		wipe(QG.sourceGivers)
+		QG.sourceGiversKey = cacheKey
+	end
+
+	local hasComplete = next(complete) ~= nil
+	local showStarts = QG.showStarts
+	local showEnds = QG.showEnds and hasComplete
+	local sourceGivers = QG.sourceGivers
 	for _, source in ipairs(QG.GetSources(mapID)) do
 		local sourceID, left, right, top, bottom, outside = source[1], source[2], source[3], source[4], source[5], source[6]
-		for _, giver in ipairs(GIVERS[sourceID]) do
-			local quests = nil
-			if QG.showStarts then
-				for _, questID in ipairs(giver[3]) do
-					local quest = INFO[questID]
-					local key = questID * 4 + (giver[4] or 0)
-					if available[key] == nil then available[key] = quest ~= nil and QG.IsAvailable(questID, quest, giver[4]) end
-					if available[key] then
-						quests = quests or {}
-						tinsert(quests, questID)
-					end
-				end
-			end
+		local active = sourceGivers[sourceID]
+		if active == nil then
+			active = QG.BuildSourceGivers(sourceID, available, showStarts, showEnds)
+			sourceGivers[sourceID] = active
+		end
 
-			local turnins = QG.GetTurnIns(giver)
-			if quests or turnins then
-				for _, coord in ipairs(giver[2]) do
-					local localX, localY = math.floor(coord / 1000) / 1000, (coord % 1000) / 1000
-					local x, y = left + localX * (right - left), top + localY * (bottom - top)
-					if outside or x >= 0 and x <= 1 and y >= 0 and y <= 1 then
-						tinsert(
-							spots,
-							{
-								["giver"] = giver,
-								["name"] = giver[1],
-								["mapID"] = sourceID,
-								["localX"] = localX,
-								["localY"] = localY,
-								["x"] = x,
-								["y"] = y,
-								["quests"] = quests,
-								["turnins"] = turnins
-							}
-						)
+		local dx, dy = right - left, bottom - top
+		for i = 1, #active do
+			local item = active[i]
+			local giver, quests, turnins = item[1], item[2], item[3]
+			local coords = giver[2]
+			for j = 1, #coords do
+				local coord = coords[j]
+				local localX, localY = math.floor(coord / 1000) / 1000, (coord % 1000) / 1000
+				local x, y = left + localX * dx, top + localY * dy
+				if outside or x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+					local pn = #pool
+					local spot
+					if pn > 0 then
+						spot = pool[pn]
+						pool[pn] = nil
+					else
+						spot = {}
 					end
+
+					spot.giver = giver
+					spot.name = giver[1]
+					spot.mapID = sourceID
+					spot.localX = localX
+					spot.localY = localY
+					spot.x = x
+					spot.y = y
+					spot.quests = quests
+					spot.turnins = turnins
+					spots[#spots + 1] = spot
 				end
 			end
 		end
@@ -1097,6 +1159,7 @@ function QG.BuildClusters(width, height, limit)
 end
 
 function QG.Layout(canvas)
+	if layoutKey ~= nil and MapUtils.IsSmoothZooming ~= nil and MapUtils:IsSmoothZooming() then return end
 	local scale = canvas:GetScale()
 	local width, height = canvas:GetWidth(), canvas:GetHeight()
 	if scale == nil or scale <= 0 or width <= 0 or height <= 0 then return end
@@ -1295,7 +1358,10 @@ C_Timer.After(10, function() QG.ScheduleWarm() end)
 if MapUtils.CanvasPinUpdaters ~= nil then tinsert(MapUtils.CanvasPinUpdaters, QG.Update) end
 function MapUtils:RefreshQuestGivers()
 	dirty = true
+	QG.logDirty = true
+	QG.skillsDirty = true
 	QG.collectSignature = nil
+	QG.sourceGiversKey = nil
 	lastCollect = 0
 	QG.HidePins()
 end
@@ -1322,6 +1388,7 @@ updater:SetScript(
 
 		if event == "QUEST_LOG_UPDATE" then
 			dirty = true
+			QG.logDirty = true
 			QG.ScheduleWarm()
 
 			return
@@ -1331,6 +1398,8 @@ updater:SetScript(
 			dirty = true
 			QG.stale = true
 			QG.staleBy = event
+			if event == "QUEST_TURNED_IN" then QG.logDirty = true end
+			if event == "SKILL_LINES_CHANGED" or event == "LEARNED_SPELL_IN_TAB" or event == "PLAYER_LEVEL_UP" then QG.skillsDirty = true end
 			QG.ScheduleWarm()
 
 			return

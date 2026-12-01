@@ -149,23 +149,35 @@ function Transport.Decode(route)
 
 	local x, y, t, dir = 0, 0, 0, 0
 	for i, packed in ipairs(route.points) do
-		local fields = {strsplit(":", packed)}
-		local dx, dy, dt, ddir = tonumber(fields[1]) or 0, tonumber(fields[2]) or 0, tonumber(fields[3]) or 0, math.rad(tonumber(fields[5]) or 0)
+		local f1, f2, f3, _, f5, f6, f7, f8, f9 = strsplit(":", packed)
+		local dx, dy, dt, ddir = tonumber(f1) or 0, tonumber(f2) or 0, tonumber(f3) or 0, math.rad(tonumber(f5) or 0)
 		x, y, t, dir = x + dx, y + dy, t + dt, dir + ddir
 		d.x[i], d.y[i], d.offset[i], d.dir[i] = x, y, t, dir
 		d.dx[i], d.dy[i], d.dt[i], d.ddir[i] = dx, dy, dt, ddir
-		for k = 6, #fields do
-			local kind, number = fields[k]:sub(1, 4), tonumber(fields[k]:sub(5))
-			if kind == "plat" and number ~= nil then
-				d.plat[number] = i
-			elseif kind == "trig" and number ~= 0 then
-				tinsert(d.trig, i)
+		local flag = f6
+		for k = 1, 4 do
+			if flag == nil then break end
+			local kind = flag:sub(1, 4)
+			if kind == "plat" then
+				local number = tonumber(flag:sub(5))
+				if number ~= nil then d.plat[number] = i end
+			elseif kind == "trig" then
+				local number = tonumber(flag:sub(5))
+				if number ~= 0 then d.trig[#d.trig + 1] = i end
 			elseif kind == "zone" then
 				d.zoning[i] = true
 			elseif kind == "jump" then
 				d.jump[i] = true
 			elseif kind == "rawp" then
 				d.rawp[i] = true
+			end
+
+			if k == 1 then
+				flag = f7
+			elseif k == 2 then
+				flag = f8
+			elseif k == 3 then
+				flag = f9
 			end
 		end
 
@@ -479,7 +491,7 @@ function Transport.AcquirePin(list, index, parent)
 	return pin
 end
 
-function Transport.ShowPin(pin, id, route, size, angle, zoning)
+function Transport.ShowPin(pin, id, route, size, angle, zoning, physicalHeight, keepPoints)
 	pin.routeID = id
 	local icon = Transport.media .. (route.icon or Transport.icons[route.kind] or Transport.icons.ship)
 	local iconChanged = pin.icon ~= icon
@@ -492,10 +504,10 @@ function Transport.ShowPin(pin, id, route, size, angle, zoning)
 		pin.icon = icon
 	end
 
-	local _, physicalHeight = GetPhysicalScreenSize()
+	if physicalHeight == nil then physicalHeight = select(2, GetPhysicalScreenSize()) end
 	local effective = pin:GetEffectiveScale()
 	local step = (physicalHeight ~= nil and physicalHeight > 0 and effective > 0) and 768 / physicalHeight / effective or 1
-	if pin.layoutSize ~= size or pin.layoutStep ~= step then
+	if pin.layoutSize ~= size or pin.layoutStep == nil or math.abs(pin.layoutStep - step) > step * 0.01 then
 		pin.layoutSize, pin.layoutStep = size, step
 		pin:SetSize(size, size)
 		for i, texture in ipairs(pin.outline) do
@@ -521,8 +533,8 @@ function Transport.ShowPin(pin, id, route, size, angle, zoning)
 		pin:SetAlpha(alpha)
 	end
 
-	pin:ClearAllPoints()
-	pin:Show()
+	if not keepPoints then pin:ClearAllPoints() end
+	if not pin:IsShown() then pin:Show() end
 	if GameTooltip:IsOwned(pin) and GetTime() - (pin.tooltipTime or 0) >= 1 then Transport.RefreshTooltip(pin) end
 end
 
@@ -530,6 +542,8 @@ function Transport.HideFrom(list, first)
 	for i = first, #list do
 		list[i]:Hide()
 		list[i].routeID = nil
+		list[i].lastX = nil
+		list[i].lastY = nil
 	end
 end
 
@@ -704,7 +718,8 @@ function Transport.UpdateWorld()
 	local shown = 0
 	local canvas = WorldMapFrame ~= nil and WorldMapFrame:IsShown() and Transport.GetCanvas() or nil
 	local scale = canvas ~= nil and canvas:GetScale() or nil
-	local projections = scale ~= nil and scale > 0 and Transport.Enabled(true) and MapUtils.GetMapRect ~= nil and Transport.GetProjections(WorldMapFrame:GetMapID()) or nil
+	local mapID = canvas ~= nil and WorldMapFrame:GetMapID() or nil
+	local projections = scale ~= nil and scale > 0 and Transport.Enabled(true) and MapUtils.GetMapRect ~= nil and Transport.GetProjections(mapID) or nil
 	if projections ~= nil then
 		local w, h = canvas:GetWidth(), canvas:GetHeight()
 		if w ~= nil and h ~= nil and w > 0 and h > 0 then
@@ -714,6 +729,7 @@ function Transport.UpdateWorld()
 			local store = Transport.GetStore()
 			local now = Transport.Now()
 			local level = canvas:GetFrameLevel() + 2100
+			local _, physicalHeight = GetPhysicalScreenSize()
 			for id, route in pairs(routes) do
 				local instance, wx, wy, angle, zoning = Transport.GetWorldMapPosition(id, routes, store, now)
 				local mx, my = nil, nil
@@ -722,10 +738,16 @@ function Transport.UpdateWorld()
 				if mx ~= nil then
 					shown = shown + 1
 					local pin = Transport.AcquirePin(Transport.worldPins, shown, canvas)
-					if MapUtils.SetCanvasPinScale ~= nil then MapUtils:SetCanvasPinScale(pin, scale) end
-					Transport.ShowPin(pin, id, route, size, angle, zoning)
+					local px, py = w * mx, -h * my
+					local moved = not pin:IsShown() or pin.canvasScale ~= scale or pin.canvasMapID ~= mapID or pin.rescaleFactor ~= 1 or pin.lastX == nil or math.abs(pin.lastX - px) >= 0.25 or math.abs(pin.lastY - py) >= 0.25
+					if moved and MapUtils.SetCanvasPinScale ~= nil then MapUtils:SetCanvasPinScale(pin, scale) end
+					Transport.ShowPin(pin, id, route, size, angle, zoning, physicalHeight, true)
 					if pin:GetFrameLevel() ~= level then pin:SetFrameLevel(level) end
-					pin:SetPoint("CENTER", canvas, "TOPLEFT", w * mx, -h * my)
+					if moved then
+						pin.lastX, pin.lastY = px, py
+						pin:ClearAllPoints()
+						pin:SetPoint("CENTER", canvas, "TOPLEFT", px, py)
+					end
 				end
 			end
 		end
@@ -733,10 +755,11 @@ function Transport.UpdateWorld()
 
 	Transport.HideFrom(Transport.worldPins, shown + 1)
 	Transport.worldIdle = shown == 0
+	Transport.worldSlow = mapID ~= nil and MapUtils.IsPinScopeAzeroth ~= nil and MapUtils:IsPinScopeAzeroth(mapID) or false
 end
 
 function Transport.GetWorldInterval()
-	return Transport.worldIdle and Transport.idleInterval or Transport.worldInterval
+	return (Transport.worldIdle or Transport.worldSlow) and Transport.idleInterval or Transport.worldInterval
 end
 
 function Transport.GetMinimapFacing()

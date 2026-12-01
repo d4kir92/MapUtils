@@ -23,8 +23,21 @@ function MapUtils:UpdateVisibleQuestPins(state)
 end
 
 MapUtils.clusterGrids = MapUtils.clusterGrids or {}
+MapUtils.clusterPool = MapUtils.clusterPool or {}
+MapUtils.clusterResult = MapUtils.clusterResult or {}
 function MapUtils:ClusterMapPins(items, width, height)
-	local clusters, grids = {}, MapUtils.clusterGrids
+	local clusters = MapUtils.clusterResult
+	local pool = MapUtils.clusterPool
+	for i = 1, #clusters do
+		local c = clusters[i]
+		c.items = nil
+		c.nextInCell = nil
+		pool[#pool + 1] = c
+		clusters[i] = nil
+	end
+
+	if #items == 0 then return clusters end
+	local grids = MapUtils.clusterGrids
 	local stride = 1048576
 	for _, item in ipairs(items) do
 		local kind = item.kind or ""
@@ -55,20 +68,29 @@ function MapUtils:ClusterMapPins(items, width, height)
 
 		if target == nil then
 			local cell = col * stride + row
-			target = {x = x, y = y, items = {}, nextInCell = grid[cell]}
+			local pn = #pool
+			if pn > 0 then
+				target = pool[pn]
+				pool[pn] = nil
+				target.x, target.y, target.items, target.nextInCell = x, y, {}, grid[cell]
+			else
+				target = {x = x, y = y, items = {}, nextInCell = grid[cell]}
+			end
+
 			grid[cell] = target
-			tinsert(clusters, target)
+			clusters[#clusters + 1] = target
 		end
 
-		tinsert(target.items, item)
+		local list = target.items
+		list[#list + 1] = item
 	end
 
 	for _, grid in pairs(grids) do
 		wipe(grid)
 	end
 
-	for _, cluster in ipairs(clusters) do
-		cluster.nextInCell = nil
+	for i = 1, #clusters do
+		clusters[i].nextInCell = nil
 	end
 
 	return clusters
@@ -81,26 +103,39 @@ function MapUtils:SetCanvasPinScale(pin, scale)
 	pin.canvasMapID = WorldMapFrame and WorldMapFrame:GetMapID()
 	if pin:GetScale() ~= 1 then pin:SetScale(1) end
 	pin.rescaleFactor = 1
+	pin.basePoint = nil
+	MapUtils.lastRescaleScale = nil
 end
 
-function MapUtils:RescaleCanvasPins()
+function MapUtils:CachePinBasePoint(pin, old)
+	local p, rel, rp, x, y = pin:GetPoint(1)
+	if p ~= nil and x ~= nil and y ~= nil then
+		pin.basePoint, pin.baseRel, pin.baseRelPoint, pin.baseX, pin.baseY = p, rel, rp, x * old, y * old
+	end
+end
+
+function MapUtils:RescaleCanvasPins(force)
 	local canvas = WorldMapFrame and WorldMapFrame:GetCanvas()
 	local scale = canvas and canvas:GetScale()
 	if scale == nil or scale <= 0 then return end
 	local mapID = WorldMapFrame:GetMapID()
+	if not force and MapUtils.lastRescaleScale == scale and MapUtils.lastRescaleMapID == mapID then return end
+	MapUtils.lastRescaleScale = scale
+	MapUtils.lastRescaleMapID = mapID
 	for _, list in ipairs(MapUtils.CanvasPinLists) do
-		for _, pin in ipairs(list) do
+		for i = 1, #list do
+			local pin = list[i]
 			if pin.canvasScale ~= nil and pin:IsShown() then
 				if pin.canvasMapID ~= mapID then
 					pin:Hide()
 				else
 					local old = pin.rescaleFactor or pin:GetScale()
 					local factor = pin.canvasScale / scale
-					if math.abs(old - factor) > 0.0001 then
-						local point, relative, relativePoint, x, y = pin:GetPoint(1)
+					if math.abs(old - factor) > 0.0005 then
+						if pin.basePoint == nil then self:CachePinBasePoint(pin, old) end
 						pin:SetScale(factor)
 						pin.rescaleFactor = factor
-						if point ~= nil and x ~= nil and y ~= nil then pin:SetPoint(point, relative, relativePoint, x * old / factor, y * old / factor) end
+						if pin.basePoint ~= nil then pin:SetPoint(pin.basePoint, pin.baseRel, pin.baseRelPoint, pin.baseX / factor, pin.baseY / factor) end
 					end
 				end
 			end
@@ -128,7 +163,7 @@ function MapUtils:QueueCanvasPinsUpdate()
 	end)
 end
 
-MapUtils.CanvasPinSpread = {budget = 4}
+MapUtils.CanvasPinSpread = {budget = 1.5}
 function MapUtils.CanvasPinSpread.Step()
 	local spread = MapUtils.CanvasPinSpread
 	if spread.index == nil then return end

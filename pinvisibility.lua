@@ -4,6 +4,9 @@ local PinVisibility = {
 	sizeMax = 200,
 	sizeStep = 5,
 	azerothCache = {},
+	enabledKeys = {},
+	azerothKeys = {},
+	sizeKeys = {},
 	kindKeys = {
 		["dungeon"] = "DUNGEONWORLDMAPPINS",
 		["meetingstone"] = "MEETINGSTONEWORLDMAPPINS",
@@ -68,7 +71,19 @@ function MapUtils:IsPinScopeAzeroth(mapID)
 end
 
 function MapUtils:IsPinCategoryEnabled(key)
-	return PinVisibility.GetDB()[key .. "_ENABLED"] ~= false
+	local db = MAUTTAB
+	if db == nil then
+		db = {}
+		MAUTTAB = db
+	end
+
+	local ek = PinVisibility.enabledKeys[key]
+	if ek == nil then
+		ek = key .. "_ENABLED"
+		PinVisibility.enabledKeys[key] = ek
+	end
+
+	return db[ek] ~= false
 end
 
 function MapUtils:IsPinZoneOnly(key)
@@ -90,10 +105,23 @@ function MapUtils:GetPinScopeShown(key, default, azeroth)
 end
 
 function MapUtils:GetPinScopeSetting(key, default, azeroth)
-	if azeroth and MapUtils:IsPinZoneOnly(key) then return false end
-	local zone = MapUtils:GetConfig(key, default) == true
+	if azeroth and PinVisibility.zoneOnly[key] then return false end
+	local db = MAUTTAB
+	if db == nil then
+		db = {}
+		MAUTTAB = db
+	end
+
+	if db[key] == nil then db[key] = default end
+	local zone = db[key] == true
 	if not azeroth then return zone end
-	local value = PinVisibility.GetDB()[key .. "_AZEROTH"]
+	local ak = PinVisibility.azerothKeys[key]
+	if ak == nil then
+		ak = key .. "_AZEROTH"
+		PinVisibility.azerothKeys[key] = ak
+	end
+
+	local value = db[ak]
 	if value == nil then return MapUtils:GetPinAzerothDefault(key, zone) end
 
 	return value == true
@@ -107,15 +135,32 @@ function MapUtils:GetPinAzerothDefault(key, fallback)
 end
 
 function MapUtils:KeepPinAzerothState(key, default)
-	local db = PinVisibility.GetDB()
-	if MapUtils:IsPinZoneOnly(key) then return end
-	if db[key .. "_AZEROTH"] == nil then db[key .. "_AZEROTH"] = MapUtils:GetPinScopeSetting(key, default, true) end
+	local db = MAUTTAB
+	if db == nil then
+		db = {}
+		MAUTTAB = db
+	end
+
+	if PinVisibility.zoneOnly[key] then return end
+	local ak = PinVisibility.azerothKeys[key]
+	if ak == nil then
+		ak = key .. "_AZEROTH"
+		PinVisibility.azerothKeys[key] = ak
+	end
+
+	if db[ak] == nil then db[ak] = MapUtils:GetPinScopeSetting(key, default, true) end
 end
 
 function MapUtils:SetPinAzerothShown(key, default, value)
-	if MapUtils:IsPinZoneOnly(key) then return end
+	if PinVisibility.zoneOnly[key] then return end
 	MapUtils:KeepPinAzerothState(key, default)
-	MapUtils:SV(PinVisibility.GetDB(), key .. "_AZEROTH", value == true)
+	local ak = PinVisibility.azerothKeys[key]
+	if ak == nil then
+		ak = key .. "_AZEROTH"
+		PinVisibility.azerothKeys[key] = ak
+	end
+
+	MapUtils:SV(PinVisibility.GetDB(), ak, value == true)
 end
 
 function MapUtils:IsPinShownOnMap(key, default, mapID)
@@ -129,8 +174,24 @@ function MapUtils:GetPinSizeDefault(key)
 end
 
 function MapUtils:GetPinSizeFactor(key)
-	local value = tonumber(PinVisibility.GetDB()[key .. "_SIZE"]) or MapUtils:GetPinSizeDefault(key)
-	value = math.min(math.max(value, PinVisibility.sizeMin), PinVisibility.sizeMax)
+	local db = MAUTTAB
+	if db == nil then
+		db = {}
+		MAUTTAB = db
+	end
+
+	local sk = PinVisibility.sizeKeys[key]
+	if sk == nil then
+		sk = key .. "_SIZE"
+		PinVisibility.sizeKeys[key] = sk
+	end
+
+	local value = tonumber(db[sk]) or (PinVisibility.sizeDefaults[key] or 100)
+	if value < PinVisibility.sizeMin then
+		value = PinVisibility.sizeMin
+	elseif value > PinVisibility.sizeMax then
+		value = PinVisibility.sizeMax
+	end
 
 	return value / 100
 end
