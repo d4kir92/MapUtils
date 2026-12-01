@@ -820,40 +820,42 @@ function QuestMenu.ApplyAutoTrack(force)
 
 	local limit = (type(MAX_QUEST_WATCHES) == "number" and MAX_QUEST_WATCHES > 0) and math.min(#ordered, MAX_QUEST_WATCHES) or #ordered
 	local targetSet = {}
+	local keyParts = {}
 	for index = 1, limit do
-		targetSet[ordered[index].questID] = true
+		local qid = ordered[index].questID
+		targetSet[qid] = true
+		keyParts[index] = tostring(qid)
 	end
 
+	local orderKey = table.concat(keyParts, ",")
 	local watched = QuestMenu.GetWatchedList()
-	local same = #watched == limit
-	if same then
-		for index = 1, limit do
-			if watched[index] ~= ordered[index].questID then
-				same = false
-				break
-			end
-		end
-	end
-
-	if not force and same then return end
+	if not force and not QuestMenu.watchDirty and QuestMenu.lastAutoOrderKey == orderKey and #watched == limit then return end
+	QuestMenu.applying = true
 	for _, questID in ipairs(watched) do
 		C_QuestLog.RemoveQuestWatch(questID)
 	end
 
-	for index = 1, limit do
+	for index = limit, 1, -1 do
 		C_QuestLog.AddQuestWatch(ordered[index].questID)
 	end
 
+	QuestMenu.applying = false
+	QuestMenu.lastAutoOrderKey = orderKey
+	QuestMenu.watchDirty = false
 	QuestMenu.ClearUnkeptSuperTrack(targetSet)
 end
 
-function QuestMenu.ScheduleAutoTrack(delay)
+function QuestMenu.ScheduleAutoTrack(delay, force)
 	local cfg = QuestMenu.GetAutoTrackConfig()
-	if not cfg.enabled or QuestMenu.autoPending then return end
+	if not cfg.enabled then return end
+	if force then QuestMenu.autoForce = true end
+	if QuestMenu.autoPending then return end
 	QuestMenu.autoPending = true
 	C_Timer.After(delay or 0.1, function()
+		local runForce = QuestMenu.autoForce == true
 		QuestMenu.autoPending = false
-		QuestMenu.ApplyAutoTrack(false)
+		QuestMenu.autoForce = false
+		QuestMenu.ApplyAutoTrack(runForce)
 	end)
 end
 
@@ -1219,13 +1221,37 @@ if QuestMenu.IsAvailable() then
 		QuestMapFrame:HookScript("OnHide", function() MapUtils:RefreshQuestCountMenu() end)
 	end
 
+	QuestMenu.watchDirty = true
 	local autoFrame = CreateFrame("Frame")
-	for _, event in ipairs({"PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN"}) do
+	for _, event in ipairs({"PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_WATCH_LIST_CHANGED"}) do
 		pcall(autoFrame.RegisterEvent, autoFrame, event)
 	end
 
 	autoFrame:SetScript("OnEvent", function(_, event)
-		QuestMenu.ScheduleAutoTrack(event == "QUEST_ACCEPTED" and 0.15 or 0.05)
+		if event == "QUEST_WATCH_LIST_CHANGED" then
+			if QuestMenu.applying then return end
+			QuestMenu.watchDirty = true
+			if GetTime() - (QuestMenu.lastAcceptTime or 0) <= 2 then QuestMenu.ScheduleAutoTrack(0.05, true) end
+
+			return
+		end
+
+		if event == "QUEST_ACCEPTED" then
+			QuestMenu.lastAcceptTime = GetTime()
+			QuestMenu.watchDirty = true
+			QuestMenu.ScheduleAutoTrack(0.15, true)
+
+			return
+		end
+
+		if event == "PLAYER_ENTERING_WORLD" then
+			QuestMenu.watchDirty = true
+			QuestMenu.ScheduleAutoTrack(0.2, true)
+
+			return
+		end
+
+		QuestMenu.ScheduleAutoTrack(0.05, false)
 	end)
 end
 

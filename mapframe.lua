@@ -1282,6 +1282,13 @@ function MapLevelZoom.OnUpdate(container)
 	end
 
 	snap.mapID = container.mapID
+	if not MapUtils.smoothZoomTaintFree then
+		snap.scale = container:GetCanvasScale()
+		snap.target = container.targetScale
+
+		return
+	end
+
 	snap.scale = MapUtils:GetCanvasScale(container)
 	snap.target = MapUtils:GetCanvasTargetScale(container)
 end
@@ -1376,7 +1383,11 @@ local SmoothZoom = {
 	settleEpsilon = 0.0005,
 	centerDuration = 0.6,
 	pinZoomRange = 150,
+	taintFree = false,
+	nearbyRadii = {0.05, 0.125},
 }
+
+MapUtils.smoothZoomTaintFree = SmoothZoom.taintFree
 
 function MapUtils:IsOneMap()
 	if type(MAUTTAB) ~= "table" then return false end
@@ -1386,19 +1397,19 @@ function MapUtils:IsOneMap()
 end
 
 function SmoothZoom.IsTaintFree()
-	return false
+	return SmoothZoom.taintFree
 end
 
 function SmoothZoom.GetScale(container)
 	if container == nil then return nil end
-	if SmoothZoom.IsTaintFree() and container.Child ~= nil then return container.Child:GetScale() end
+	if SmoothZoom.taintFree and container.Child ~= nil then return container.Child:GetScale() end
 
 	return container:GetCanvasScale()
 end
 
 function SmoothZoom.GetScroll(container)
 	if container == nil then return nil, nil end
-	if SmoothZoom.IsTaintFree() and container.Child ~= nil then
+	if SmoothZoom.taintFree and container.Child ~= nil then
 		local scale = container.Child:GetScale()
 		local childW, childH = container.Child:GetSize()
 		local viewW, viewH = container:GetSize()
@@ -1417,7 +1428,7 @@ end
 function MapUtils:GetCanvasTargetScale(container)
 	container = container or WheelZoom.container or (WorldMapFrame and WorldMapFrame.ScrollContainer)
 	if container == nil then return nil end
-	if SmoothZoom.IsTaintFree() then return SmoothZoom.anim and SmoothZoom.anim.target or SmoothZoom.GetScale(container) end
+	if SmoothZoom.taintFree then return SmoothZoom.anim and SmoothZoom.anim.target or SmoothZoom.GetScale(container) end
 
 	return container.targetScale
 end
@@ -1802,7 +1813,7 @@ function SmoothZoom.SetView(container, scale, x, y, targetScale, targetX, target
 	if preserveCityScale or SmoothZoom.IsSpace(container.mapID) then maxScale = math.max(maxScale, scale, targetScale) end
 	scale = Clamp(scale, minScale, maxScale)
 	targetScale = Clamp(targetScale, minScale, maxScale)
-	if SmoothZoom.IsTaintFree() then
+	if SmoothZoom.taintFree then
 		local minX, maxX, minY, maxY = SmoothZoom.GetExtents(container, scale)
 		x = Clamp(x, minX, maxX)
 		y = Clamp(y, minY, maxY)
@@ -1828,9 +1839,10 @@ function SmoothZoom.SetView(container, scale, x, y, targetScale, targetX, target
 	container.Child:SetScale(scale)
 	container:CalculateScrollExtents()
 	SmoothZoom.WidenExtents(container)
-	x = Clamp(x, container.scrollXExtentsMin, container.scrollXExtentsMax)
-	y = Clamp(y, container.scrollYExtentsMin, container.scrollYExtentsMax)
-	local minX, maxX, minY, maxY = SmoothZoom.GetExtents(container, targetScale)
+	local minX, maxX, minY, maxY = container.scrollXExtentsMin, container.scrollXExtentsMax, container.scrollYExtentsMin, container.scrollYExtentsMax
+	x = Clamp(x, minX, maxX)
+	y = Clamp(y, minY, maxY)
+	if targetScale ~= scale then minX, maxX, minY, maxY = SmoothZoom.GetExtents(container, targetScale) end
 	container.currentScrollX, container.currentScrollY = x, y
 	container.targetScrollX, container.targetScrollY = Clamp(targetX, minX, maxX), Clamp(targetY, minY, maxY)
 	container:SetNormalizedHorizontalScroll(x)
@@ -2060,7 +2072,7 @@ function SmoothZoom.PickMap(container)
 	end
 
 	if pick == continent and not continentVisible then
-		for _, radius in ipairs({0.05, 0.125}) do
+		for _, radius in ipairs(SmoothZoom.nearbyRadii) do
 			for direction = 0, 7 do
 				local angle = direction * math.pi / 4
 				local sampleX = u + math.cos(angle) * viewWidth * radius
@@ -2289,6 +2301,7 @@ function SmoothZoom.CheckPick(container, finishedDrag)
 
 	if not SmoothZoom.userMoved and not finishedDrag then return end
 	local pick = SmoothZoom.PickMap(container)
+	SmoothZoom.userMoved = false
 	if pick ~= nil and pick ~= container.mapID and (SmoothZoom.IsSpace(pick) or MapUtils:GetZoneDetailCityZone(pick) ~= nil) then SmoothZoom.Switch(container, pick, finishedDrag) end
 end
 
@@ -2507,22 +2520,27 @@ function SmoothZoom.StepDrag(container)
 end
 
 function SmoothZoom.OnUpdate(container, elapsed)
-	if SmoothZoom.IsGamepad() then
-		SmoothZoom.SyncCatcher(container)
+	local taintFree = SmoothZoom.taintFree
+	if C_InputInterfaceStyle ~= nil and SmoothZoom.IsGamepad() then
+		if taintFree then SmoothZoom.SyncCatcher(container) end
 
 		return
 	end
 
-	MapUtils:InstallCombatPins()
-	SmoothZoom.InstallClickHandler()
-	SmoothZoom.SyncCatcher(container)
-	SmoothZoom.EnforceView(container)
+	if not MapUtils.combatPinsInstalled then MapUtils:InstallCombatPins() end
+	if not taintFree and not SmoothZoom.clickHandlerInstalled then SmoothZoom.InstallClickHandler() end
+	if taintFree then
+		SmoothZoom.SyncCatcher(container)
+		if SmoothZoom.view ~= nil then SmoothZoom.EnforceView(container) end
+	end
+
 	local panning
-	if SmoothZoom.IsTaintFree() then
+	if taintFree then
 		panning = SmoothZoom.StepDrag(container)
 	else
 		panning = container.mouseButtonInfo and container.mouseButtonInfo.LeftButton and container.mouseButtonInfo.LeftButton.down
 	end
+
 	local finishedDrag = not panning and SmoothZoom.dragMapID ~= nil and SmoothZoom.dragMapID == container.mapID
 	if panning then
 		SmoothZoom.dragMapID = container.mapID
@@ -2531,9 +2549,24 @@ function SmoothZoom.OnUpdate(container, elapsed)
 	else
 		SmoothZoom.dragMapID = nil
 	end
-	SmoothZoom.SyncWheelMode(container)
-	SmoothZoom.SyncCanPan(container)
-	SmoothZoom.WidenExtents(container)
+
+	if not taintFree then
+		local oneMap = MapUtils:IsOneMap()
+		if oneMap then
+			if container.mouseWheelZoomMode ~= MAP_CANVAS_MOUSE_WHEEL_ZOOM_BEHAVIOR_NONE then SmoothZoom.SyncWheelMode(container) end
+			if container.CanPan ~= SmoothZoom.CanPan then SmoothZoom.SyncCanPan(container) end
+		elseif SmoothZoom.blizzardWheelMode ~= nil or SmoothZoom.blizzardCanPan ~= nil then
+			SmoothZoom.SyncWheelMode(container)
+			SmoothZoom.SyncCanPan(container)
+		end
+
+		if oneMap and container.mapID ~= nil then
+			local cache = SmoothZoom.extents
+			local scale = container:GetCanvasScale()
+			if cache.mapID ~= container.mapID or cache.scale ~= scale or GetTime() - cache.time >= SmoothZoom.extentsInterval then SmoothZoom.WidenExtents(container) end
+		end
+	end
+
 	if SmoothZoom.center ~= nil then
 		if panning or SmoothZoom.anim ~= nil then
 			SmoothZoom.center = nil
@@ -2550,7 +2583,7 @@ function SmoothZoom.OnUpdate(container, elapsed)
 		return
 	end
 
-	if SmoothZoom.IsTaintFree() and MapUtils:IsOneMap() then
+	if taintFree and MapUtils:IsOneMap() then
 		local now = GetTime()
 		if now - (SmoothZoom.lastPinRescale or 0) >= 0.1 then
 			SmoothZoom.lastPinRescale = now
@@ -2558,7 +2591,7 @@ function SmoothZoom.OnUpdate(container, elapsed)
 		end
 	end
 
-	SmoothZoom.CheckPick(container, finishedDrag)
+	if finishedDrag or SmoothZoom.userMoved or SmoothZoom.pickMapID ~= container.mapID then SmoothZoom.CheckPick(container, finishedDrag) end
 end
 
 function SmoothZoom.CursorOffset(container)
@@ -2829,12 +2862,13 @@ function CombatPins.Flush()
 end
 
 function MapUtils:InstallCombatPins()
-	if CombatPins.installed or frame == nil or SmoothZoom.IsTaintFree() or CombatPins.IsGamepad() then return end
+	if CombatPins.installed or frame == nil or SmoothZoom.taintFree or CombatPins.IsGamepad() then return end
 	CombatPins.passthrough = MapCanvasPinMixin and MapCanvasPinMixin.CheckMouseButtonPassthrough
 	if type(CombatPins.passthrough) ~= "function" then return end
 	local propagation = SuperTrackablePinMixin and SuperTrackablePinMixin.UpdateMousePropagation
 	CombatPins.propagation = type(propagation) == "function" and propagation or nil
 	CombatPins.installed = true
+	MapUtils.combatPinsInstalled = true
 	CombatPins.Sweep()
 	CombatPins.ScanPools()
 	frame:HookScript("OnShow", function() for _, pool in pairs(frame.pinPools or {}) do CombatPins.PointPool(pool) end end)

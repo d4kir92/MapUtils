@@ -2907,6 +2907,7 @@ end
 MapUtils.BuildPinList = BuildList
 MapUtils.GetEntryWorldPos = GetEntryWorldPos
 MapUtils.OneMapPinCache = {}
+MapUtils.OneMapStaticPinCache = {}
 function MapUtils:GetAzerothPinSources(mapID)
 	MapUtils.AzerothPinSources = MapUtils.AzerothPinSources or {}
 	local cached = MapUtils.AzerothPinSources[mapID]
@@ -2922,26 +2923,9 @@ function MapUtils:GetAzerothPinSources(mapID)
 	return sources
 end
 
-function MapUtils:GetOneMapForeignPins(mapID, piersOn, dungeonsOn, convergencesOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn)
-	if mapID == nil or Enum == nil or Enum.UIMapType == nil then return nil end
-	local azeroth = MapUtils:IsAzerothMap(mapID)
-	local oneMap = MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap() and MapUtils.IsZoneDetailMap ~= nil and MapUtils:IsZoneDetailMap(mapID)
-	if not oneMap and not azeroth then return nil end
-	if not azeroth then
-		flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn = false, false, false, false
-		local hostInfo = C_Map.GetMapInfo(mapID)
-		if hostInfo == nil or hostInfo.mapType ~= Enum.UIMapType.Zone then convergencesOn = false end
-	end
-
-	if not (piersOn or dungeonsOn or convergencesOn or libraryBooksOn or flightsOn or meetingStonesOn or crossingsOn or spiritHealersOn) then return nil end
-	local space = oneMap and MapUtils:GetZoneDetailSpace() or mapID
-	local key = format("%d:%s:%s:%s:%s:%s:%s:%s:%s:%s:%d", mapID, tostring(oneMap), tostring(piersOn), tostring(dungeonsOn), tostring(convergencesOn), tostring(libraryBooksOn), tostring(flightsOn), tostring(meetingStonesOn), tostring(crossingsOn), tostring(spiritHealersOn), convergencesOn and math.floor(GetTime() / 5) or 0)
-	local cache = MapUtils.OneMapPinCache
-	if cache.key == key then return cache.items end
-	local hostLeft, hostRight, hostTop, hostBottom = 0, 1, 0, 1
-	if mapID ~= space then hostLeft, hostRight, hostTop, hostBottom = C_Map.GetMapRectOnMap(mapID, space) end
-	if hostLeft == nil or hostRight <= hostLeft or hostBottom <= hostTop then return nil end
+function PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hostTop, hostBottom, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn)
 	local items = {}
+	if not (piersOn or dungeonsOn or libraryBooksOn or flightsOn or meetingStonesOn or crossingsOn or spiritHealersOn) then return items end
 	local seen = {}
 	local function GetBucket(entry, create)
 		local kind, name = entry.kind, entry.name
@@ -2988,7 +2972,6 @@ function MapUtils:GetOneMapForeignPins(mapID, piersOn, dungeonsOn, convergencesO
 
 	local enabled = {
 		["dungeon"] = dungeonsOn,
-		["convergence"] = convergencesOn,
 		["librarybook"] = libraryBooksOn,
 		["flight"] = flightsOn,
 		["meetingstone"] = meetingStonesOn,
@@ -2996,15 +2979,15 @@ function MapUtils:GetOneMapForeignPins(mapID, piersOn, dungeonsOn, convergencesO
 		["spirithealer"] = spiritHealersOn,
 	}
 
-	for _, sourceID in ipairs(oneMap and MapUtils:GetZoneDetailSources() or MapUtils:GetAzerothPinSources(mapID)) do
+	for _, sourceID in ipairs(sources) do
 		if sourceID ~= mapID then
 			local left, right, top, bottom = C_Map.GetMapRectOnMap(sourceID, space)
-			local list = left ~= nil and right > left and bottom > top and BuildList(sourceID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, convergencesOn, nil, libraryBooksOn)
+			local list = left ~= nil and right > left and bottom > top and BuildList(sourceID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, false, nil, libraryBooksOn)
 			if list then
 				for _, entry in ipairs(list) do
 					if entry.kind == nil and piersOn or entry.kind ~= nil and enabled[entry.kind] then
 						local u, v = left + entry.x * (right - left), top + entry.y * (bottom - top)
-						if entry.kind == nil or entry.kind == "convergence" or not IsSeen(entry, u, v) then
+						if entry.kind == nil or not IsSeen(entry, u, v) then
 							Remember(entry, u, v)
 							tinsert(
 								items,
@@ -3022,10 +3005,76 @@ function MapUtils:GetOneMapForeignPins(mapID, piersOn, dungeonsOn, convergencesO
 		end
 	end
 
-	cache.key = key
-	cache.items = items
-
 	return items
+end
+
+function PinCache.AppendOneMapConvergences(mapID, staticCache)
+	local merged = nil
+	local hostLeft, hostRight, hostTop, hostBottom = staticCache.hostLeft, staticCache.hostRight, staticCache.hostTop, staticCache.hostBottom
+	for _, sourceID in ipairs(staticCache.sources) do
+		local list = sourceID ~= mapID and MapUtils:GetConvergencePins(sourceID) or nil
+		if list ~= nil and #list > 0 and MapUtils.FilterUnexploredPins ~= nil then list = MapUtils:FilterUnexploredPins(sourceID, list) end
+		if list ~= nil and #list > 0 then
+			local left, right, top, bottom = C_Map.GetMapRectOnMap(sourceID, staticCache.space)
+			if left ~= nil and right > left and bottom > top then
+				if merged == nil then
+					merged = {}
+					for _, item in ipairs(staticCache.items) do
+						merged[#merged + 1] = item
+					end
+				end
+
+				for _, entry in ipairs(list) do
+					local u, v = left + entry.x * (right - left), top + entry.y * (bottom - top)
+					merged[#merged + 1] = {
+						["entry"] = entry,
+						["mapID"] = sourceID,
+						["x"] = (u - hostLeft) / (hostRight - hostLeft),
+						["y"] = (v - hostTop) / (hostBottom - hostTop)
+					}
+				end
+			end
+		end
+	end
+
+	return merged or staticCache.items
+end
+
+function MapUtils:GetOneMapForeignPins(mapID, piersOn, dungeonsOn, convergencesOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn)
+	if mapID == nil or Enum == nil or Enum.UIMapType == nil then return nil end
+	local azeroth = MapUtils:IsAzerothMap(mapID)
+	local oneMap = MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap() and MapUtils.IsZoneDetailMap ~= nil and MapUtils:IsZoneDetailMap(mapID)
+	if not oneMap and not azeroth then return nil end
+	if not azeroth then
+		flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn = false, false, false, false
+		local hostInfo = C_Map.GetMapInfo(mapID)
+		if hostInfo == nil or hostInfo.mapType ~= Enum.UIMapType.Zone then convergencesOn = false end
+	end
+
+	if not (piersOn or dungeonsOn or convergencesOn or libraryBooksOn or flightsOn or meetingStonesOn or crossingsOn or spiritHealersOn) then return nil end
+	local space = oneMap and MapUtils:GetZoneDetailSpace() or mapID
+	local staticKey = format("%d:%s:%s:%s:%s:%s:%s:%s:%s", mapID, tostring(oneMap), tostring(piersOn), tostring(dungeonsOn), tostring(libraryBooksOn), tostring(flightsOn), tostring(meetingStonesOn), tostring(crossingsOn), tostring(spiritHealersOn))
+	local staticCache = MapUtils.OneMapStaticPinCache
+	if staticCache.key ~= staticKey then
+		local hostLeft, hostRight, hostTop, hostBottom = 0, 1, 0, 1
+		if mapID ~= space then hostLeft, hostRight, hostTop, hostBottom = C_Map.GetMapRectOnMap(mapID, space) end
+		if hostLeft == nil or hostRight <= hostLeft or hostBottom <= hostTop then return nil end
+		local sources = oneMap and MapUtils:GetZoneDetailSources() or MapUtils:GetAzerothPinSources(mapID)
+		staticCache.key = staticKey
+		staticCache.items = PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hostTop, hostBottom, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn)
+		staticCache.sources = sources
+		staticCache.space = space
+		staticCache.hostLeft, staticCache.hostRight, staticCache.hostTop, staticCache.hostBottom = hostLeft, hostRight, hostTop, hostBottom
+	end
+
+	if not convergencesOn or MapUtils.GetConvergencePins == nil then return staticCache.items end
+	local convKey = format("%s:%d", staticKey, math.floor(GetTime() / 5))
+	local cache = MapUtils.OneMapPinCache
+	if cache.key == convKey then return cache.items end
+	cache.key = convKey
+	cache.items = PinCache.AppendOneMapConvergences(mapID, staticCache)
+
+	return cache.items
 end
 
 function MapUtils:PrimeDebugPinMap(mapID)
@@ -3711,6 +3760,8 @@ end
 
 function MapUtils:RefreshPins()
 	wipe(flights)
+	MapUtils.OneMapPinCache.key = nil
+	MapUtils.OneMapStaticPinCache.key = nil
 	worldMapID = nil
 	worldScale = nil
 	worldPiers = nil
@@ -4078,18 +4129,19 @@ function MapUtils:GetWaypointFadeFactor(frame)
 	if C_Navigation ~= nil and C_Navigation.GetDistance ~= nil then
 		local yards = C_Navigation.GetDistance()
 		if type(yards) == "number" and not (issecretvalue and issecretvalue(yards)) and yards > 0 then
-			local radius = (MapUtils:GetConfig("WAYPOINTFADERADIUS", 15) or 15) / 0.9144
-			factor = math.min(1, math.max(0, (yards - radius) / (radius * 0.5)))
+			local radius = ((type(MAUTTAB) == "table" and MAUTTAB["WAYPOINTFADERADIUS"]) or 15) / 0.9144
+			if yards < radius * 1.5 then factor = math.min(1, math.max(0, (yards - radius) / (radius * 0.5))) end
 		end
 	end
-	if frame ~= nil and frame.GetCenter ~= nil and GetCursorPosition ~= nil then
+
+	if factor > 0 and frame ~= nil and frame.GetCenter ~= nil and GetCursorPosition ~= nil then
 		local cx, cy = frame:GetCenter()
 		if cx ~= nil then
 			local scale = frame:GetEffectiveScale()
 			local mx, my = GetCursorPosition()
 			local dx, dy = mx / scale - cx, my / scale - cy
-			local near = 90
-			factor = factor * math.min(1, math.max(0, (math.sqrt(dx * dx + dy * dy) - 15) / near))
+			local distSq = dx * dx + dy * dy
+			if distSq < 11025 then factor = factor * math.min(1, math.max(0, (math.sqrt(distSq) - 15) / 90)) end
 		end
 	end
 
@@ -4137,11 +4189,12 @@ function PinCache.GetWaypointBadge()
 	badge.icon:SetSize(26, 26)
 	if badge.icon.SetSnapToPixelGrid ~= nil then badge.icon:SetSnapToPixelGrid(false) end
 	if badge.icon.SetTexelSnappingBias ~= nil then badge.icon:SetTexelSnappingBias(0) end
-	if badge.CreateMaskTexture ~= nil and badge.icon.AddMaskTexture ~= nil then
-		badge.mask = badge:CreateMaskTexture()
-		badge.mask:SetTexture(PinCache.bookMaskPath, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-		badge.mask:SetAllPoints(badge.icon)
-	end
+	badge.bookIcon = badge:CreateTexture(nil, "ARTWORK")
+	badge.bookIcon:SetPoint("CENTER", badge, "CENTER", 0, 0)
+	badge.bookIcon:SetSize(24, 24)
+	if badge.bookIcon.SetSnapToPixelGrid ~= nil then badge.bookIcon:SetSnapToPixelGrid(false) end
+	if badge.bookIcon.SetTexelSnappingBias ~= nil then badge.bookIcon:SetTexelSnappingBias(0) end
+	badge.bookIcon:Hide()
 
 	badge.left = badge:CreateTexture(nil, "ARTWORK")
 	badge.left:SetPoint("RIGHT", badge, "CENTER", 0, 0)
@@ -4174,6 +4227,7 @@ end
 function PinCache.ApplyWaypointBadge(badge, spec)
 	if spec.splitLeft ~= nil and spec.splitRight ~= nil then
 		badge.icon:Hide()
+		badge.bookIcon:Hide()
 		badge.ring:Hide()
 		SetTextureIcon(badge.left, spec.splitLeft, "left")
 		SetTextureIcon(badge.right, spec.splitRight, "right")
@@ -4185,21 +4239,17 @@ function PinCache.ApplyWaypointBadge(badge, spec)
 
 	badge.left:Hide()
 	badge.right:Hide()
-	badge.icon:Show()
-	if badge.mask ~= nil and badge.icon.RemoveMaskTexture ~= nil then
-		pcall(badge.icon.RemoveMaskTexture, badge.icon, badge.mask)
-	end
-
 	if spec.round then
-		badge.icon:ClearAllPoints()
-		badge.icon:SetSize(24, 24)
-		badge.icon:SetPoint("CENTER", badge, "CENTER", 0, 0)
-		badge.icon:SetTexture(spec.icon)
-		badge.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		if badge.mask ~= nil and badge.icon.AddMaskTexture ~= nil then
-			badge.icon:AddMaskTexture(badge.mask)
+		badge.icon:Hide()
+		badge.bookIcon:SetTexCoord(0, 1, 0, 1)
+		local applied = SetPortraitToTexture ~= nil and pcall(SetPortraitToTexture, badge.bookIcon, spec.icon)
+		if not applied then
+			badge.bookIcon:SetTexture(spec.icon)
+			badge.bookIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		end
 
+		if badge.bookIcon.SetDesaturated ~= nil then badge.bookIcon:SetDesaturated(spec.desaturated == true) end
+		badge.bookIcon:Show()
 		local c = spec.ringColor
 		if c ~= nil then
 			badge.ring:SetVertexColor(c[1], c[2], c[3], 1)
@@ -4207,46 +4257,80 @@ function PinCache.ApplyWaypointBadge(badge, spec)
 		else
 			badge.ring:Hide()
 		end
-	else
-		local shift = spec.shift or 0
-		badge.icon:ClearAllPoints()
-		badge.icon:SetSize(26, 26)
-		badge.icon:SetPoint("CENTER", badge, "CENTER", shift * 26, 0)
-		SetTextureIcon(badge.icon, spec.icon)
-		badge.ring:Hide()
+
+		return
 	end
 
+	badge.bookIcon:Hide()
+	badge.icon:Show()
+	local shift = spec.shift or 0
+	badge.icon:ClearAllPoints()
+	badge.icon:SetSize(26, 26)
+	badge.icon:SetPoint("CENTER", badge, "CENTER", shift * 26, 0)
+	SetTextureIcon(badge.icon, spec.icon)
+	badge.ring:Hide()
 	if badge.icon.SetDesaturated ~= nil then badge.icon:SetDesaturated(spec.desaturated == true) end
 end
 
+function PinCache.GetSuperTrackedTurnInSpec()
+	if C_SuperTrack == nil or C_SuperTrack.GetSuperTrackedQuestID == nil or C_QuestLog == nil then return nil end
+	if C_SuperTrack.GetHighestPrioritySuperTrackingType ~= nil and Enum ~= nil and Enum.SuperTrackingType ~= nil then
+		if C_SuperTrack.GetHighestPrioritySuperTrackingType() ~= Enum.SuperTrackingType.Quest then return nil end
+	elseif MapUtils:IsWaypointTracked() then
+		return nil
+	end
+
+	local questID = C_SuperTrack.GetSuperTrackedQuestID()
+	if type(questID) ~= "number" or questID <= 0 or MapUtils:IsSecret(questID) then return nil end
+	local ready = false
+	if C_QuestLog.ReadyForTurnIn ~= nil then
+		ready = C_QuestLog.ReadyForTurnIn(questID) == true
+	elseif C_QuestLog.IsComplete ~= nil then
+		ready = C_QuestLog.IsComplete(questID) == true
+	end
+
+	if not ready then return nil end
+	local kind = MapUtils.GetQuestPinKind ~= nil and MapUtils:GetQuestPinKind(questID, nil, true) or 0
+	local icon
+	if kind == 3 and MapUtils.QUEST_RAID_TURNIN_ICON ~= nil then
+		icon = MapUtils.QUEST_RAID_TURNIN_ICON
+	elseif kind == 2 and MapUtils.QUEST_DUNGEON_TURNIN_ICON ~= nil then
+		icon = MapUtils.QUEST_DUNGEON_TURNIN_ICON
+	elseif kind == 1 and MapUtils.QUEST_PVP_TURNIN_ICON ~= nil then
+		icon = MapUtils.QUEST_PVP_TURNIN_ICON
+	elseif IsAtlas("QuestTurnin") then
+		icon = "QuestTurnin"
+	else
+		icon = "Interface\\GossipFrame\\ActiveQuestIcon"
+	end
+
+	return {
+		icon = icon,
+	}
+end
+
 function MapUtils:UpdateWaypointPinBadge()
-	local saved = PinCache.waypointBadgeSpec
 	local badge = PinCache.waypointBadge
-	if saved == nil or (MapUtils.IsInstancePositionScanning ~= nil and MapUtils:IsInstancePositionScanning()) then
+	if MapUtils.IsInstancePositionScanning ~= nil and MapUtils:IsInstancePositionScanning() then
 		PinCache.SetBlizzardWaypointIconHidden(false)
 		if badge ~= nil then badge:Hide() end
 
 		return
 	end
 
-	if not MapUtils:HasUserWaypoint() then
-		PinCache.waypointBadgeSpec = nil
-		PinCache.SetBlizzardWaypointIconHidden(false)
-		if badge ~= nil then badge:Hide() end
-
-		return
+	local spec = nil
+	local saved = PinCache.waypointBadgeSpec
+	if saved ~= nil then
+		local point = MapUtils:HasUserWaypoint() and MapUtils:GetUserWaypoint() or nil
+		if point == nil or point.position == nil or point.uiMapID ~= saved.mapID or math.abs(point.position.x - saved.x) > WAYPOINT_TOLERANCE or math.abs(point.position.y - saved.y) > WAYPOINT_TOLERANCE then
+			PinCache.waypointBadgeSpec = nil
+		elseif MapUtils:IsWaypointTracked() then
+			spec = saved.spec
+		end
 	end
 
-	local point = MapUtils:GetUserWaypoint()
-	if point == nil or point.position == nil or point.uiMapID ~= saved.mapID or math.abs(point.position.x - saved.x) > WAYPOINT_TOLERANCE or math.abs(point.position.y - saved.y) > WAYPOINT_TOLERANCE then
-		PinCache.waypointBadgeSpec = nil
-		PinCache.SetBlizzardWaypointIconHidden(false)
-		if badge ~= nil then badge:Hide() end
-
-		return
-	end
-
-	if not MapUtils:IsWaypointTracked() then
+	if spec == nil then spec = PinCache.GetSuperTrackedTurnInSpec() end
+	if spec == nil then
 		PinCache.SetBlizzardWaypointIconHidden(false)
 		if badge ~= nil then badge:Hide() end
 
@@ -4262,7 +4346,7 @@ function MapUtils:UpdateWaypointPinBadge()
 		badge:SetFrameLevel((host.GetFrameLevel ~= nil and host:GetFrameLevel() or 1) + 5)
 	end
 
-	PinCache.ApplyWaypointBadge(badge, saved.spec)
+	PinCache.ApplyWaypointBadge(badge, spec)
 	PinCache.SetBlizzardWaypointIconHidden(true)
 	badge:Show()
 end
@@ -4303,6 +4387,8 @@ local function FixSuperTrackedFrame()
 	local superTrackWatcher = CreateFrame("FRAME")
 	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "SUPER_TRACKING_CHANGED")
 	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "USER_WAYPOINT_UPDATED")
+	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "QUEST_LOG_UPDATE")
+	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "QUEST_TURNED_IN")
 	superTrackWatcher:SetScript("OnEvent", function()
 		forceState.time = -1
 		MapUtils:UpdateWaypointPinBadge()
@@ -4346,15 +4432,15 @@ local function FixSuperTrackedFrame()
 		MapUtils.Profile(
 			"pins supertracked alpha",
 			function(self)
-				if PinCache.waypointBadgeActive and self.Icon ~= nil and self.Icon.SetAlpha ~= nil then
+				if PinCache.waypointBadgeActive and self.Icon ~= nil and self.Icon.SetAlpha ~= nil and self.Icon:GetAlpha() ~= 0 then
 					self.Icon:SetAlpha(0)
 				end
 
 				if MapUtils.IsInstancePositionScanning ~= nil and MapUtils:IsInstancePositionScanning() then
 					forceState.time = -1
 					fadeAlpha = 0
-					self:SetAlpha(0)
-				elseif MapUtils:GetConfig("WAYPOINTFADE", true) then
+					if self:GetAlpha() ~= 0 then self:SetAlpha(0) end
+				elseif type(MAUTTAB) ~= "table" or MAUTTAB["WAYPOINTFADE"] ~= false then
 					local target
 					if PinCache.waypointBadgeActive then
 						target = (not IsBlizzardHidden(self) or ShouldForceAlpha()) and 1 or 0
@@ -4364,16 +4450,21 @@ local function FixSuperTrackedFrame()
 						target = self.GetTargetAlphaBaseValue ~= nil and self:GetTargetAlphaBaseValue() or 1
 					end
 
-					target = target * MapUtils:GetWaypointFadeFactor(self)
+					if target > 0 then target = target * MapUtils:GetWaypointFadeFactor(self) end
 					local current = fadeAlpha or self:GetAlpha()
-					current = current + (target - current) * 0.15
+					if math.abs(target - current) <= 0.002 then
+						current = target
+					else
+						current = current + (target - current) * 0.15
+					end
+
 					fadeAlpha = current
-					self:SetAlpha(current)
+					if math.abs(self:GetAlpha() - current) > 0.001 then self:SetAlpha(current) end
 				else
 					fadeAlpha = nil
 					if PinCache.waypointBadgeActive then
-						if not IsBlizzardHidden(self) or ShouldForceAlpha() then self:SetAlpha(1) end
-					elseif ShouldForceAlpha() and IsBlizzardHidden(self) then
+						if (not IsBlizzardHidden(self) or ShouldForceAlpha()) and self:GetAlpha() ~= 1 then self:SetAlpha(1) end
+					elseif ShouldForceAlpha() and IsBlizzardHidden(self) and self:GetAlpha() ~= SUPERTRACKED_ALPHA then
 						self:SetAlpha(SUPERTRACKED_ALPHA)
 					end
 				end

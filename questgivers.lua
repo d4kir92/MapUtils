@@ -827,7 +827,7 @@ function QG.OnClick(pin, button)
 		if MapUtils.ClearWaypointPinIcon ~= nil then MapUtils:ClearWaypointPinIcon() end
 		QG.waypoint = nil
 		if SOUNDKIT and SOUNDKIT.UI_MAP_WAYPOINT_REMOVE then PlaySound(SOUNDKIT.UI_MAP_WAYPOINT_REMOVE) end
-		QG.UpdateStyles()
+		QG.UpdateStyles(true)
 
 		return
 	end
@@ -848,7 +848,7 @@ function QG.OnClick(pin, button)
 		if SOUNDKIT and SOUNDKIT.UI_MAP_WAYPOINT_SUPER_TRACK_ON then PlaySound(SOUNDKIT.UI_MAP_WAYPOINT_SUPER_TRACK_ON) end
 	end
 
-	QG.UpdateStyles()
+	QG.UpdateStyles(true)
 end
 
 function QG.GetTarget(pin)
@@ -924,7 +924,11 @@ function QG.SetWaypointPinsHidden(hide)
 	QG.waypointHidden = hide
 end
 
-function QG.UpdateStyles()
+QG.stylesDirty = true
+function QG.UpdateStyles(force)
+	if not force and not QG.stylesDirty and QG.styledLayoutKey == layoutKey then return end
+	QG.stylesDirty = false
+	QG.styledLayoutKey = layoutKey
 	local trackedKey = QG.GetTrackedKey()
 	local anyTracked = false
 	for _, pin in ipairs(pins) do
@@ -982,10 +986,12 @@ end
 function QG.GetClusterTurnInKind(cluster)
 	local best = nil
 	for _, spot in ipairs(cluster.spots) do
-		for _, questID in ipairs(spot.turnins or {}) do
-			local kind = MapUtils:GetQuestPinKind(questID, INFO[questID], true)
-			if best == nil or kind > best then best = kind end
-			if best == 3 then return 3 end
+		if spot.turnins ~= nil then
+			for _, questID in ipairs(spot.turnins) do
+				local kind = MapUtils:GetQuestPinKind(questID, INFO[questID], true)
+				if best == nil or kind > best then best = kind end
+				if best == 3 then return 3 end
+			end
 		end
 	end
 
@@ -995,12 +1001,14 @@ end
 function QG.GetClusterStartPriority(cluster)
 	local best = 0
 	for _, spot in ipairs(cluster.spots) do
-		for _, questID in ipairs(spot.quests or {}) do
-			local quest = INFO[questID]
-			local kind = MapUtils:GetQuestPinKind(questID, quest, true)
-			local priority = kind == 3 and 5 or kind == 2 and 4 or kind == 1 and 3 or (quest and QG.IsRepeatable(questID, quest) and 1 or 2)
-			if priority > best then best = priority end
-			if best == 5 then return 5 end
+		if spot.quests ~= nil then
+			for _, questID in ipairs(spot.quests) do
+				local quest = INFO[questID]
+				local kind = MapUtils:GetQuestPinKind(questID, quest, true)
+				local priority = kind == 3 and 5 or kind == 2 and 4 or kind == 1 and 3 or (quest and QG.IsRepeatable(questID, quest) and 1 or 2)
+				if priority > best then best = priority end
+				if best == 5 then return 5 end
+			end
 		end
 	end
 
@@ -1015,6 +1023,7 @@ function QG.HidePins()
 
 	if QG.waypointHidden then QG.SetWaypointPinsHidden(false) end
 	layoutKey = nil
+	QG.stylesDirty = true
 end
 
 QG.clusterPool = {}
@@ -1133,9 +1142,9 @@ function QG.Layout(canvas)
 		end
 		pin:SetSize(size, size)
 		local circle = size * CIRCLE_SCALE
-		for _, texture in ipairs({pin.normal, pin.pushed, pin.highlight}) do
-			texture:SetSize(circle, circle)
-		end
+		pin.normal:SetSize(circle, circle)
+		pin.pushed:SetSize(circle, circle)
+		pin.highlight:SetSize(circle, circle)
 
 		pin.icon:SetSize(size * ICON_SCALE, size * ICON_SCALE)
 		pin.icon:ClearAllPoints()
@@ -1299,9 +1308,18 @@ updater:RegisterEvent("SKILL_LINES_CHANGED")
 updater:RegisterEvent("UPDATE_FACTION")
 updater:RegisterEvent("MODIFIER_STATE_CHANGED")
 pcall(updater.RegisterEvent, updater, "LEARNED_SPELL_IN_TAB")
+pcall(updater.RegisterEvent, updater, "USER_WAYPOINT_UPDATED")
+pcall(updater.RegisterEvent, updater, "SUPER_TRACKING_CHANGED")
 updater:SetScript(
 	"OnEvent",
 	function(_, event)
+		if event == "USER_WAYPOINT_UPDATED" or event == "SUPER_TRACKING_CHANGED" then
+			QG.stylesDirty = true
+			if WorldMapFrame:IsShown() then QG.UpdateStyles(true) end
+
+			return
+		end
+
 		if event == "QUEST_LOG_UPDATE" then
 			dirty = true
 			QG.ScheduleWarm()
@@ -1326,7 +1344,7 @@ updater:SetScript(
 	"OnUpdate",
 	MapUtils.Profile("questgivers OnUpdate", function(_, elapsed)
 		elapsedTime = elapsedTime + elapsed
-		if elapsedTime < 0.1 then return end
+		if elapsedTime < 0.25 then return end
 		elapsedTime = 0
 		QG.Update()
 	end)
@@ -1336,7 +1354,8 @@ WorldMapFrame:HookScript(
 	"OnShow",
 	function()
 		dirty = true
-		elapsedTime = 0.1
+		QG.stylesDirty = true
+		elapsedTime = 0.25
 	end
 )
 

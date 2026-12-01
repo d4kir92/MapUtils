@@ -45,6 +45,7 @@ local Transport = {
 	dockRadius = 150,
 	dockTolerance = 15,
 	interval = 0.1,
+	worldInterval = 0.2,
 	idleInterval = 0.5,
 	triggerInterval = 0.5,
 	triggerCooldown = 25,
@@ -246,11 +247,12 @@ function Transport.GetBuild()
 	return tostring(build or "")
 end
 
-function Transport.GetKnown(id)
-	local store = Transport.GetStore()
+function Transport.GetKnown(id, store, now)
+	store = store or Transport.GetStore()
 	local known = store ~= nil and store[id] or nil
 	if type(known) ~= "table" or type(known.p) ~= "number" or type(known.t) ~= "number" then return nil end
-	if Transport.Now() - known.t > Transport.maxAge then return nil end
+	now = now or Transport.Now()
+	if now - known.t > Transport.maxAge then return nil end
 	if known.b == nil then known.b = Transport.GetBuild() end
 
 	return known
@@ -268,11 +270,13 @@ function Transport.GetWarning(known)
 	return nil
 end
 
-function Transport.GetCycle(id)
-	local route, known = Transport.GetRoutes()[id], Transport.GetKnown(id)
+function Transport.GetCycle(id, routes, store, now)
+	routes = routes or Transport.GetRoutes()
+	now = now or Transport.Now()
+	local route, known = routes[id], Transport.GetKnown(id, store, now)
 	if route == nil or known == nil then return nil end
 
-	return (Transport.Now() - known.p) % route.rtt
+	return (now - known.p) % route.rtt
 end
 
 function Transport.FindIndex(d, cycle)
@@ -300,9 +304,10 @@ function Transport.ToWorld(route, d, index, x, y)
 	return instance, rect[3] - rect[1] * x, rect[4] - rect[2] * y
 end
 
-function Transport.GetPosition(id)
-	local route, d = Transport.GetRoutes()[id], Transport.decoded[id]
-	local cycle = Transport.GetCycle(id)
+function Transport.GetPosition(id, routes, store, now)
+	routes = routes or Transport.GetRoutes()
+	local route, d = routes[id], Transport.decoded[id]
+	local cycle = Transport.GetCycle(id, routes, store, now)
 	if cycle == nil or d == nil then return nil end
 	local index = Transport.FindIndex(d, cycle)
 	if d.jump[index] then return nil end
@@ -332,9 +337,10 @@ function Transport.GetPlatformWorld(kind, number)
 	return Transport.platformWorld[key] or nil
 end
 
-function Transport.GetWorldMapPosition(id)
-	local instance, wx, wy, angle, zoning = Transport.GetPosition(id)
-	local route, d = Transport.GetRoutes()[id], Transport.decoded[id]
+function Transport.GetWorldMapPosition(id, routes, store, now)
+	routes = routes or Transport.GetRoutes()
+	local instance, wx, wy, angle, zoning = Transport.GetPosition(id, routes, store, now)
+	local route, d = routes[id], Transport.decoded[id]
 	if instance == nil or route.kind ~= "tram" or d.plat[1] == nil or d.plat[2] == nil then return instance, wx, wy, angle, zoning end
 	local from, to = Transport.GetPlatformWorld(route.kind, 1), Transport.GetPlatformWorld(route.kind, 2)
 	local x1, x2 = d.x[d.plat[1]], d.x[d.plat[2]]
@@ -543,14 +549,18 @@ end
 
 function Transport.GetOneMapProjections(mapID)
 	if MapUtils.IsOneMap == nil or not MapUtils:IsOneMap() or MapUtils.IsZoneDetailMap == nil or not MapUtils:IsZoneDetailMap(mapID) then return nil end
+	local space = MapUtils:GetZoneDetailSpace(mapID)
+	local continents = MapUtils:GetZoneDetailContinents(space)
+	Transport.oneMapProjectionCache = Transport.oneMapProjectionCache or {}
+	local cached = Transport.oneMapProjectionCache[mapID]
+	if cached ~= nil and cached.space == space and cached.continentCount == #continents then return cached.list or nil end
 	local minX, maxX, minY, maxY = MapUtils:GetZoneDetailRawRect(mapID)
 	if minX == nil then return nil end
-	local space = MapUtils:GetZoneDetailSpace(mapID)
 	local hostL, hostR, hostT, hostB = 0, 1, 0, 1
 	if mapID ~= space then hostL, hostR, hostT, hostB = C_Map.GetMapRectOnMap(mapID, space) end
 	if hostL == nil or hostR <= hostL or hostB <= hostT then return nil end
 	local list = {}
-	for _, continentID in ipairs(MapUtils:GetZoneDetailContinents(space)) do
+	for _, continentID in ipairs(continents) do
 		local rect = MapUtils.GetMapRect(continentID)
 		local l, r, t, b = 0, 1, 0, 1
 		if continentID ~= space then l, r, t, b = C_Map.GetMapRectOnMap(continentID, space) end
@@ -585,6 +595,7 @@ function Transport.GetOneMapProjections(mapID)
 	end
 
 	list.minX, list.maxX, list.minY, list.maxY = minX, maxX, minY, maxY
+	Transport.oneMapProjectionCache[mapID] = {space = space, continentCount = #continents, list = list}
 
 	return list
 end
@@ -699,8 +710,12 @@ function Transport.UpdateWorld()
 		if w ~= nil and h ~= nil and w > 0 and h > 0 then
 			local size = Transport.iconSize / scale * MapUtils:GetPinSizeFactor("VESSELWORLDMAPPINS")
 			local viewX, viewY, halfU, halfV = Transport.GetViewport(canvas, w, h)
-			for id, route in pairs(Transport.GetRoutes()) do
-				local instance, wx, wy, angle, zoning = Transport.GetWorldMapPosition(id)
+			local routes = Transport.GetRoutes()
+			local store = Transport.GetStore()
+			local now = Transport.Now()
+			local level = canvas:GetFrameLevel() + 2100
+			for id, route in pairs(routes) do
+				local instance, wx, wy, angle, zoning = Transport.GetWorldMapPosition(id, routes, store, now)
 				local mx, my = nil, nil
 				if instance ~= nil then mx, my = Transport.Project(projections, instance, wx, wy) end
 				if mx ~= nil and viewX ~= nil and (math.abs(mx - viewX) > halfU or math.abs(my - viewY) > halfV) then mx = nil end
@@ -709,7 +724,6 @@ function Transport.UpdateWorld()
 					local pin = Transport.AcquirePin(Transport.worldPins, shown, canvas)
 					if MapUtils.SetCanvasPinScale ~= nil then MapUtils:SetCanvasPinScale(pin, scale) end
 					Transport.ShowPin(pin, id, route, size, angle, zoning)
-					local level = canvas:GetFrameLevel() + 2100
 					if pin:GetFrameLevel() ~= level then pin:SetFrameLevel(level) end
 					pin:SetPoint("CENTER", canvas, "TOPLEFT", w * mx, -h * my)
 				end
@@ -718,6 +732,11 @@ function Transport.UpdateWorld()
 	end
 
 	Transport.HideFrom(Transport.worldPins, shown + 1)
+	Transport.worldIdle = shown == 0
+end
+
+function Transport.GetWorldInterval()
+	return Transport.worldIdle and Transport.idleInterval or Transport.worldInterval
 end
 
 function Transport.GetMinimapFacing()
@@ -738,8 +757,12 @@ function Transport.UpdateMinimap()
 		local radius = width / 2
 		local facing = Transport.GetMinimapFacing()
 		local cosF, sinF = math.cos(facing), math.sin(facing)
-		for id, route in pairs(Transport.GetRoutes()) do
-			local vesselInstance, wx, wy, angle, zoning = Transport.GetPosition(id)
+		local routes = Transport.GetRoutes()
+		local store = Transport.GetStore()
+		local now = Transport.Now()
+		local level = Minimap:GetFrameLevel() + 12
+		for id, route in pairs(routes) do
+			local vesselInstance, wx, wy, angle, zoning = Transport.GetPosition(id, routes, store, now)
 			if vesselInstance ~= nil and vesselInstance == instance then
 				local dx, dy = wy - u1, wx - u2
 				local sx = -(dy * cosF - dx * sinF) * scale
@@ -748,7 +771,6 @@ function Transport.UpdateMinimap()
 					shown = shown + 1
 					local pin = Transport.AcquirePin(Transport.minimapPins, shown, Minimap)
 					Transport.ShowPin(pin, id, route, Transport.minimapIconSize, angle - facing, zoning)
-					local level = Minimap:GetFrameLevel() + 12
 					if pin:GetFrameLevel() ~= level then pin:SetFrameLevel(level) end
 					pin:SetPoint("CENTER", Minimap, "CENTER", sx, sy)
 				end
@@ -787,7 +809,7 @@ function Transport.CreateUpdaters()
 		MapUtils.CanvasPinUpdaters = MapUtils.CanvasPinUpdaters or {}
 		tinsert(MapUtils.CanvasPinUpdaters, Transport.UpdateWorld)
 		MapUtils.UpdateWorldTransportsNow = Transport.UpdateWorld
-		Transport.CreateUpdater(WorldMapFrame, MapUtils.Profile("transports UpdateWorld", Transport.UpdateWorld))
+		Transport.CreateUpdater(WorldMapFrame, MapUtils.Profile("transports UpdateWorld", Transport.UpdateWorld), Transport.GetWorldInterval)
 		WorldMapFrame:HookScript(
 			"OnShow",
 			function()
@@ -807,6 +829,7 @@ function Transport.CreateUpdaters()
 end
 
 function MapUtils:RefreshTransports()
+	if Transport.oneMapProjectionCache ~= nil then wipe(Transport.oneMapProjectionCache) end
 	Transport.UpdateWorld()
 	Transport.UpdateMinimap()
 end

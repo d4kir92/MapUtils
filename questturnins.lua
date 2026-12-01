@@ -264,6 +264,8 @@ local function HidePins()
 	for _, pin in ipairs(pins) do
 		pin:Hide()
 	end
+
+	updater.layoutMapID = nil
 end
 
 local function ProjectPosition(sourceID, targetID, x, y)
@@ -483,8 +485,13 @@ local function UpdateNativeTurnInPins()
 end
 
 local function UpdatePins()
-	UpdateNativeTurnInPins()
 	local mapID = WorldMapFrame:GetMapID()
+	local nativeChanged = MapUtils:UpdateVisibleQuestPins(nativeQuests)
+	if dirty or nativeChanged or mapID ~= lastMapID or updater.nativeDirty then
+		updater.nativeDirty = false
+		UpdateNativeTurnInPins()
+	end
+
 	local mapType = GetMapType(mapID)
 	local getter = C_CVar and C_CVar.GetCVarBool or GetCVarBool
 	if mapType == nil or Enum == nil or Enum.UIMapType == nil or (mapType ~= Enum.UIMapType.World and mapType ~= Enum.UIMapType.Continent and MapUtils:GetOneMapQuestSources(mapID) == nil) or not MapUtils:IsPinShownOnMap("QUESTTURNINWORLDMAPPINS", true, mapID) or (getter and not getter("questPOI")) then
@@ -502,15 +509,26 @@ local function UpdatePins()
 		return
 	end
 
+	local collected = false
 	if dirty or mapID ~= lastMapID then
 		CollectEntries(mapID)
 		dirty = false
 		lastMapID = mapID
+		collected = true
 	end
 
-	MapUtils:UpdateVisibleQuestPins(nativeQuests)
 	local pinScale = scale / MapUtils:GetPinSizeFactor("QUESTTURNINWORLDMAPPINS")
-	local items = {}
+	local superTracked = C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID and C_SuperTrack.GetSuperTrackedQuestID() or 0
+	if not collected and not nativeChanged and updater.layoutMapID == mapID and updater.layoutScale == scale and updater.layoutWidth == width and updater.layoutHeight == height and updater.layoutPinScale == pinScale and updater.layoutSuperTracked == superTracked then return end
+	updater.layoutMapID, updater.layoutScale, updater.layoutWidth, updater.layoutHeight, updater.layoutPinScale, updater.layoutSuperTracked = mapID, scale, width, height, pinScale, superTracked
+	local items = updater.items
+	if items == nil then
+		items = {}
+		updater.items = items
+	else
+		wipe(items)
+	end
+
 	for _, entry in ipairs(entries) do
 		if not nativeQuests.current[entry.questID] then
 			tinsert(items, {entry = entry, x = entry.x, y = entry.y, distance = 20 / pinScale})
@@ -518,6 +536,7 @@ local function UpdatePins()
 	end
 
 	local clusters = MapUtils:ClusterMapPins(items, width, height)
+	local level = canvas:GetFrameLevel() + 30
 	for index, cluster in ipairs(clusters) do
 		local entry = cluster.items[1].entry
 		local pin = pins[index]
@@ -536,7 +555,7 @@ local function UpdatePins()
 		end
 
 		SetPinTurnInIcon(pin, iconKind)
-		local selected = C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID and C_SuperTrack.GetSuperTrackedQuestID() == entry.questID or false
+		local selected = superTracked == entry.questID
 		if pin.selected ~= selected then
 			pin.selected = selected
 			SetPinAtlas(pin.normal, selected and "UI-QuestPoi-QuestNumber-SuperTracked" or "UI-QuestPoi-QuestNumber")
@@ -548,7 +567,7 @@ local function UpdatePins()
 			if texture.pixelWidth then texture:SetSize(texture.pixelWidth / pinScale, texture.pixelHeight / pinScale) end
 		end
 
-		pin:SetFrameLevel(canvas:GetFrameLevel() + 30)
+		pin:SetFrameLevel(level)
 		MapUtils:SetCanvasPinScale(pin, scale)
 		pin:ClearAllPoints()
 		pin:SetPoint("CENTER", canvas, "TOPLEFT", width * entry.x, -height * entry.y)
@@ -564,23 +583,29 @@ end
 tinsert(MapUtils.CanvasPinUpdaters, UpdatePins)
 function MapUtils:RefreshQuestTurnIns()
 	dirty = true
+	updater.nativeDirty = true
 	HidePins()
 end
 
 updater:RegisterEvent("QUEST_LOG_UPDATE")
 updater:RegisterEvent("QUEST_POI_UPDATE")
 updater:RegisterEvent("CVAR_UPDATE")
-updater:SetScript("OnEvent", function() dirty = true end)
+pcall(updater.RegisterEvent, updater, "SUPER_TRACKING_CHANGED")
+updater:SetScript("OnEvent", function()
+	dirty = true
+	updater.nativeDirty = true
+end)
 updater:SetScript("OnUpdate", MapUtils.Profile("questturnins OnUpdate", function(_, elapsed)
 	elapsedTime = elapsedTime + elapsed
-	if elapsedTime < 0.1 then return end
+	if elapsedTime < 0.25 then return end
 	elapsedTime = 0
 	UpdatePins()
 end))
 
 WorldMapFrame:HookScript("OnShow", function()
 	dirty = true
-	elapsedTime = 0
+	updater.nativeDirty = true
+	elapsedTime = 0.25
 end)
 
 WorldMapFrame:HookScript("OnHide", HidePins)

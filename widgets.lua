@@ -1224,7 +1224,7 @@ function Party.Create()
 	}
 
 	MapUtils:RegisterMapEditElement(Party.element)
-	local events = CreateFrame("Frame")
+	local events = CreateFrame("Frame", nil, map)
 	for _, event in ipairs({"GROUP_ROSTER_UPDATE", "PARTY_MEMBERS_CHANGED", "UNIT_NAME_UPDATE", "UNIT_FLAGS", "UNIT_AURA", "UNIT_CONNECTION"}) do
 		pcall(events.RegisterEvent, events, event)
 	end

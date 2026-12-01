@@ -132,9 +132,13 @@ local ZoneInfo = {
 	levelOffset = 1000,
 	justify = "LEFT",
 	levelCache = {},
+	nameCache = {},
+	titleCache = {},
+	lines = {},
 	state = {},
 	quick = {time = 0},
-	quickRecheck = 0.25,
+	quickRecheck = 0.5,
+	hoverInterval = 0.05,
 	fishingIcon = "|TInterface\\Icons\\Trade_Fishing:14:14:0:-2:64:64:5:59:5:59|t ",
 }
 
@@ -202,10 +206,22 @@ function ZoneInfo.CursorPosition()
 	return MapUtils:GetCanvasCursorPosition(container)
 end
 
-function ZoneInfo.GetZoneID(mapID)
+function ZoneInfo.GetZoneName(zoneID)
+	if zoneID == nil or C_Map.GetMapInfo == nil then return nil end
+	local cached = ZoneInfo.nameCache[zoneID]
+	if cached == nil then
+		local info = C_Map.GetMapInfo(zoneID)
+		cached = info and info.name ~= nil and info.name ~= "" and info.name or false
+		ZoneInfo.nameCache[zoneID] = cached
+	end
+
+	return cached or nil
+end
+
+function ZoneInfo.GetZoneID(mapID, x, y)
 	local container = WorldMapFrame.ScrollContainer
 	if container == nil or not container:IsMouseOver() or WorldMapFrame.GetNormalizedCursorPosition == nil or C_Map.GetMapInfoAtPosition == nil then return mapID end
-	local x, y = ZoneInfo.CursorPosition()
+	if x == nil or y == nil then x, y = ZoneInfo.CursorPosition() end
 	if x == nil or y == nil then return mapID end
 	local info = C_Map.GetMapInfoAtPosition(mapID, x, y)
 	if info == nil or info.mapID == nil then return mapID end
@@ -226,21 +242,30 @@ function ZoneInfo.GetBlizzardLevels(zoneID)
 end
 
 function ZoneInfo.GetTitle(zoneID, levelsOn)
-	if zoneID == nil or C_Map.GetMapInfo == nil then return nil end
-	local info = C_Map.GetMapInfo(zoneID)
-	local name = info and info.name
-	if name == nil or name == "" then return nil end
-	local levels = zoneID and (zoneLevels[zoneID] or ZoneInfo.GetBlizzardLevels(zoneID))
-	if levelsOn and levels ~= nil then name = format("%s %s", name, FormatLevels(levels)) end
+	if zoneID == nil then return nil end
+	local name = ZoneInfo.GetZoneName(zoneID)
+	if name == nil then return nil end
+	if not levelsOn then return name end
+	local playerLevel = UnitLevel and UnitLevel("player") or 0
+	if ZoneInfo.titleLevel ~= playerLevel then
+		ZoneInfo.titleLevel = playerLevel
+		wipe(ZoneInfo.titleCache)
+	end
 
-	return name
+	local cached = ZoneInfo.titleCache[zoneID]
+	if cached ~= nil then return cached end
+	local levels = zoneLevels[zoneID] or ZoneInfo.GetBlizzardLevels(zoneID)
+	local title = levels ~= nil and format("%s %s", name, FormatLevels(levels)) or name
+	ZoneInfo.titleCache[zoneID] = title
+
+	return title
 end
 
-function ZoneInfo.FindAreaName(mapID, zoneID)
+function ZoneInfo.FindAreaName(mapID, zoneID, x, y)
 	if C_MapExplorationInfo == nil or C_MapExplorationInfo.GetExploredAreaIDsAtPosition == nil or C_Map.GetAreaInfo == nil or CreateVector2D == nil then return nil end
 	local container = WorldMapFrame.ScrollContainer
 	if container == nil or not container:IsMouseOver() or WorldMapFrame.GetNormalizedCursorPosition == nil then return nil end
-	local x, y = ZoneInfo.CursorPosition()
+	if x == nil or y == nil then x, y = ZoneInfo.CursorPosition() end
 	if x == nil or y == nil then return nil end
 	if zoneID ~= mapID then
 		if C_Map.GetMapRectOnMap == nil then return nil end
@@ -249,10 +274,17 @@ function ZoneInfo.FindAreaName(mapID, zoneID)
 		x, y = (x - left) / (right - left), (y - top) / (bottom - top)
 	end
 
-	local ok, areaIDs = pcall(C_MapExplorationInfo.GetExploredAreaIDsAtPosition, zoneID, CreateVector2D(x, y))
+	local vec = ZoneInfo.vec2
+	if vec == nil then
+		vec = CreateVector2D(x, y)
+		ZoneInfo.vec2 = vec
+	else
+		vec:SetXY(x, y)
+	end
+
+	local ok, areaIDs = pcall(C_MapExplorationInfo.GetExploredAreaIDsAtPosition, zoneID, vec)
 	if not ok or type(areaIDs) ~= "table" then return nil end
-	local info = C_Map.GetMapInfo(zoneID)
-	local zoneName = info and info.name
+	local zoneName = ZoneInfo.GetZoneName(zoneID)
 	for _, areaID in ipairs(areaIDs) do
 		local name = C_Map.GetAreaInfo(areaID)
 		if name ~= nil and name ~= "" and name ~= zoneName then return name end
@@ -261,44 +293,49 @@ function ZoneInfo.FindAreaName(mapID, zoneID)
 	return nil
 end
 
-function ZoneInfo.GetAreaName(mapID, zoneID)
+function ZoneInfo.GetAreaName(mapID, zoneID, x, y)
 	if mapID == nil or zoneID == nil then return nil end
-	local x, y = ZoneInfo.CursorPosition()
-	local key = format("%s|%s|%s|%s", mapID, zoneID, tostring(x), tostring(y))
-	if ZoneInfo.areaKey ~= key then
-		ZoneInfo.areaKey = key
-		ZoneInfo.areaName = ZoneInfo.FindAreaName(mapID, zoneID)
+	if x == nil or y == nil then x, y = ZoneInfo.CursorPosition() end
+	local qx = x ~= nil and math.floor(x * 500 + 0.5) or -1
+	local qy = y ~= nil and math.floor(y * 500 + 0.5) or -1
+	if ZoneInfo.areaMapID ~= mapID or ZoneInfo.areaZoneID ~= zoneID or ZoneInfo.areaQX ~= qx or ZoneInfo.areaQY ~= qy then
+		ZoneInfo.areaMapID, ZoneInfo.areaZoneID, ZoneInfo.areaQX, ZoneInfo.areaQY = mapID, zoneID, qx, qy
+		ZoneInfo.areaName = ZoneInfo.FindAreaName(mapID, zoneID, x, y)
 	end
 
 	return ZoneInfo.areaName
 end
 
 function ZoneInfo.GetLines(zoneID, recOn, fishingOn, areaName)
-	local lines = {}
+	local lines = ZoneInfo.lines
+	wipe(lines)
 	if areaName ~= nil then tinsert(lines, ZoneInfo.Colorize(areaName, AREA_NAME_FONT_COLOR)) end
 	local rec = GetStartLevel(zoneLevels[zoneID])
 	if recOn and rec ~= nil then tinsert(lines, MapUtils:Trans("LID_RECOMMENDEDSTARTLEVEL", nil, rec)) end
 	local fishing = zoneFishing[zoneID]
 	if fishingOn and fishing ~= nil then tinsert(lines, ZoneInfo.fishingIcon .. MapUtils:Trans("LID_FISHINGLEVEL", nil, fishing)) end
 	local legacy = MapUtils.GetLegacyProgressLines ~= nil and MapUtils:GetLegacyProgressLines(zoneID)
-	for _, line in ipairs(legacy or {}) do
-		tinsert(lines, line)
+	if legacy ~= nil then
+		for _, line in ipairs(legacy) do
+			tinsert(lines, line)
+		end
 	end
 
 	return lines
 end
 
-function ZoneInfo.GetZoneContent()
-	local mapID = WorldMapFrame:GetMapID()
+function ZoneInfo.GetZoneContent(mapID, x, y)
+	mapID = mapID or WorldMapFrame:GetMapID()
 	local levelsOn = MapUtils:GetConfig("ZONELEVELS", true) == true
 	local recOn = MapUtils:GetConfig("ZONERECLEVELS", true) == true
 	local fishingOn = MapUtils:GetConfig("FISHINGLEVELS", true) == true
-	local zoneID = mapID and ZoneInfo.GetZoneID(mapID)
+	local zoneID = mapID and ZoneInfo.GetZoneID(mapID, x, y)
 	local title = ZoneInfo.GetTitle(zoneID, levelsOn)
-	local areaName = zoneID and ZoneInfo.GetAreaName(mapID, zoneID)
-	local lines = zoneID and ZoneInfo.GetLines(zoneID, recOn, fishingOn, areaName) or {}
+	local areaName = zoneID and ZoneInfo.GetAreaName(mapID, zoneID, x, y)
+	local lines = zoneID and ZoneInfo.GetLines(zoneID, recOn, fishingOn, areaName)
+	local body = lines ~= nil and #lines > 0 and table.concat(lines, "\n") or ""
 
-	return title, table.concat(lines, "\n"), zoneID
+	return title, body, zoneID
 end
 
 function ZoneInfo.Colorize(text, color)
@@ -388,17 +425,24 @@ function ZoneInfo.Update()
 	ZoneInfo.hovered = false
 	local label = ZoneInfo.label
 	local labelInfo = label and label.GetHighestPriorityLabelInfo and label:GetHighestPriorityLabelInfo()
+	local labelName = labelInfo and labelInfo.name
+	local mapID = WorldMapFrame:GetMapID()
 	local container = WorldMapFrame.ScrollContainer
 	local now, cursorX, cursorY = GetTime(), GetCursorPosition()
 	local quick = ZoneInfo.quick
-	if ZoneInfo.key ~= nil and quick.cursorX == cursorX and quick.cursorY == cursorY and quick.mapID == WorldMapFrame:GetMapID() and quick.label == labelInfo and quick.name == (labelInfo and labelInfo.name) and now - quick.time < ZoneInfo.quickRecheck then return end
-	quick.cursorX, quick.cursorY, quick.mapID, quick.label, quick.name, quick.time = cursorX, cursorY, WorldMapFrame:GetMapID(), labelInfo, labelInfo and labelInfo.name, now
+	if ZoneInfo.key ~= nil and quick.mapID == mapID and quick.label == labelInfo and quick.name == labelName then
+		local sameCursor = quick.cursorX == cursorX and quick.cursorY == cursorY
+		if sameCursor and now - quick.time < ZoneInfo.quickRecheck then return end
+		if not sameCursor and now - quick.time < ZoneInfo.hoverInterval then return end
+	end
+
+	quick.cursorX, quick.cursorY, quick.mapID, quick.label, quick.name, quick.time = cursorX, cursorY, mapID, labelInfo, labelName, now
 	local x, y = ZoneInfo.CursorPosition()
-	local changed = ZoneInfo.Changed(WorldMapFrame:GetMapID(), container ~= nil and container:IsMouseOver(), x, y, labelInfo or false, labelInfo and labelInfo.name or false, MapUtils.IsMapEditMode ~= nil and MapUtils:IsMapEditMode() or false, MapUtils:GetConfig("ZONELEVELS", true), MapUtils:GetConfig("ZONERECLEVELS", true), MapUtils:GetConfig("FISHINGLEVELS", true), MapUtils:GetConfig("LEGACYPROGRESS", true), MapUtils.GetLegacyProgressVersion ~= nil and MapUtils:GetLegacyProgressVersion() or 0)
+	local changed = ZoneInfo.Changed(mapID, container ~= nil and container:IsMouseOver(), x, y, labelInfo or false, labelName or false, MapUtils.IsMapEditMode ~= nil and MapUtils:IsMapEditMode() or false, MapUtils:GetConfig("ZONELEVELS", true), MapUtils:GetConfig("ZONERECLEVELS", true), MapUtils:GetConfig("FISHINGLEVELS", true), MapUtils:GetConfig("LEGACYPROGRESS", true), MapUtils.GetLegacyProgressVersion ~= nil and MapUtils:GetLegacyProgressVersion() or 0)
 	if not changed and ZoneInfo.key ~= nil then return end
 	local title, body = ZoneInfo.GetLabelContent()
 	local zoneID = nil
-	if title == nil then title, body, zoneID = ZoneInfo.GetZoneContent() end
+	if title == nil then title, body, zoneID = ZoneInfo.GetZoneContent(mapID, x, y) end
 	body = body or ""
 	ZoneInfo.UpdateMouse(frame, zoneID)
 	if MapUtils.IsMapEditElementVisible ~= nil and not MapUtils:IsMapEditElementVisible(ZoneInfo.element) then
