@@ -159,7 +159,10 @@ function CM.SetWaypoint(pin)
 		if x == nil then return end
 	end
 
-	if MapUtils:SetTrackedWaypoint(mapID, x, y) and SOUNDKIT and SOUNDKIT.UI_MAP_WAYPOINT_SUPER_TRACK_ON then PlaySound(SOUNDKIT.UI_MAP_WAYPOINT_SUPER_TRACK_ON) end
+	if MapUtils:SetTrackedWaypoint(mapID, x, y) then
+		if MapUtils.SetWaypointPinIcon ~= nil then MapUtils:SetWaypointPinIcon({icon = CM.ResolveIcon(marker.icon), round = true}) end
+		if SOUNDKIT and SOUNDKIT.UI_MAP_WAYPOINT_SUPER_TRACK_ON then PlaySound(SOUNDKIT.UI_MAP_WAYPOINT_SUPER_TRACK_ON) end
+	end
 end
 
 function CM.OnClick(pin, button)

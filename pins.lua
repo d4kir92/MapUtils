@@ -2579,9 +2579,11 @@ local function ToggleWaypoint(mapID, entry)
 			waypointEntry = nil
 			waypointKey = nil
 			MapUtils:SetWaypointTracked(false)
+			MapUtils:ClearWaypointPinIcon()
 			PlayWaypointSound("UI_MAP_WAYPOINT_REMOVE")
 		else
 			MapUtils:SetWaypointTracked(true)
+			MapUtils:SetWaypointPinIcon(PinCache.BuildWaypointIconSpec(entry))
 			PlayWaypointSound("UI_MAP_WAYPOINT_SUPER_TRACK_ON")
 		end
 
@@ -2597,6 +2599,7 @@ local function ToggleWaypoint(mapID, entry)
 
 	waypointEntry = entry
 	waypointKey = GetWaypointKey()
+	MapUtils:SetWaypointPinIcon(PinCache.BuildWaypointIconSpec(entry))
 	PlayWaypointSound("UI_MAP_WAYPOINT_SUPER_TRACK_ON")
 end
 
@@ -4093,16 +4096,213 @@ function MapUtils:GetWaypointFadeFactor(frame)
 	return factor
 end
 
+function PinCache.BuildWaypointIconSpec(entry)
+	if entry == nil then return nil end
+	local icon = GetEntryIcon(entry)
+	if icon == nil then return nil end
+	if icon == SPLIT_ICON then
+		return {
+			splitLeft = GetDungeonIcon(),
+			splitRight = GetRaidIcon(),
+		}
+	end
+
+	if entry.kind == "librarybook" then
+		local color = PinCache.bookBorderColors[entry.state or "missing"] or PinCache.bookBorderColors.missing
+
+		return {
+			icon = icon,
+			round = true,
+			ringColor = color,
+		}
+	end
+
+	return {
+		icon = icon,
+		desaturated = IsDesaturatedEntry(entry),
+	}
+end
+
+function PinCache.GetWaypointBadge()
+	if PinCache.waypointBadge ~= nil then return PinCache.waypointBadge end
+	local host = SuperTrackedFrame or WorldSpacePin
+	if host == nil then return nil end
+	local badge = CreateFrame("FRAME", nil, host)
+	badge:EnableMouse(false)
+	badge:SetSize(22, 22)
+	badge:SetPoint("CENTER", host.Icon or host, "CENTER", 0, 0)
+	badge:SetFrameLevel((host.GetFrameLevel ~= nil and host:GetFrameLevel() or 1) + 5)
+	badge.shadow = badge:CreateTexture(nil, "BACKGROUND")
+	badge.shadow:SetTexture(PinCache.bookMaskPath)
+	badge.shadow:SetVertexColor(0, 0, 0, 0.5)
+	badge.shadow:SetPoint("CENTER")
+	badge.shadow:SetSize(19, 19)
+	badge.icon = badge:CreateTexture(nil, "ARTWORK")
+	badge.icon:SetPoint("CENTER")
+	badge.icon:SetSize(20, 20)
+	if badge.icon.SetSnapToPixelGrid ~= nil then badge.icon:SetSnapToPixelGrid(false) end
+	if badge.icon.SetTexelSnappingBias ~= nil then badge.icon:SetTexelSnappingBias(0) end
+	if badge.CreateMaskTexture ~= nil and badge.icon.AddMaskTexture ~= nil then
+		badge.mask = badge:CreateMaskTexture()
+		badge.mask:SetTexture(PinCache.bookMaskPath, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		badge.mask:SetAllPoints(badge.icon)
+	end
+
+	badge.left = badge:CreateTexture(nil, "ARTWORK")
+	badge.left:SetPoint("RIGHT", badge, "CENTER", 0, 0)
+	badge.left:SetSize(10, 20)
+	badge.left:Hide()
+	badge.right = badge:CreateTexture(nil, "ARTWORK")
+	badge.right:SetPoint("LEFT", badge, "CENTER", 0, 0)
+	badge.right:SetSize(10, 20)
+	badge.right:Hide()
+	badge.ring = badge:CreateTexture(nil, "OVERLAY")
+	badge.ring:SetTexture(PinCache.bookRingPath)
+	badge.ring:SetPoint("CENTER")
+	badge.ring:SetSize(20, 20)
+	badge.ring:Hide()
+	badge:Hide()
+	PinCache.waypointBadge = badge
+
+	return badge
+end
+
+function PinCache.ApplyWaypointBadge(badge, spec)
+	if spec.splitLeft ~= nil and spec.splitRight ~= nil then
+		badge.icon:Hide()
+		badge.ring:Hide()
+		badge.shadow:Show()
+		SetTextureIcon(badge.left, spec.splitLeft, "left")
+		SetTextureIcon(badge.right, spec.splitRight, "right")
+		badge.left:Show()
+		badge.right:Show()
+
+		return
+	end
+
+	badge.left:Hide()
+	badge.right:Hide()
+	badge.icon:Show()
+	badge.shadow:Show()
+	if badge.mask ~= nil and badge.icon.RemoveMaskTexture ~= nil then
+		pcall(badge.icon.RemoveMaskTexture, badge.icon, badge.mask)
+	end
+
+	if spec.round then
+		badge.icon:ClearAllPoints()
+		badge.icon:SetSize(17, 17)
+		badge.icon:SetPoint("CENTER", badge, "CENTER", 0, 0)
+		badge.icon:SetTexture(spec.icon)
+		badge.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		if badge.mask ~= nil and badge.icon.AddMaskTexture ~= nil then
+			badge.icon:AddMaskTexture(badge.mask)
+		end
+
+		local c = spec.ringColor
+		if c ~= nil then
+			badge.ring:SetVertexColor(c[1], c[2], c[3], 1)
+		else
+			badge.ring:SetVertexColor(1, 0.82, 0, 1)
+		end
+
+		badge.ring:Show()
+	else
+		local shift = spec.shift or 0
+		badge.icon:ClearAllPoints()
+		badge.icon:SetSize(20, 20)
+		badge.icon:SetPoint("CENTER", badge, "CENTER", shift * 20, 0)
+		SetTextureIcon(badge.icon, spec.icon)
+		badge.ring:Hide()
+	end
+
+	if badge.icon.SetDesaturated ~= nil then badge.icon:SetDesaturated(spec.desaturated == true) end
+end
+
+function MapUtils:UpdateWaypointPinBadge()
+	local saved = PinCache.waypointBadgeSpec
+	local badge = PinCache.waypointBadge
+	if saved == nil or (MapUtils.IsInstancePositionScanning ~= nil and MapUtils:IsInstancePositionScanning()) then
+		if badge ~= nil then badge:Hide() end
+
+		return
+	end
+
+	if not MapUtils:HasUserWaypoint() then
+		PinCache.waypointBadgeSpec = nil
+		if badge ~= nil then badge:Hide() end
+
+		return
+	end
+
+	local point = MapUtils:GetUserWaypoint()
+	if point == nil or point.position == nil or point.uiMapID ~= saved.mapID or math.abs(point.position.x - saved.x) > WAYPOINT_TOLERANCE or math.abs(point.position.y - saved.y) > WAYPOINT_TOLERANCE then
+		PinCache.waypointBadgeSpec = nil
+		if badge ~= nil then badge:Hide() end
+
+		return
+	end
+
+	if not MapUtils:IsWaypointTracked() then
+		if badge ~= nil then badge:Hide() end
+
+		return
+	end
+
+	badge = PinCache.GetWaypointBadge()
+	if badge == nil then return end
+	local host = SuperTrackedFrame or WorldSpacePin
+	if host ~= nil then
+		badge:ClearAllPoints()
+		badge:SetPoint("CENTER", host.Icon or host, "CENTER", 0, 0)
+		badge:SetFrameLevel((host.GetFrameLevel ~= nil and host:GetFrameLevel() or 1) + 5)
+	end
+
+	PinCache.ApplyWaypointBadge(badge, saved.spec)
+	badge:Show()
+end
+
+function MapUtils:SetWaypointPinIcon(spec)
+	if spec == nil then
+		self:ClearWaypointPinIcon()
+
+		return
+	end
+
+	local point = self:GetUserWaypoint()
+	if point == nil or point.position == nil then return end
+	PinCache.waypointBadgeSpec = {
+		mapID = point.uiMapID,
+		x = point.position.x,
+		y = point.position.y,
+		spec = spec,
+	}
+	self:UpdateWaypointPinBadge()
+end
+
+function MapUtils:ClearWaypointPinIcon()
+	PinCache.waypointBadgeSpec = nil
+	if PinCache.waypointBadge ~= nil then PinCache.waypointBadge:Hide() end
+end
+
 local superTrackedFixed = false
 local function FixSuperTrackedFrame()
 	local frame = SuperTrackedFrame
 	if superTrackedFixed or frame == nil then return superTrackedFixed end
 	superTrackedFixed = true
-	if frame.UpdateAlpha == nil then return true end
 	local forceState = {
 		time = -1,
 		value = false
 	}
+	local superTrackWatcher = CreateFrame("FRAME")
+	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "SUPER_TRACKING_CHANGED")
+	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "USER_WAYPOINT_UPDATED")
+	superTrackWatcher:SetScript("OnEvent", function()
+		forceState.time = -1
+		MapUtils:UpdateWaypointPinBadge()
+	end)
+	frame:HookScript("OnShow", function() MapUtils:UpdateWaypointPinBadge() end)
+	MapUtils:UpdateWaypointPinBadge()
+	if frame.UpdateAlpha == nil then return true end
 
 	local function ComputeForceAlpha()
 		if not MapUtils:IsWaypointTracked() and not MapUtils:GetConfig("ALWAYSSHOWWAYPOINT", false) then return false end
@@ -4122,11 +4322,6 @@ local function FixSuperTrackedFrame()
 
 		return forceState.value
 	end
-
-	local superTrackWatcher = CreateFrame("FRAME")
-	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "SUPER_TRACKING_CHANGED")
-	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "USER_WAYPOINT_UPDATED")
-	superTrackWatcher:SetScript("OnEvent", function() forceState.time = -1 end)
 
 	local function IsBlizzardHidden(self)
 		if C_Navigation.HasValidScreenPosition ~= nil and not C_Navigation.HasValidScreenPosition() then return true end

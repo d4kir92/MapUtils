@@ -216,6 +216,7 @@ function MapUtils:ShowEntryMenu(owner, entries)
 				info.text = entry.text
 				info.func = entry.func
 				info.disabled = entry.disabled
+				info.keepShownOnClick = entry.keepOpen == true
 				info.hasArrow = entry.children ~= nil
 				info.menuList = entry.children
 			end
@@ -402,26 +403,23 @@ function QuestMenu.CanAbandon(questID)
 	return true
 end
 
-function QuestMenu.GetTargetZone()
-	if C_Map == nil or C_Map.GetMapInfo == nil then return nil, nil, false end
+function QuestMenu.GetPlayerZone()
+	local playerMapID = C_Map ~= nil and C_Map.GetBestMapForUnit ~= nil and C_Map.GetBestMapForUnit("player") or nil
+	local mapInfo = type(playerMapID) == "number" and playerMapID > 0 and C_Map.GetMapInfo ~= nil and C_Map.GetMapInfo(playerMapID) or nil
+	local zoneName = mapInfo and mapInfo.name or (GetRealZoneText ~= nil and GetRealZoneText()) or nil
+	if zoneName == "" then zoneName = nil end
+
+	return (type(playerMapID) == "number" and playerMapID > 0) and playerMapID or nil, zoneName
+end
+
+function QuestMenu.GetViewedZone()
+	if C_Map == nil or C_Map.GetMapInfo == nil then return nil, nil end
 	local viewedMapID = map.GetMapID ~= nil and map:GetMapID() or nil
-	local playerMapID = C_Map.GetBestMapForUnit ~= nil and C_Map.GetBestMapForUnit("player") or nil
-	local targetMapID = nil
-	if type(viewedMapID) == "number" and viewedMapID > 0 then
-		local info = C_Map.GetMapInfo(viewedMapID)
-		if info ~= nil and info.mapType ~= nil and info.mapType >= 3 then
-			targetMapID = viewedMapID
-		end
-	end
+	if type(viewedMapID) ~= "number" or viewedMapID <= 0 then return nil, nil end
+	local info = C_Map.GetMapInfo(viewedMapID)
+	if info == nil or info.mapType == nil or info.mapType < 3 then return nil, nil end
 
-	if targetMapID == nil and type(playerMapID) == "number" and playerMapID > 0 then
-		targetMapID = playerMapID
-	end
-
-	if targetMapID == nil then return nil, nil, false end
-	local mapInfo = C_Map.GetMapInfo(targetMapID)
-
-	return targetMapID, mapInfo and mapInfo.name or nil, targetMapID == viewedMapID, targetMapID == playerMapID
+	return viewedMapID, info.name
 end
 
 function QuestMenu.IsComplete(questID)
@@ -526,9 +524,8 @@ function QuestMenu.CollectZoneQuests(targetMapID, zoneName, isViewed, isPlayerZo
 	return ordered, keepSet
 end
 
-function QuestMenu.FocusCurrentZone()
-	local targetMapID, zoneName, isViewed, isPlayerZone = QuestMenu.GetTargetZone()
-	if targetMapID == nil then return end
+function QuestMenu.FocusZone(targetMapID, zoneName, isViewed, isPlayerZone)
+	if targetMapID == nil and zoneName == nil then return end
 	local ordered, keepSet = QuestMenu.CollectZoneQuests(targetMapID, zoneName, isViewed, isPlayerZone)
 	local watched = QuestMenu.GetWatchedList()
 	for _, questID in ipairs(watched) do
@@ -723,12 +720,269 @@ function QuestMenu.OpenAbandonGreyConfirm()
 	dialog:Raise()
 end
 
+function QuestMenu.GetAutoTrackConfig()
+	if type(MAUTTABPC) ~= "table" then MAUTTABPC = {} end
+	if type(MAUTTABPC.QUESTAUTOTRACK) ~= "table" then
+		MAUTTABPC.QUESTAUTOTRACK = {
+			enabled = false,
+			currentZone = false,
+			all = false,
+			categories = {},
+		}
+	end
+
+	local cfg = MAUTTABPC.QUESTAUTOTRACK
+	if type(cfg.categories) ~= "table" then cfg.categories = {} end
+
+	return cfg
+end
+
+function QuestMenu.GetLogCategories(list)
+	local categories = {}
+	local byName = {}
+	for _, entry in ipairs(list or QuestMenu.GetLogQuests()) do
+		if entry.header ~= nil and entry.header ~= "" then
+			local cat = byName[entry.header]
+			if cat == nil then
+				cat = {
+					name = entry.header,
+					count = 0,
+				}
+				byName[entry.header] = cat
+				tinsert(categories, cat)
+			end
+
+			cat.count = cat.count + 1
+		end
+	end
+
+	return categories
+end
+
+function QuestMenu.IsAllCategoriesChecked(cfg, categories)
+	if cfg.all then return true end
+	if #categories == 0 then return false end
+	for _, cat in ipairs(categories) do
+		if not cfg.categories[cat.name] then return false end
+	end
+
+	return true
+end
+
+function QuestMenu.ApplyAutoTrack(force)
+	if not QuestMenu.IsAvailable() then return end
+	local cfg = QuestMenu.GetAutoTrackConfig()
+	if not cfg.enabled then return end
+	local list = QuestMenu.GetLogQuests()
+	local currentZoneSet = nil
+	if cfg.currentZone then
+		local playerMapID, playerZoneName = QuestMenu.GetPlayerZone()
+		local viewedMapID = QuestMenu.GetViewedZone()
+		if playerMapID ~= nil or playerZoneName ~= nil then
+			local _, zoneSet = QuestMenu.CollectZoneQuests(playerMapID, playerZoneName, playerMapID ~= nil and playerMapID == viewedMapID, true)
+			currentZoneSet = zoneSet
+		end
+	end
+
+	local keepSet = {}
+	local ordered = {}
+	for _, entry in ipairs(list) do
+		local keep = cfg.all or (entry.header ~= nil and cfg.categories[entry.header] == true) or (currentZoneSet ~= nil and currentZoneSet[entry.questID] == true)
+		if keep and not keepSet[entry.questID] then
+			keepSet[entry.questID] = true
+			tinsert(ordered, entry)
+		end
+	end
+
+	if currentZoneSet ~= nil then
+		for questID in pairs(currentZoneSet) do
+			if not keepSet[questID] then
+				keepSet[questID] = true
+				tinsert(ordered, {
+					questID = questID,
+					title = "",
+					level = 0,
+				})
+			end
+		end
+	end
+
+	table.sort(ordered, function(a, b)
+		if a.level ~= b.level then return a.level < b.level end
+		if a.title ~= b.title then return a.title < b.title end
+
+		return a.questID < b.questID
+	end)
+
+	local limit = (type(MAX_QUEST_WATCHES) == "number" and MAX_QUEST_WATCHES > 0) and math.min(#ordered, MAX_QUEST_WATCHES) or #ordered
+	local targetSet = {}
+	for index = 1, limit do
+		targetSet[ordered[index].questID] = true
+	end
+
+	local watched, watchedSet = QuestMenu.GetWatchedList()
+	local same = #watched == limit
+	if same then
+		for questID in pairs(targetSet) do
+			if not watchedSet[questID] then
+				same = false
+				break
+			end
+		end
+	end
+
+	if not force and same then return end
+	for _, questID in ipairs(watched) do
+		C_QuestLog.RemoveQuestWatch(questID)
+	end
+
+	for index = 1, limit do
+		C_QuestLog.AddQuestWatch(ordered[index].questID)
+	end
+
+	QuestMenu.ClearUnkeptSuperTrack(targetSet)
+end
+
+function QuestMenu.ScheduleAutoTrack(delay)
+	local cfg = QuestMenu.GetAutoTrackConfig()
+	if not cfg.enabled or QuestMenu.autoPending then return end
+	QuestMenu.autoPending = true
+	C_Timer.After(delay or 0.1, function()
+		QuestMenu.autoPending = false
+		QuestMenu.ApplyAutoTrack(false)
+	end)
+end
+
+function QuestMenu.GetAutoTrackSummary(cfg, categories)
+	local parts = {}
+	if cfg.currentZone then tinsert(parts, MapUtils:Trans("LID_QUESTMENUAUTOTRACKCURRENT")) end
+	if QuestMenu.IsAllCategoriesChecked(cfg, categories) then
+		tinsert(parts, MapUtils:Trans("LID_QUESTMENUAUTOTRACKALL"))
+	else
+		for _, cat in ipairs(categories) do
+			if cfg.categories[cat.name] then tinsert(parts, cat.name) end
+		end
+	end
+
+	if #parts == 0 then return MapUtils:Trans("LID_QUESTMENUAUTOTRACKNONE") end
+
+	return table.concat(parts, ", ")
+end
+
+function QuestMenu.ToggleAutoCategory(name)
+	local state = QuestMenu.GetAutoTrackConfig()
+	local wasChecked = state.enabled and (state.all or state.categories[name] == true)
+	if wasChecked then
+		if state.all then
+			state.all = false
+			wipe(state.categories)
+			for _, other in ipairs(QuestMenu.GetLogCategories()) do
+				if other.name ~= name then state.categories[other.name] = true end
+			end
+		else
+			state.categories[name] = nil
+		end
+	else
+		state.enabled = true
+		state.categories[name] = true
+	end
+
+	QuestMenu.ApplyAutoTrack(true)
+end
+
+function QuestMenu.BuildAutoTrackChildren(list, playerZoneName)
+	local categories = QuestMenu.GetLogCategories(list)
+	local refresh = MenuResponse ~= nil and MenuResponse.Refresh or nil
+	local currentLabel = playerZoneName ~= nil and format(MapUtils:Trans("LID_QUESTMENUAUTOTRACKCURRENTNAMED"), playerZoneName) or MapUtils:Trans("LID_QUESTMENUAUTOTRACKCURRENT")
+	local children = {
+		{
+			["text"] = currentLabel,
+			["keepOpen"] = true,
+			["checked"] = function()
+				local state = QuestMenu.GetAutoTrackConfig()
+
+				return state.enabled and state.currentZone == true
+			end,
+			["func"] = function()
+				local state = QuestMenu.GetAutoTrackConfig()
+				if state.enabled and state.currentZone then
+					state.currentZone = false
+				else
+					state.enabled = true
+					state.currentZone = true
+				end
+
+				QuestMenu.ApplyAutoTrack(true)
+
+				return refresh
+			end,
+		},
+		{
+			["text"] = MapUtils:Trans("LID_QUESTMENUAUTOTRACKALL"),
+			["keepOpen"] = true,
+			["checked"] = function()
+				local state = QuestMenu.GetAutoTrackConfig()
+
+				return state.enabled and QuestMenu.IsAllCategoriesChecked(state, QuestMenu.GetLogCategories())
+			end,
+			["func"] = function()
+				local state = QuestMenu.GetAutoTrackConfig()
+				local cats = QuestMenu.GetLogCategories()
+				if state.enabled and QuestMenu.IsAllCategoriesChecked(state, cats) then
+					state.all = false
+					wipe(state.categories)
+				else
+					state.enabled = true
+					state.all = true
+					for _, cat in ipairs(cats) do
+						state.categories[cat.name] = true
+					end
+				end
+
+				QuestMenu.ApplyAutoTrack(true)
+
+				return refresh
+			end,
+		},
+	}
+
+	if #categories > 0 then
+		tinsert(children, {["divider"] = true})
+		for _, cat in ipairs(categories) do
+			local name = cat.name
+			tinsert(children, {
+				["text"] = format("%s (%d)", name, cat.count),
+				["keepOpen"] = true,
+				["checked"] = function()
+					local state = QuestMenu.GetAutoTrackConfig()
+
+					return state.enabled and (state.all or state.categories[name] == true)
+				end,
+				["func"] = function()
+					QuestMenu.ToggleAutoCategory(name)
+
+					return refresh
+				end,
+			})
+		end
+	end
+
+	return children
+end
+
 function QuestMenu.GetEntries()
 	local numQuests, maxQuests = QuestMenu.GetQuestCounts()
 	local watched = QuestMenu.GetWatchedList()
-	local grey = QuestMenu.CollectGreyQuests()
-	local targetMapID, zoneName = QuestMenu.GetTargetZone()
-	local zoneText = zoneName ~= nil and format(MapUtils:Trans("LID_QUESTMENUTRACKZONE"), zoneName) or MapUtils:Trans("LID_QUESTMENUTRACKZONECURRENT")
+	local list = QuestMenu.GetLogQuests()
+	local grey = {}
+	for _, entry in ipairs(list) do
+		if entry.grey and entry.canAbandon then tinsert(grey, entry) end
+	end
+
+	local playerMapID, playerZoneName = QuestMenu.GetPlayerZone()
+	local viewedMapID, viewedZoneName = QuestMenu.GetViewedZone()
+	local playerZoneText = playerZoneName ~= nil and format(MapUtils:Trans("LID_QUESTMENUTRACKPLAYERZONE"), playerZoneName) or MapUtils:Trans("LID_QUESTMENUTRACKPLAYERZONECURRENT")
+	local viewedZoneText = viewedZoneName ~= nil and format(MapUtils:Trans("LID_QUESTMENUTRACKVIEWEDZONE"), viewedZoneName) or MapUtils:Trans("LID_QUESTMENUTRACKVIEWEDZONECURRENT")
 	local titleText = (numQuests ~= nil and maxQuests ~= nil) and format("%s (%d/%d)", QUESTS_LABEL or "Quests", numQuests, maxQuests) or (QUESTS_LABEL or "Quests")
 	local hasQuests = (numQuests or 0) > 0
 	local entries = {
@@ -737,9 +991,30 @@ function QuestMenu.GetEntries()
 			["text"] = titleText,
 		},
 		{
-			["text"] = zoneText,
-			["disabled"] = not hasQuests or targetMapID == nil,
-			["func"] = QuestMenu.FocusCurrentZone,
+			["text"] = MapUtils:Trans("LID_QUESTMENUAUTOTRACK"),
+			["keepOpen"] = true,
+			["checked"] = function() return QuestMenu.GetAutoTrackConfig().enabled == true end,
+			["func"] = function()
+				local state = QuestMenu.GetAutoTrackConfig()
+				state.enabled = not state.enabled
+				if state.enabled then QuestMenu.ApplyAutoTrack(true) end
+
+				return MenuResponse ~= nil and MenuResponse.Refresh or nil
+			end,
+			["children"] = QuestMenu.BuildAutoTrackChildren(list, playerZoneName),
+		},
+		{
+			["divider"] = true,
+		},
+		{
+			["text"] = playerZoneText,
+			["disabled"] = not hasQuests or (playerMapID == nil and playerZoneName == nil),
+			["func"] = function() QuestMenu.FocusZone(playerMapID, playerZoneName, playerMapID ~= nil and playerMapID == viewedMapID, true) end,
+		},
+		{
+			["text"] = viewedZoneText,
+			["disabled"] = not hasQuests or viewedMapID == nil,
+			["func"] = function() QuestMenu.FocusZone(viewedMapID, viewedZoneName, true, viewedMapID ~= nil and viewedMapID == playerMapID) end,
 		},
 		{
 			["text"] = MapUtils:Trans("LID_QUESTMENUTRACKALL"),
@@ -764,10 +1039,44 @@ function QuestMenu.GetEntries()
 	return entries
 end
 
+function QuestMenu.GetInstanceCounts(list)
+	local dungeonCount, raidCount = 0, 0
+	for _, entry in ipairs(list) do
+		local kind = nil
+		if MapUtils.GetQuestInstanceKind ~= nil then
+			kind = MapUtils:GetQuestInstanceKind(entry.questID, nil, true)
+		elseif C_QuestLog.GetQuestTagInfo ~= nil then
+			local tag = C_QuestLog.GetQuestTagInfo(entry.questID)
+			local tagID = tag and tag.tagID
+			if tagID ~= nil and not MapUtils:IsSecret(tagID) then
+				if tagID == 62 or tagID == 88 or tagID == 89 then
+					kind = 2
+				elseif tagID == 81 or tagID == 85 then
+					kind = 1
+				end
+			end
+		end
+
+		if kind == 1 then
+			dungeonCount = dungeonCount + 1
+		elseif kind == 2 then
+			raidCount = raidCount + 1
+		end
+	end
+
+	return dungeonCount, raidCount
+end
+
 function QuestMenu.ShowTooltip(owner)
 	local numQuests, maxQuests = QuestMenu.GetQuestCounts()
 	local watched = QuestMenu.GetWatchedList()
-	local grey = QuestMenu.CollectGreyQuests()
+	local list = QuestMenu.GetLogQuests()
+	local dungeonCount, raidCount = QuestMenu.GetInstanceCounts(list)
+	local greyCount = 0
+	for _, entry in ipairs(list) do
+		if entry.grey and entry.canAbandon then greyCount = greyCount + 1 end
+	end
+
 	GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
 	if numQuests ~= nil and maxQuests ~= nil then
 		GameTooltip:SetText(format("%s: %d/%d", QUESTS_LABEL or "Quests", numQuests, maxQuests))
@@ -776,8 +1085,25 @@ function QuestMenu.ShowTooltip(owner)
 	end
 
 	GameTooltip:AddLine(format(MapUtils:Trans("LID_QUESTMENUTRACKEDCOUNT"), #watched), 1, 1, 1)
-	if #grey > 0 then
-		GameTooltip:AddLine(format(MapUtils:Trans("LID_QUESTMENUGREYCOUNT"), #grey), 0.65, 0.65, 0.65)
+	if dungeonCount > 0 then
+		GameTooltip:AddLine(format(MapUtils:Trans("LID_QUESTMENUDUNGEONCOUNT"), dungeonCount), 0.4, 0.88, 1)
+	else
+		GameTooltip:AddLine(format(MapUtils:Trans("LID_QUESTMENUDUNGEONCOUNT"), 0), 0.65, 0.65, 0.65)
+	end
+
+	if raidCount > 0 then
+		GameTooltip:AddLine(format(MapUtils:Trans("LID_QUESTMENURAIDCOUNT"), raidCount), 0.3, 0.85, 0.21)
+	else
+		GameTooltip:AddLine(format(MapUtils:Trans("LID_QUESTMENURAIDCOUNT"), 0), 0.65, 0.65, 0.65)
+	end
+
+	if greyCount > 0 then
+		GameTooltip:AddLine(format(MapUtils:Trans("LID_QUESTMENUGREYCOUNT"), greyCount), 0.65, 0.65, 0.65)
+	end
+
+	local autoCfg = QuestMenu.GetAutoTrackConfig()
+	if autoCfg.enabled then
+		GameTooltip:AddLine(format(MapUtils:Trans("LID_QUESTMENUAUTOTRACKSTATUS"), QuestMenu.GetAutoTrackSummary(autoCfg, QuestMenu.GetLogCategories(list))), 1, 0.82, 0, true)
 	end
 
 	GameTooltip:AddLine(MapUtils:Trans("LID_QUESTMENURIGHTCLICK"), 0.2, 1, 0.2)
@@ -888,6 +1214,15 @@ if QuestMenu.IsAvailable() then
 		QuestMapFrame:HookScript("OnShow", function() MapUtils:RefreshQuestCountMenu() end)
 		QuestMapFrame:HookScript("OnHide", function() MapUtils:RefreshQuestCountMenu() end)
 	end
+
+	local autoFrame = CreateFrame("Frame")
+	for _, event in ipairs({"PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN"}) do
+		pcall(autoFrame.RegisterEvent, autoFrame, event)
+	end
+
+	autoFrame:SetScript("OnEvent", function(_, event)
+		QuestMenu.ScheduleAutoTrack(event == "QUEST_ACCEPTED" and 0.15 or 0.05)
+	end)
 end
 
 MapUtils.ProfileTable("QuestMenu", QuestMenu)

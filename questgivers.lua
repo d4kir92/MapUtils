@@ -824,6 +824,7 @@ function QG.OnClick(pin, button)
 	if QG.waypoint ~= nil and QG.waypoint.key == key and MapUtils:HasUserWaypoint() then
 		MapUtils:ClearUserWaypoint()
 		MapUtils:SetWaypointTracked(false)
+		if MapUtils.ClearWaypointPinIcon ~= nil then MapUtils:ClearWaypointPinIcon() end
 		QG.waypoint = nil
 		if SOUNDKIT and SOUNDKIT.UI_MAP_WAYPOINT_REMOVE then PlaySound(SOUNDKIT.UI_MAP_WAYPOINT_REMOVE) end
 		QG.UpdateStyles()
@@ -843,6 +844,7 @@ function QG.OnClick(pin, button)
 			}
 		end
 
+		if MapUtils.SetWaypointPinIcon ~= nil and pin.iconKey ~= nil then MapUtils:SetWaypointPinIcon({icon = pin.iconKey, shift = pin.iconShift}) end
 		if SOUNDKIT and SOUNDKIT.UI_MAP_WAYPOINT_SUPER_TRACK_ON then PlaySound(SOUNDKIT.UI_MAP_WAYPOINT_SUPER_TRACK_ON) end
 	end
 
