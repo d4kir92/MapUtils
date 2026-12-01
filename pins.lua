@@ -4132,14 +4132,9 @@ function PinCache.GetWaypointBadge()
 	badge:SetSize(28, 28)
 	badge:SetPoint("CENTER", host.Icon or host, "CENTER", 0, 0)
 	badge:SetFrameLevel((host.GetFrameLevel ~= nil and host:GetFrameLevel() or 1) + 5)
-	badge.shadow = badge:CreateTexture(nil, "BACKGROUND")
-	badge.shadow:SetTexture(PinCache.bookMaskPath)
-	badge.shadow:SetVertexColor(0.08, 0.07, 0.06, 0.98)
-	badge.shadow:SetPoint("CENTER")
-	badge.shadow:SetSize(26, 26)
 	badge.icon = badge:CreateTexture(nil, "ARTWORK")
 	badge.icon:SetPoint("CENTER")
-	badge.icon:SetSize(20, 20)
+	badge.icon:SetSize(26, 26)
 	if badge.icon.SetSnapToPixelGrid ~= nil then badge.icon:SetSnapToPixelGrid(false) end
 	if badge.icon.SetTexelSnappingBias ~= nil then badge.icon:SetTexelSnappingBias(0) end
 	if badge.CreateMaskTexture ~= nil and badge.icon.AddMaskTexture ~= nil then
@@ -4150,17 +4145,17 @@ function PinCache.GetWaypointBadge()
 
 	badge.left = badge:CreateTexture(nil, "ARTWORK")
 	badge.left:SetPoint("RIGHT", badge, "CENTER", 0, 0)
-	badge.left:SetSize(10, 20)
+	badge.left:SetSize(13, 26)
 	badge.left:Hide()
 	badge.right = badge:CreateTexture(nil, "ARTWORK")
 	badge.right:SetPoint("LEFT", badge, "CENTER", 0, 0)
-	badge.right:SetSize(10, 20)
+	badge.right:SetSize(13, 26)
 	badge.right:Hide()
 	badge.ring = badge:CreateTexture(nil, "OVERLAY")
 	badge.ring:SetTexture(PinCache.bookRingPath)
 	badge.ring:SetPoint("CENTER")
-	badge.ring:SetSize(28, 28)
-	badge.ring:SetVertexColor(1, 0.82, 0.25, 1)
+	badge.ring:SetSize(26, 26)
+	badge.ring:Hide()
 	badge:Hide()
 	PinCache.waypointBadge = badge
 
@@ -4177,17 +4172,9 @@ function PinCache.SetBlizzardWaypointIconHidden(hidden)
 end
 
 function PinCache.ApplyWaypointBadge(badge, spec)
-	local c = spec.ringColor
-	if c ~= nil then
-		badge.ring:SetVertexColor(c[1], c[2], c[3], 1)
-	else
-		badge.ring:SetVertexColor(1, 0.82, 0.25, 1)
-	end
-
-	badge.shadow:Show()
-	badge.ring:Show()
 	if spec.splitLeft ~= nil and spec.splitRight ~= nil then
 		badge.icon:Hide()
+		badge.ring:Hide()
 		SetTextureIcon(badge.left, spec.splitLeft, "left")
 		SetTextureIcon(badge.right, spec.splitRight, "right")
 		badge.left:Show()
@@ -4205,19 +4192,28 @@ function PinCache.ApplyWaypointBadge(badge, spec)
 
 	if spec.round then
 		badge.icon:ClearAllPoints()
-		badge.icon:SetSize(22, 22)
+		badge.icon:SetSize(24, 24)
 		badge.icon:SetPoint("CENTER", badge, "CENTER", 0, 0)
 		badge.icon:SetTexture(spec.icon)
 		badge.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		if badge.mask ~= nil and badge.icon.AddMaskTexture ~= nil then
 			badge.icon:AddMaskTexture(badge.mask)
 		end
+
+		local c = spec.ringColor
+		if c ~= nil then
+			badge.ring:SetVertexColor(c[1], c[2], c[3], 1)
+			badge.ring:Show()
+		else
+			badge.ring:Hide()
+		end
 	else
 		local shift = spec.shift or 0
 		badge.icon:ClearAllPoints()
-		badge.icon:SetSize(20, 20)
-		badge.icon:SetPoint("CENTER", badge, "CENTER", shift * 20, 0)
+		badge.icon:SetSize(26, 26)
+		badge.icon:SetPoint("CENTER", badge, "CENTER", shift * 26, 0)
 		SetTextureIcon(badge.icon, spec.icon)
+		badge.ring:Hide()
 	end
 
 	if badge.icon.SetDesaturated ~= nil then badge.icon:SetDesaturated(spec.desaturated == true) end
