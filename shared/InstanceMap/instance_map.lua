@@ -776,10 +776,57 @@ function D4:CreateInstanceMap(provider)
         return cache[instanceMapID] or nil
     end
 
+    local wingCache = {}
+    local function LevelGroup(level)
+        return level.inst or level.instance
+    end
+
+    local function FilterWing(levels, instanceMapID)
+        if levels == nil or #levels < 2 then return levels end
+        local first = LevelGroup(levels[1])
+        local multi = false
+        for i = 2, #levels do
+            if LevelGroup(levels[i]) ~= first then
+                multi = true
+                break
+            end
+        end
+
+        if not multi then return levels end
+        local cached = wingCache[instanceMapID]
+        local playerMapID = GetPlayerMapID()
+        local wing = nil
+        if playerMapID ~= nil then
+            local target = tostring(playerMapID)
+            for _, level in ipairs(levels) do
+                if tostring(level.key) == target then
+                    wing = LevelGroup(level)
+                    break
+                end
+            end
+        end
+
+        if wing == nil then return cached ~= nil and cached.levels or levels end
+        if cached ~= nil and cached.group == wing and cached.source == levels then return cached.levels end
+        local out = {}
+        for _, level in ipairs(levels) do
+            if LevelGroup(level) == wing then tinsert(out, level) end
+        end
+
+        if cached ~= nil and cached.group ~= wing then selected[instanceMapID] = nil end
+        wingCache[instanceMapID] = {
+            ["group"] = wing,
+            ["source"] = levels,
+            ["levels"] = out,
+        }
+
+        return out
+    end
+
     local function GetInstanceArt()
         if provider.isDisabled ~= nil and provider.isDisabled() then return nil end
         local _, _, _, _, _, _, _, instanceMapID = GetInstanceInfo()
-        return GetLevels(instanceMapID), instanceMapID
+        return FilterWing(GetLevels(instanceMapID), instanceMapID), instanceMapID
     end
 
     local function GetLabel(levels, level)
