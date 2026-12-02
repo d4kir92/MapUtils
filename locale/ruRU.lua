@@ -262,6 +262,7 @@ MapUtils:AddTrans("ruRU", "LID_QUESTMENUGREYCOUNT", "Серых заданий: 
 MapUtils:AddTrans("ruRU", "LID_QUESTMENURAIDCOUNT", "Рейдовые задания: %d")
 MapUtils:AddTrans("ruRU", "LID_QUESTMENURIGHTCLICK", "ПКМ для действий с заданиями")
 MapUtils:AddTrans("ruRU", "LID_QUESTMENUTRACKALL", "Отслеживать все задания")
+MapUtils:AddTrans("ruRU", "LID_QUESTMENUTRACKDUNGEONS", "Отслеживать все задания подземелий (%d)")
 MapUtils:AddTrans("ruRU", "LID_QUESTMENUTRACKEDCOUNT", "Отслеживается: %d")
 MapUtils:AddTrans("ruRU", "LID_QUESTMENUTRACKPLAYERZONE", "Отслеживать только текущую зону (%s)")
 MapUtils:AddTrans("ruRU", "LID_QUESTMENUTRACKPLAYERZONECURRENT", "Отслеживать только текущую зону")
