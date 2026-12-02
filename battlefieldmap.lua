@@ -11,6 +11,7 @@ local foreign = false
 local lastScale = 1
 local sizing = nil
 local function Enabled()
+	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("BATTLEFIELDMAP") then return false end
 	return type(MAUTTAB) ~= "table" or MAUTTAB["BATTLEFIELDMAPSCALE"] ~= false
 end
 
@@ -140,7 +141,7 @@ local function Init()
 	fader = MapUtils:CreateMoveFader(
 		frame,
 		{
-			["isEnabled"] = function() return type(MAUTTAB) == "table" and MAUTTAB["BATTLEFIELDMAPFADE"] ~= false end,
+			["isEnabled"] = function() return (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("BATTLEFIELDMAP")) and type(MAUTTAB) == "table" and MAUTTAB["BATTLEFIELDMAPFADE"] ~= false end,
 			["getOpacity"] = function() return MAUTTAB["BATTLEFIELDMAPFADEOPACITY"] end,
 			["isBusy"] = function() return sizing ~= nil end
 		}

@@ -811,6 +811,11 @@ end
 
 function MapUtils:SetMapEditMode(active)
 	EditMode.active = active == true
+	if EditMode.active then
+		if type(MAUTTAB) == "table" then MapUtils:SV(MAUTTAB, "EDITMODETIPSHOWN", true) end
+		if MapUtils.HideUIHelpTip ~= nil then MapUtils:HideUIHelpTip("MapUtilsEditMode") end
+	end
+
 	for _, element in ipairs(EditMode.elements) do
 		element.mover:SetShown(EditMode.active)
 		if element.OnEditMode ~= nil then element.OnEditMode(EditMode.active) end

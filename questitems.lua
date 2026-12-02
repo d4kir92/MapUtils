@@ -477,7 +477,7 @@ end
 function QI.OnTooltipSetItem(tooltip, data)
 	if tooltip == nil or (tooltip.IsForbidden and tooltip:IsForbidden()) then return end
 	if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
-	if not MapUtils:GetConfig("QUESTITEMTOOLTIP", true) then return end
+	if (MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("QUESTS")) or not MapUtils:GetConfig("QUESTITEMTOOLTIP", true) then return end
 	if QI.stamped[tooltip] then return end
 	local itemID, itemName, classID = QI.GetItemDetails(tooltip, data)
 	if itemID == nil then return end

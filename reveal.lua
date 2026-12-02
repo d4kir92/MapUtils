@@ -47,6 +47,7 @@ function MapUtils:IsRevealedByLeatrix()
 end
 
 local function IsEnabled()
+	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPWINDOW") then return false end
 	if type(MAUTTAB) == "table" and MAUTTAB["REVEALMAP"] == false then return false end
 
 	return not MapUtils:IsRevealedByLeatrix()

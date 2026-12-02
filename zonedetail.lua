@@ -688,6 +688,7 @@ local function GetSpace(mapID)
 end
 
 local function GetStyle(mapID)
+	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPWINDOW") then return "MAP" end
 	if type(MAUTTAB) ~= "table" then return "MIXED" end
 	local zoneStyle = MAUTTAB["MAPSTYLE"] or "MIXED"
 	local cityStyle = MAUTTAB["CITYMAPSTYLE"] or zoneStyle
@@ -720,6 +721,7 @@ local function GetEmbeddedCityStyle(mapID)
 end
 
 local function GetMode(mapID)
+	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPWINDOW") then return MODE_OFF end
 	if MapUtils.IsOneMap and MapUtils:IsOneMap() then return MODE_FULL end
 
 	return GetStyle(mapID) == "MAP" and not GetEmbeddedCityStyle(mapID) and not (MapUtils.IsMinimapInteriorsEnabled and MapUtils:IsMinimapInteriorsEnabled()) and MODE_OFF or MODE_AREAS
@@ -2009,6 +2011,7 @@ end
 
 function MapUtils:IsMinimapCavesEnabled()
 	if not MapUtils:HasMinimapCaves() then return false end
+	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPWINDOW") then return false end
 	if type(MAUTTAB) == "table" and MAUTTAB["WORLDMAPCAVES"] == false then return false end
 
 	return true
@@ -2033,6 +2036,7 @@ end
 
 function MapUtils:IsMinimapBuildingsEnabled()
 	if not MapUtils:HasMinimapBuildings() then return false end
+	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPWINDOW") then return false end
 	if type(MAUTTAB) == "table" and MAUTTAB["WORLDMAPBUILDINGS"] == false then return false end
 
 	return true

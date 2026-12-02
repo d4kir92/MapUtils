@@ -552,7 +552,7 @@ end
 function Transport.Enabled(worldMap)
 	if worldMap then return MapUtils:IsPinShownOnMap("VESSELWORLDMAPPINS", true) end
 
-	return MapUtils:GetConfig("VESSELMINIMAPPINS", true) == true
+	return (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("MAPICONS")) and MapUtils:GetConfig("VESSELMINIMAPPINS", true) == true
 end
 
 function Transport.GetCanvas()

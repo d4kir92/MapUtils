@@ -42,9 +42,39 @@ local PinVisibility = {
 		["CAPITALPOIS"] = false,
 		["LIBRARYBOOKWORLDMAPPINS"] = false,
 	},
+	moduleKeys = {
+		["WORLDMAPPINS"] = "MAPICONS",
+		["VESSELWORLDMAPPINS"] = "MAPICONS",
+		["DUNGEONWORLDMAPPINS"] = "MAPICONS",
+		["MEETINGSTONEWORLDMAPPINS"] = "MAPICONS",
+		["FLIGHTWORLDMAPPINS"] = "MAPICONS",
+		["CROSSINGWORLDMAPPINS"] = "MAPICONS",
+		["SPIRITHEALERWORLDMAPPINS"] = "MAPICONS",
+		["CONVERGENCEWORLDMAPPINS"] = "MAPICONS",
+		["LIBRARYBOOKWORLDMAPPINS"] = "MAPICONS",
+		["TOWNPOIS"] = "MAPICONS",
+		["CAPITALPOIS"] = "MAPICONS",
+		["QUESTGIVERWORLDMAPPINS"] = "QUESTS",
+		["QUESTTURNINWORLDMAPPINS"] = "QUESTS",
+		["PARTYMEMBERPINS"] = "SOCIAL",
+		["GUILDMEMBERPINS"] = "SOCIAL",
+		["FRIENDMEMBERPINS"] = "SOCIAL",
+		["CUSTOMMARKERWORLDMAPPINS"] = "SOCIAL",
+	},
 }
 
 MapUtils.PinVisibility = PinVisibility
+function MapUtils:IsModuleEnabled(key)
+	if key == nil then return true end
+	local db = MAUTTAB
+	if type(db) ~= "table" then return true end
+	if key == "INSTANCEMAPS" then
+		if MapUtils.nativeInstanceMaps then return db["DUNGEONMAPS"] ~= false or db["RAIDMAPS"] ~= false end
+		return db["SHOWINSTANCEMAPS"] ~= false
+	end
+
+	return db["MOD_" .. key] ~= false
+end
 function PinVisibility.GetDB()
 	MAUTTAB = MAUTTAB or {}
 
@@ -73,6 +103,8 @@ function MapUtils:IsPinScopeAzeroth(mapID)
 end
 
 function MapUtils:IsPinCategoryEnabled(key)
+	local mod = PinVisibility.moduleKeys[key]
+	if mod ~= nil and not MapUtils:IsModuleEnabled(mod) then return false end
 	local db = MAUTTAB
 	if db == nil then
 		db = {}

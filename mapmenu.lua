@@ -340,7 +340,32 @@ function MapMenu.Create()
 	button:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	button:SetScript("OnClick", function(self)
 		GameTooltip:Hide()
+		if MapUtils.HideUIHelpTip ~= nil then MapUtils:HideUIHelpTip("MapUtilsEditMode") end
 		MapMenu.Show(self)
+	end)
+
+	map:HookScript("OnShow", function()
+		if type(MAUTTAB) ~= "table" or MAUTTAB["PRESETSHOWN"] ~= true or MAUTTAB["EDITMODETIPSHOWN"] == true then return end
+		if MapUtils.ShowUIHelpTip == nil then return end
+		C_Timer.After(0.25, function()
+			if not map:IsShown() or not button:IsVisible() then return end
+			if MAUTTAB["EDITMODETIPSHOWN"] == true then return end
+			if MapUtils.IsMapEditMode ~= nil and MapUtils:IsMapEditMode() then return end
+			MapUtils:ShowUIHelpTip({
+				["key"] = "MapUtilsEditMode",
+				["target"] = button,
+				["db"] = MAUTTAB,
+				["dbKey"] = "EDITMODETIPSHOWN",
+				["title"] = "LID_EDITMODETIPTITLE",
+				["text"] = "LID_EDITMODETIPTEXT",
+				["actionLabel"] = "LID_TRYEDITMODE",
+				["point"] = "BOTTOM",
+				["width"] = 270,
+				["onAction"] = function()
+					if MapUtils.SetMapEditMode ~= nil then MapUtils:SetMapEditMode(true) end
+				end,
+			})
+		end)
 	end)
 end
 

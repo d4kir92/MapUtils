@@ -3539,6 +3539,13 @@ end
 
 local function UpdateMinimapPins()
 	local state = MapUtils.MinimapState
+	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPICONS") then
+		HideAll(minimapPins)
+		if state.updater ~= nil then state.updater:Hide() end
+
+		return
+	end
+
 	local mapID = C_Map.GetBestMapForUnit("player")
 	local wx, wy = UnitPosition("player")
 	local facing = GetPlayerFacing ~= nil and GetPlayerFacing() or 0
@@ -4173,7 +4180,7 @@ function MapUtils:HookWaypointDistance()
 
 	local updating = false
 	local function UpdateDistance()
-		if updating or MapUtils:GetConfig("WAYPOINTDISTANCE", "METERS") == "YARDS" then return end
+		if updating or (MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("QUESTS")) or MapUtils:GetConfig("WAYPOINTDISTANCE", "METERS") == "YARDS" then return end
 		if MapUtils.IsInstancePositionScanning ~= nil and MapUtils:IsInstancePositionScanning() then return end
 		local original = text:GetText()
 		if issecretvalue and issecretvalue(original) then return end
@@ -4381,7 +4388,7 @@ end
 
 function MapUtils:UpdateWaypointPinBadge()
 	local badge = PinCache.waypointBadge
-	if not MapUtils:GetConfig("WAYPOINTPINICON", true) or (MapUtils.IsInstancePositionScanning ~= nil and MapUtils:IsInstancePositionScanning()) then
+	if (MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("QUESTS")) or not MapUtils:GetConfig("WAYPOINTPINICON", true) or (MapUtils.IsInstancePositionScanning ~= nil and MapUtils:IsInstancePositionScanning()) then
 		PinCache.SetBlizzardWaypointIconHidden(false)
 		if badge ~= nil then badge:Hide() end
 
@@ -4468,6 +4475,7 @@ local function FixSuperTrackedFrame()
 	if frame.UpdateAlpha == nil then return true end
 
 	local function ComputeForceAlpha()
+		if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("QUESTS") then return false end
 		if not MapUtils:IsWaypointTracked() and not MapUtils:GetConfig("ALWAYSSHOWWAYPOINT", false) then return false end
 		if C_Navigation == nil or C_Navigation.GetDistance == nil then return false end
 		local distance = C_Navigation.GetDistance() or 0
@@ -4512,7 +4520,7 @@ local function FixSuperTrackedFrame()
 					forceState.time = -1
 					fadeAlpha = 0
 					if self:GetAlpha() ~= 0 then self:SetAlpha(0) end
-				elseif type(MAUTTAB) ~= "table" or MAUTTAB["WAYPOINTFADE"] ~= false then
+				elseif (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("QUESTS")) and (type(MAUTTAB) ~= "table" or MAUTTAB["WAYPOINTFADE"] ~= false) then
 					local hidden = IsBlizzardHidden(self)
 					local target
 					if PinCache.waypointBadgeActive then

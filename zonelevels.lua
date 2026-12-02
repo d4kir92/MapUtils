@@ -326,9 +326,10 @@ end
 
 function ZoneInfo.GetZoneContent(mapID, x, y)
 	mapID = mapID or WorldMapFrame:GetMapID()
-	local levelsOn = MapUtils:GetConfig("ZONELEVELS", true) == true
-	local recOn = MapUtils:GetConfig("ZONERECLEVELS", true) == true
-	local fishingOn = MapUtils:GetConfig("FISHINGLEVELS", true) == true
+	local modOn = MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("MAPWINDOW")
+	local levelsOn = modOn and MapUtils:GetConfig("ZONELEVELS", true) == true
+	local recOn = modOn and MapUtils:GetConfig("ZONERECLEVELS", true) == true
+	local fishingOn = modOn and MapUtils:GetConfig("FISHINGLEVELS", true) == true
 	local zoneID = mapID and ZoneInfo.GetZoneID(mapID, x, y)
 	local title = ZoneInfo.GetTitle(zoneID, levelsOn)
 	local areaName = zoneID and ZoneInfo.GetAreaName(mapID, zoneID, x, y)
@@ -442,7 +443,8 @@ function ZoneInfo.Update()
 	local container = WorldMapFrame.ScrollContainer
 	quick.cursorX, quick.cursorY, quick.mapID, quick.label, quick.name, quick.time = cursorX, cursorY, mapID, labelInfo, labelName, now
 	local x, y = ZoneInfo.CursorPosition()
-	local changed = ZoneInfo.Changed(mapID, container ~= nil and container:IsMouseOver(), x, y, labelInfo or false, labelName or false, MapUtils.IsMapEditMode ~= nil and MapUtils:IsMapEditMode() or false, MapUtils:GetConfig("ZONELEVELS", true), MapUtils:GetConfig("ZONERECLEVELS", true), MapUtils:GetConfig("FISHINGLEVELS", true), MapUtils:GetConfig("LEGACYPROGRESS", true), MapUtils.GetLegacyProgressVersion ~= nil and MapUtils:GetLegacyProgressVersion() or 0)
+	local modOn = MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("MAPWINDOW")
+	local changed = ZoneInfo.Changed(mapID, container ~= nil and container:IsMouseOver(), x, y, labelInfo or false, labelName or false, MapUtils.IsMapEditMode ~= nil and MapUtils:IsMapEditMode() or false, modOn and MapUtils:GetConfig("ZONELEVELS", true), modOn and MapUtils:GetConfig("ZONERECLEVELS", true), modOn and MapUtils:GetConfig("FISHINGLEVELS", true), modOn and MapUtils:GetConfig("LEGACYPROGRESS", true), MapUtils.GetLegacyProgressVersion ~= nil and MapUtils:GetLegacyProgressVersion() or 0)
 	if not changed and ZoneInfo.key ~= nil then return end
 	local title, body = ZoneInfo.GetLabelContent()
 	local zoneID = nil

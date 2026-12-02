@@ -97,7 +97,7 @@ function MapUtils:CanShowGatherNodes()
 end
 
 function GatherNodes.IsEnabled()
-	return (GatherNodes.CanScan() or GatherNodes.UsesBlips()) and MapUtils:GetConfig(GatherNodes.optionKey, true) == true
+	return (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("MAPICONS")) and (GatherNodes.CanScan() or GatherNodes.UsesBlips()) and MapUtils:GetConfig(GatherNodes.optionKey, true) == true
 end
 
 function GatherNodes.IsController()

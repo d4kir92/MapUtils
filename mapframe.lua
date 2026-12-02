@@ -36,6 +36,7 @@ function MapUtils:GetCursorUi()
 	return x / s, y / s
 end
 local function IsEnabled(key)
+	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPWINDOW") then return false end
 	return type(MAUTTAB) ~= "table" or MAUTTAB[key] ~= false
 end
 
@@ -1153,9 +1154,9 @@ if frame ~= nil then
 	fader = MapUtils:CreateMoveFader(
 		frame,
 		{
-			["isEnabled"] = function() return PlayerMovementFrameFader ~= nil or (type(MAUTTAB) == "table" and MAUTTAB["WORLDMAPFADE"] ~= false) end,
+			["isEnabled"] = function() return PlayerMovementFrameFader ~= nil or ((MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("MAPWINDOW")) and type(MAUTTAB) == "table" and MAUTTAB["WORLDMAPFADE"] ~= false) end,
 			["getOpacity"] = function()
-				if type(MAUTTAB) ~= "table" or MAUTTAB["WORLDMAPFADE"] == false then return 100 end
+				if (MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPWINDOW")) or type(MAUTTAB) ~= "table" or MAUTTAB["WORLDMAPFADE"] == false then return 100 end
 
 				return MAUTTAB["WORLDMAPFADEOPACITY"]
 			end,
@@ -1392,6 +1393,7 @@ MapUtils.smoothZoomTaintFree = SmoothZoom.taintFree
 function MapUtils:IsOneMap()
 	if type(MAUTTAB) ~= "table" then return false end
 	if MAUTTAB["ONEMAP"] == nil then MAUTTAB["ONEMAP"] = true end
+	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPWINDOW") then return false end
 
 	return MAUTTAB["ONEMAP"] == true
 end

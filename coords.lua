@@ -19,6 +19,7 @@ function MapUtils:IsCoordsOptionEnabled(cvar)
 end
 
 local function IsEnabled(key)
+	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPWINDOW") then return false end
 	return MapUtils:IsCoordsOptionEnabled(key)
 end
 
@@ -27,7 +28,7 @@ local function ReadOptions()
 	local now = GetTime()
 	if now - state.optionsTime < state.optionsInterval then return end
 	state.optionsTime = now
-	local enabled = true
+	local enabled = MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("MAPWINDOW")
 	local cursorOn = IsEnabled("worldMapShowCursorCoords")
 	local playerOn = IsEnabled("worldMapShowPlayerCoords")
 	local tenths = IsEnabled("coordsByTenths")
@@ -47,7 +48,8 @@ end
 local function RefreshWidget()
 	local widget = updater.widget
 	local editing = MapUtils.IsMapEditMode ~= nil and MapUtils:IsMapEditMode()
-	local shown = state.widget and (state.playerOn or state.cursorOn or editing)
+	local visible = widget.element == nil or MapUtils.IsMapEditElementVisible == nil or MapUtils:IsMapEditElementVisible(widget.element)
+	local shown = state.widget and visible and (state.playerOn or state.cursorOn or editing)
 	widget:SetShown(shown == true)
 	if not shown then return end
 	local vertical = widget.element ~= nil and MapUtils.GetMapEditOrientation ~= nil and MapUtils:GetMapEditOrientation(widget.element) == "VERTICAL"
