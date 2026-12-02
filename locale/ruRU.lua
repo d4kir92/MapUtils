@@ -279,6 +279,8 @@ MapUtils:AddTrans("ruRU", "LID_QUESTMENUTRACKVIEWEDZONECURRENT", "Отслежи
 MapUtils:AddTrans("ruRU", "LID_QUESTMENUUNTRACKALL", "Снять отслеживание со всех заданий")
 MapUtils:AddTrans("ruRU", "LID_QUESTMOREINFO", "Подробнее о задании")
 MapUtils:AddTrans("ruRU", "LID_QUESTNEXT", "Следующие задания")
+MapUtils:AddTrans("ruRU", "LID_QUESTPREQUESTDUNGEON", "Пре-квест подземелья")
+MapUtils:AddTrans("ruRU", "LID_QUESTPREQUESTRAID", "Пре-квест рейда")
 MapUtils:AddTrans("ruRU", "LID_QUESTREPUTATION", "Репутация")
 MapUtils:AddTrans("ruRU", "LID_QUESTREWARD", "Награда")
 MapUtils:AddTrans("ruRU", "LID_QUESTS", "Задания")

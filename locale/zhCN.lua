@@ -279,6 +279,8 @@ MapUtils:AddTrans("zhCN", "LID_QUESTMENUTRACKVIEWEDZONECURRENT", "仅追踪查�
 MapUtils:AddTrans("zhCN", "LID_QUESTMENUUNTRACKALL", "取消追踪所有任务")
 MapUtils:AddTrans("zhCN", "LID_QUESTMOREINFO", "更多任务详情")
 MapUtils:AddTrans("zhCN", "LID_QUESTNEXT", "后续任务")
+MapUtils:AddTrans("zhCN", "LID_QUESTPREQUESTDUNGEON", "地下城前置任务")
+MapUtils:AddTrans("zhCN", "LID_QUESTPREQUESTRAID", "团队副本前置任务")
 MapUtils:AddTrans("zhCN", "LID_QUESTREPUTATION", "声望")
 MapUtils:AddTrans("zhCN", "LID_QUESTREWARD", "奖励")
 MapUtils:AddTrans("zhCN", "LID_QUESTS", "任务")

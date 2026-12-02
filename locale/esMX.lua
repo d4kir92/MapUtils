@@ -279,6 +279,8 @@ MapUtils:AddTrans("esMX", "LID_QUESTMENUTRACKVIEWEDZONECURRENT", "Seguir solo la
 MapUtils:AddTrans("esMX", "LID_QUESTMENUUNTRACKALL", "Dejar de seguir todas las misiones")
 MapUtils:AddTrans("esMX", "LID_QUESTMOREINFO", "Más detalles de la misión")
 MapUtils:AddTrans("esMX", "LID_QUESTNEXT", "Misiones siguientes")
+MapUtils:AddTrans("esMX", "LID_QUESTPREQUESTDUNGEON", "Misión previa de calabozo")
+MapUtils:AddTrans("esMX", "LID_QUESTPREQUESTRAID", "Misión previa de banda")
 MapUtils:AddTrans("esMX", "LID_QUESTREPUTATION", "Reputación")
 MapUtils:AddTrans("esMX", "LID_QUESTREWARD", "Recompensa")
 MapUtils:AddTrans("esMX", "LID_QUESTS", "Misiones")

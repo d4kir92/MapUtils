@@ -279,6 +279,8 @@ MapUtils:AddTrans("enUS", "LID_QUESTMENUTRACKVIEWEDZONECURRENT", "Track only vie
 MapUtils:AddTrans("enUS", "LID_QUESTMENUUNTRACKALL", "Untrack all quests")
 MapUtils:AddTrans("enUS", "LID_QUESTMOREINFO", "More quest details")
 MapUtils:AddTrans("enUS", "LID_QUESTNEXT", "Follow-up quests")
+MapUtils:AddTrans("enUS", "LID_QUESTPREQUESTDUNGEON", "Dungeon pre-quest")
+MapUtils:AddTrans("enUS", "LID_QUESTPREQUESTRAID", "Raid pre-quest")
 MapUtils:AddTrans("enUS", "LID_QUESTREPUTATION", "Reputation")
 MapUtils:AddTrans("enUS", "LID_QUESTREWARD", "Reward")
 MapUtils:AddTrans("enUS", "LID_QUESTS", "Quests")

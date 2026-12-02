@@ -39,6 +39,11 @@ local COLLECT_DELAY = 0.5
 local CATEGORY_KEYS = {"QUESTGIVEREVENT", "QUESTGIVERDAILY", "QUESTGIVERREP"}
 local CATEGORY_TAGS = {"LID_QUESTTAGEVENT", "LID_QUESTTAGDAILY", "LID_QUESTTAGREP"}
 local INSTANCE_TAGS = {"LID_QUESTTAGDUNGEON", "LID_QUESTTAGRAID"}
+local PREQUEST_TAGS = {"LID_QUESTPREQUESTDUNGEON", "LID_QUESTPREQUESTRAID"}
+local PREQUEST_RING_COLORS = {
+	[1] = {0.4, 0.88, 1},
+	[2] = {0.3, 0.85, 0.21}
+}
 local SKILL_SPELLS = {
 	[129] = 3273,
 	[164] = 2018,
@@ -635,6 +640,38 @@ function QG.GetColoredTitle(questID, quest)
 	return title, nil
 end
 
+QG.chainKindCache = {}
+function QG.GetChainInstanceKind(questID, quest)
+	if quest == nil then quest = INFO[questID] end
+	if quest == nil then return 0 end
+	if MapUtils:GetQuestInstanceKind(questID, quest, true) ~= nil then return 0 end
+	local cached = QG.chainKindCache[questID]
+	if cached ~= nil then return cached end
+	local best = 0
+	local nextID = quest[18]
+	local seen = {
+		[questID] = true
+	}
+
+	while nextID and INFO[nextID] and not seen[nextID] do
+		seen[nextID] = true
+		local nextQuest = INFO[nextID]
+		local kind = MapUtils:GetQuestInstanceKind(nextID, nextQuest, true)
+		if kind == 2 then
+			best = 2
+			break
+		elseif kind == 1 then
+			best = 1
+		end
+
+		nextID = nextQuest[18]
+	end
+
+	QG.chainKindCache[questID] = best
+
+	return best
+end
+
 function QG.GetXP(quest)
 	local data = quest[19]
 	if type(data) ~= "table" then return 0 end
@@ -781,7 +818,15 @@ function QG.AddQuestLines(quests)
 		local levelLabel = titleColor and format("%s[|r%d%s]|r", titleColor, level, titleColor) or format("[%d]", level)
 		local tag = ""
 		local instanceKind = MapUtils:GetQuestInstanceKind(questID, quest, true)
-		if instanceKind then tag = " |cff9d9d9d(" .. MapUtils:Trans(INSTANCE_TAGS[instanceKind]) .. ")|r" end
+		if instanceKind then
+			tag = " |cff9d9d9d(" .. MapUtils:Trans(INSTANCE_TAGS[instanceKind]) .. ")|r"
+		else
+			local chainKind = QG.GetChainInstanceKind(questID, quest)
+			if chainKind > 0 then
+				local preColor = chainKind == 2 and MapUtils.QUEST_RAID_COLOR or MapUtils.QUEST_DUNGEON_COLOR
+				tag = " " .. preColor .. "(" .. MapUtils:Trans(PREQUEST_TAGS[chainKind]) .. ")|r"
+			end
+		end
 		if QG.IsPvP(questID, quest) then tag = tag .. " |cff9d9d9d(" .. MapUtils:Trans("LID_QUESTTAGPVP") .. ")|r" end
 		local category = quest[5] or (repeatable and 3)
 		if category then tag = tag .. " |cff9d9d9d(" .. MapUtils:Trans(CATEGORY_TAGS[category]) .. ")|r" end
@@ -954,6 +999,20 @@ function QG.GetWaypointLevel()
 	return manager:GetValidFrameLevel("PIN_FRAME_LEVEL_WAYPOINT_LOCATION")
 end
 
+function QG.ApplyRingColor(pin)
+	local kind = not pin.tracked and pin.ringKind or 0
+	local color = PREQUEST_RING_COLORS[kind]
+	for _, texture in ipairs({pin.normal, pin.pushed}) do
+		if color ~= nil then
+			if texture.SetDesaturated then texture:SetDesaturated(true) end
+			texture:SetVertexColor(color[1], color[2], color[3], 1)
+		else
+			if texture.SetDesaturated then texture:SetDesaturated(false) end
+			texture:SetVertexColor(1, 1, 1, 1)
+		end
+	end
+end
+
 function QG.UpdateStyle(pin, trackedKey)
 	local tracked = false
 	if trackedKey ~= nil and pin.cluster ~= nil then
@@ -968,10 +1027,13 @@ function QG.UpdateStyle(pin, trackedKey)
 	end
 
 	if pin:GetFrameLevel() ~= level then pin:SetFrameLevel(level) end
-	if pin.tracked == tracked then return tracked end
-	pin.tracked = tracked
-	QG.SetAtlas(pin.normal, tracked and CIRCLE_TRACKED or CIRCLE_NORMAL)
-	QG.SetAtlas(pin.pushed, tracked and CIRCLE_TRACKED_PUSHED or CIRCLE_PUSHED)
+	if pin.tracked ~= tracked then
+		pin.tracked = tracked
+		QG.SetAtlas(pin.normal, tracked and CIRCLE_TRACKED or CIRCLE_NORMAL)
+		QG.SetAtlas(pin.pushed, tracked and CIRCLE_TRACKED_PUSHED or CIRCLE_PUSHED)
+	end
+
+	QG.ApplyRingColor(pin)
 
 	return tracked
 end
@@ -1073,6 +1135,21 @@ function QG.GetClusterStartPriority(cluster)
 				local priority = kind == 3 and 5 or kind == 2 and 4 or kind == 1 and 3 or (quest and QG.IsRepeatable(questID, quest) and 1 or 2)
 				if priority > best then best = priority end
 				if best == 5 then return 5 end
+			end
+		end
+	end
+
+	return best
+end
+
+function QG.GetClusterChainInstanceKind(cluster)
+	local best = 0
+	for _, spot in ipairs(cluster.spots) do
+		if spot.quests ~= nil then
+			for _, questID in ipairs(spot.quests) do
+				local kind = QG.GetChainInstanceKind(questID, INFO[questID])
+				if kind > best then best = kind end
+				if best == 2 then return 2 end
 			end
 		end
 	end
@@ -1182,6 +1259,7 @@ function QG.Layout(canvas)
 
 		pin.cluster = cluster
 		local turnInKind = QG.GetClusterTurnInKind(cluster)
+		local ringKind = 0
 		if turnInKind ~= nil then
 			if turnInKind == 3 then
 				QG.SetPinIcon(pin, nil, MapUtils.QUEST_RAID_TURNIN_ICON)
@@ -1200,12 +1278,18 @@ function QG.Layout(canvas)
 				QG.SetPinIcon(pin, nil, MapUtils.QUEST_DUNGEON_START_ICON)
 			elseif priority == 3 then
 				QG.SetPinIcon(pin, nil, MapUtils.QUEST_PVP_START_ICON)
+				ringKind = QG.GetClusterChainInstanceKind(cluster)
 			elseif priority == 1 then
 				QG.SetPinIcon(pin, REPEATABLE_ATLAS, REPEATABLE_FILE)
+				ringKind = QG.GetClusterChainInstanceKind(cluster)
 			else
 				QG.SetPinIcon(pin, ICON_ATLAS, ICON_FILE)
+				ringKind = QG.GetClusterChainInstanceKind(cluster)
 			end
 		end
+
+		pin.ringKind = ringKind
+		QG.ApplyRingColor(pin)
 		pin:SetSize(size, size)
 		local circle = size * CIRCLE_SCALE
 		pin.normal:SetSize(circle, circle)

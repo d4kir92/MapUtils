@@ -279,6 +279,8 @@ MapUtils:AddTrans("koKR", "LID_QUESTMENUTRACKVIEWEDZONECURRENT", "보고 있는 
 MapUtils:AddTrans("koKR", "LID_QUESTMENUUNTRACKALL", "모든 퀘스트 추적 해제")
 MapUtils:AddTrans("koKR", "LID_QUESTMOREINFO", "퀘스트 상세 정보")
 MapUtils:AddTrans("koKR", "LID_QUESTNEXT", "후속 퀘스트")
+MapUtils:AddTrans("koKR", "LID_QUESTPREQUESTDUNGEON", "던전 선행 퀘스트")
+MapUtils:AddTrans("koKR", "LID_QUESTPREQUESTRAID", "공격대 선행 퀘스트")
 MapUtils:AddTrans("koKR", "LID_QUESTREPUTATION", "평판")
 MapUtils:AddTrans("koKR", "LID_QUESTREWARD", "보상")
 MapUtils:AddTrans("koKR", "LID_QUESTS", "퀘스트")

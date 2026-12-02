@@ -279,6 +279,8 @@ MapUtils:AddTrans("frFR", "LID_QUESTMENUTRACKVIEWEDZONECURRENT", "Suivre uniquem
 MapUtils:AddTrans("frFR", "LID_QUESTMENUUNTRACKALL", "Ne plus suivre aucune quête")
 MapUtils:AddTrans("frFR", "LID_QUESTMOREINFO", "Plus de détails sur la quête")
 MapUtils:AddTrans("frFR", "LID_QUESTNEXT", "Quêtes suivantes")
+MapUtils:AddTrans("frFR", "LID_QUESTPREQUESTDUNGEON", "Pré-quête de donjon")
+MapUtils:AddTrans("frFR", "LID_QUESTPREQUESTRAID", "Pré-quête de raid")
 MapUtils:AddTrans("frFR", "LID_QUESTREPUTATION", "Réputation")
 MapUtils:AddTrans("frFR", "LID_QUESTREWARD", "Récompense")
 MapUtils:AddTrans("frFR", "LID_QUESTS", "Quêtes")

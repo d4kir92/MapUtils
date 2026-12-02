@@ -279,6 +279,8 @@ MapUtils:AddTrans("deDE", "LID_QUESTMENUTRACKVIEWEDZONECURRENT", "Nur angezeigte
 MapUtils:AddTrans("deDE", "LID_QUESTMENUUNTRACKALL", "Alle Quests nicht mehr verfolgen")
 MapUtils:AddTrans("deDE", "LID_QUESTMOREINFO", "Weitere Questdetails")
 MapUtils:AddTrans("deDE", "LID_QUESTNEXT", "Folgequests")
+MapUtils:AddTrans("deDE", "LID_QUESTPREQUESTDUNGEON", "Dungeon-Vorquest")
+MapUtils:AddTrans("deDE", "LID_QUESTPREQUESTRAID", "Schlachtzug-Vorquest")
 MapUtils:AddTrans("deDE", "LID_QUESTREPUTATION", "Ruf")
 MapUtils:AddTrans("deDE", "LID_QUESTREWARD", "Belohnung")
 MapUtils:AddTrans("deDE", "LID_QUESTS", "Quests")

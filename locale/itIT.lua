@@ -279,6 +279,8 @@ MapUtils:AddTrans("itIT", "LID_QUESTMENUTRACKVIEWEDZONECURRENT", "Traccia solo l
 MapUtils:AddTrans("itIT", "LID_QUESTMENUUNTRACKALL", "Smetti di tracciare tutte le missioni")
 MapUtils:AddTrans("itIT", "LID_QUESTMOREINFO", "Altri dettagli della missione")
 MapUtils:AddTrans("itIT", "LID_QUESTNEXT", "Missioni successive")
+MapUtils:AddTrans("itIT", "LID_QUESTPREQUESTDUNGEON", "Missione preliminare spedizione")
+MapUtils:AddTrans("itIT", "LID_QUESTPREQUESTRAID", "Missione preliminare incursione")
 MapUtils:AddTrans("itIT", "LID_QUESTREPUTATION", "Reputazione")
 MapUtils:AddTrans("itIT", "LID_QUESTREWARD", "Ricompensa")
 MapUtils:AddTrans("itIT", "LID_QUESTS", "Missioni")
