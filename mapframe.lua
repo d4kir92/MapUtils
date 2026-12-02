@@ -1660,6 +1660,65 @@ function SmoothZoom.RescaleUnitPin(pin, scale)
 	if pin.SetPlayerPingScale ~= nil then pin:SetPlayerPingScale(0.65 / scale) end
 end
 
+SmoothZoom.blobFade = 1
+SmoothZoom.blobsFaded = false
+function SmoothZoom.SetQuestBlobAlpha(container, alpha)
+	local inCombat = InCombatLockdown()
+	local function ApplyAlpha(obj)
+		if obj == nil or (obj.DrawBlob == nil and obj.SetBorderScalar == nil) then return end
+		if obj.IsForbidden ~= nil and obj:IsForbidden() then return end
+		if inCombat and obj.IsProtected ~= nil and obj:IsProtected() then return end
+		if obj:GetAlpha() ~= alpha then obj:SetAlpha(alpha) end
+	end
+
+	if frame ~= nil and frame.pinPools ~= nil then
+		for _, pool in pairs(frame.pinPools) do
+			for pin in pool:EnumerateActive() do
+				ApplyAlpha(pin)
+			end
+		end
+	end
+
+	local canvas = container ~= nil and container.Child or nil
+	if canvas ~= nil and canvas.GetChildren ~= nil then
+		local children = {canvas:GetChildren()}
+		for i = 1, #children do
+			ApplyAlpha(children[i])
+		end
+	end
+end
+
+function SmoothZoom.UpdateQuestBlobs(container, elapsed, zooming)
+	if zooming then
+		local mapID = container ~= nil and container.mapID or nil
+		if not SmoothZoom.blobsFaded or SmoothZoom.blobMapID ~= mapID then
+			SmoothZoom.blobFade = 0
+			SmoothZoom.blobsFaded = true
+			SmoothZoom.blobMapID = mapID
+			SmoothZoom.SetQuestBlobAlpha(container, 0)
+		end
+
+		return
+	end
+
+	if not SmoothZoom.blobsFaded then return end
+	local alpha = math.min(1, (SmoothZoom.blobFade or 0) + (elapsed or 0) / 0.15)
+	SmoothZoom.blobFade = alpha
+	SmoothZoom.SetQuestBlobAlpha(container, alpha)
+	if alpha >= 1 then
+		SmoothZoom.blobsFaded = false
+		SmoothZoom.blobMapID = nil
+	end
+end
+
+function SmoothZoom.RestoreQuestBlobs(container)
+	if not SmoothZoom.blobsFaded then return end
+	SmoothZoom.blobFade = 1
+	SmoothZoom.blobsFaded = false
+	SmoothZoom.blobMapID = nil
+	SmoothZoom.SetQuestBlobAlpha(container, 1)
+end
+
 function SmoothZoom.RescaleExternalPin(pin, parent, parentW, parentH, scale, zoomPercent, globalPinScale)
 	local pinScale = (1 / scale) * Lerp(pin.startScale, pin.endScale, Clamp((pin.scaleFactor or 1) * zoomPercent, 0, 1))
 	if pin.IsIgnoringGlobalPinScale ~= nil and not pin:IsIgnoringGlobalPinScale() then pinScale = pinScale * globalPinScale end
@@ -2604,6 +2663,7 @@ function SmoothZoom.OnUpdate(container, elapsed)
 		if panning or SmoothZoom.anim ~= nil then
 			SmoothZoom.center = nil
 		else
+			SmoothZoom.UpdateQuestBlobs(container, elapsed, true)
 			SmoothZoom.StepCenter(container, elapsed)
 
 			return
@@ -2611,11 +2671,13 @@ function SmoothZoom.OnUpdate(container, elapsed)
 	end
 
 	if SmoothZoom.anim ~= nil then
+		SmoothZoom.UpdateQuestBlobs(container, elapsed, true)
 		SmoothZoom.Step(container, elapsed)
 
 		return
 	end
 
+	SmoothZoom.UpdateQuestBlobs(container, elapsed, false)
 	if SmoothZoom.blizzScalePending then
 		SmoothZoom.blizzScalePending = nil
 		SmoothZoom.lastBlizzScaleTime = GetTime()
@@ -3280,6 +3342,7 @@ if frame ~= nil and WheelZoom.container ~= nil then
 		MapView.pending = nil
 		MapView.Save()
 		SmoothZoom.view = nil
+		SmoothZoom.RestoreQuestBlobs(WheelZoom.container)
 	end)
 
 	frame:HookScript("OnShow", MapView.Restore)
