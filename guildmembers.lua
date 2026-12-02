@@ -19,6 +19,7 @@ local Guild = MapUtils:CreateGuildMap({
 		if MapUtils.IsZoneDetailMap ~= nil and MapUtils.GetZoneDetailSpace ~= nil and MapUtils:IsZoneDetailMap(mapID) then return MapUtils:GetZoneDetailSpace(mapID) end
 	end,
 	setPinScale = function(pin, scale) if MapUtils.SetCanvasPinScale ~= nil then MapUtils:SetCanvasPinScale(pin, scale) end end,
+	getPinSizeFactor = function(kind) return MapUtils:GetPinSizeFactor(kind == "friend" and "FRIENDMEMBERPINS" or "GUILDMEMBERPINS") end,
 	getFriends = function() return MapUtils.FriendMembers ~= nil and MapUtils.FriendMembers.members or nil end,
 	isFriend = function(name) return MapUtils.FriendMembers ~= nil and MapUtils.FriendMembers.online[name] ~= nil end,
 	friendLabel = function() return MapUtils:Trans("LID_FRIEND") end,

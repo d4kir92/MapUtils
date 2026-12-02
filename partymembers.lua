@@ -439,7 +439,8 @@ end
 
 function Party.GetDotSize()
 	local guild = MapUtils.GuildMembers
-	local scale = 1.176 * (MapUtils.GetInstancePinSize ~= nil and MapUtils:GetInstancePinSize() or 1)
+	local factor = MapUtils.GetPinSizeFactor ~= nil and MapUtils:GetPinSizeFactor("PARTYMEMBERPINS") or 1
+	local scale = 1.8816 * factor
 	if guild == nil or guild.dotSize == nil then return DOT_SIZE * scale end
 	if guild.levelDotSize ~= nil and guild.GetConfig ~= nil and guild.GetConfig("GUILDMEMBERLEVEL", false) then return guild.levelDotSize * scale end
 	return guild.dotSize * scale

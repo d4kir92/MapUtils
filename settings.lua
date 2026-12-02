@@ -936,9 +936,9 @@ local function AddPinEnabled(key, refresh, label, added, icon)
 	end, label or "LID_WORLDMAPPINS", added, icon)
 end
 
-local function AddPinSize(key, refresh)
+local function AddPinSize(key, refresh, added)
 	local pv = MapUtils.PinVisibility
-	local slider = AddSlider(key .. "_SIZE", MapUtils:GetPinSizeDefault(key), pv.sizeMin, pv.sizeMax, pv.sizeStep, refresh, "LID_PINSIZE", "2026-11-13", true)
+	local slider = AddSlider(key .. "_SIZE", MapUtils:GetPinSizeDefault(key), pv.sizeMin, pv.sizeMax, pv.sizeStep, refresh, "LID_PINSIZE", added or "2026-11-13", true)
 	Requires(slider, key .. "_ENABLED")
 
 	return slider
@@ -1611,12 +1611,16 @@ function MapUtils:InitSetting()
 	AddCategory("SOCIAL", 1, nil, ADDED_1202, "LID_MODSOCIALDESC", MakeModuleToggle("SOCIAL"))
 	if MapUtils.RefreshPartyMembers then
 		AddCategory("SOCIALPARTY", 2, "LID_PARTYWIDGET", "2026-11-28")
-		AddTooltip(AddPinEnabled("PARTYMEMBERPINS", function() MapUtils:RefreshPartyMembers() end, "LID_PARTYMEMBERPINS", "2026-11-28"), "LID_PARTYMEMBERPINS", "LID_PARTYMEMBERPINSDESC")
+		local refreshParty = function() MapUtils:RefreshPartyMembers() end
+		AddTooltip(AddPinEnabled("PARTYMEMBERPINS", refreshParty, "LID_PARTYMEMBERPINS", "2026-11-28"), "LID_PARTYMEMBERPINS", "LID_PARTYMEMBERPINSDESC")
+		AddPinSize("PARTYMEMBERPINS", refreshParty, ADDED_1202)
 	end
 	if MapUtils.RefreshGuildMembers then
 		AddCategory("SOCIALGUILD", 2, "LID_GUILDMEMBERS", "2026-10-29")
-		local guildPins = AddPinEnabled("GUILDMEMBERPINS", function() MapUtils:RefreshGuildMembers() end, "LID_GUILDMEMBERPINS", "2026-10-29")
+		local refreshGuild = function() MapUtils:RefreshGuildMembers() end
+		local guildPins = AddPinEnabled("GUILDMEMBERPINS", refreshGuild, "LID_GUILDMEMBERPINS", "2026-10-29")
 		AddTooltip(guildPins, "LID_GUILDMEMBERPINS", "LID_GUILDMEMBERPINSDESC")
+		AddPinSize("GUILDMEMBERPINS", refreshGuild, ADDED_1202)
 		for _, key in ipairs({"GUILDMEMBERLEVEL", "GUILDMEMBERNAME", "GUILDMEMBERSHARE", "GUILDMEMBERZONES"}) do
 			local default = key == "GUILDMEMBERSHARE" or key == "GUILDMEMBERZONES"
 			local control = AddCheckbox(key, default, function()
@@ -1632,6 +1636,7 @@ function MapUtils:InitSetting()
 		AddCategory("SOCIALFRIENDS", 2, "LID_FRIENDMEMBERS", "2026-11-18")
 		local refreshFriends = function() MapUtils:RefreshFriendMembers() end
 		AddTooltip(AddPinEnabled("FRIENDMEMBERPINS", refreshFriends, "LID_FRIENDMEMBERPINS", "2026-11-18"), "LID_FRIENDMEMBERPINS", "LID_FRIENDMEMBERPINSDESC")
+		AddPinSize("FRIENDMEMBERPINS", refreshFriends, ADDED_1202)
 		AddTooltip(AddCheckbox("FRIENDMEMBERSHARE", true, refreshFriends, nil, "2026-11-18"), "LID_FRIENDMEMBERSHARE", "LID_FRIENDMEMBERSHAREDESC")
 	end
 	if MapUtils.RefreshCustomMarkers then
