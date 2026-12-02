@@ -2811,7 +2811,7 @@ end
 local function PiersEnabled(worldMap)
 	if worldMap then return MapUtils:IsPinShownOnMap("WORLDMAPPINS", true) end
 
-	return MapUtils:GetConfig("MINIMAPPINS", true) == true
+	return (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("PIERS")) and MapUtils:GetConfig("MINIMAPPINS", true) == true
 end
 
 function PinCache.IsOpenMapStitched()
@@ -2821,19 +2821,19 @@ end
 local function DungeonsEnabled(worldMap)
 	if worldMap then return not PinCache.IsOpenMapStitched() and MapUtils:IsPinShownOnMap("DUNGEONWORLDMAPPINS", true) end
 
-	return MapUtils:GetConfig("DUNGEONMINIMAPPINS", true) == true
+	return (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("DUNGEONS")) and MapUtils:GetConfig("DUNGEONMINIMAPPINS", true) == true
 end
 
 local function FlightsEnabled(worldMap)
 	if worldMap then return MapUtils:IsPinShownOnMap("FLIGHTWORLDMAPPINS", true) end
 
-	return MapUtils:GetConfig("FLIGHTMINIMAPPINS", true) == true
+	return (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("FLIGHTPOINTS")) and MapUtils:GetConfig("FLIGHTMINIMAPPINS", true) == true
 end
 
 local function MeetingStonesEnabled(worldMap)
 	if worldMap then return not PinCache.IsOpenMapStitched() and MapUtils:IsPinShownOnMap("MEETINGSTONEWORLDMAPPINS", true) end
 
-	return MapUtils:GetConfig("MEETINGSTONEMINIMAPPINS", true) == true
+	return (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("MEETINGSTONES")) and MapUtils:GetConfig("MEETINGSTONEMINIMAPPINS", true) == true
 end
 
 local function CrossingsEnabled()
@@ -3509,7 +3509,7 @@ local minimapList = nil
 local minimapSpiritHealers = nil
 local minimapConvergences = nil
 local function GetMinimapList(mapID, piersOn, dungeonsOn, flightsOn, meetingStonesOn)
-	local spiritHealersOn = MapUtils:IsForever() and MapUtils:GetConfig("SPIRITHEALERMINIMAPPINS", false) == true
+	local spiritHealersOn = MapUtils:IsForever() and (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("SPIRITHEALERS")) and MapUtils:GetConfig("SPIRITHEALERMINIMAPPINS", false) == true
 	local convergencesOn = MapUtils.ConvergencePinsEnabled ~= nil and MapUtils:ConvergencePinsEnabled(false)
 	local libraryBooksOn = MapUtils.LibraryBookPinsEnabled ~= nil and MapUtils:LibraryBookPinsEnabled(true)
 	if mapID == minimapMapID and piersOn == minimapPiers and dungeonsOn == minimapDungeons and flightsOn == minimapFlights and meetingStonesOn == minimapMeetingStones and spiritHealersOn == minimapSpiritHealers and convergencesOn == minimapConvergences and libraryBooksOn == PinCache.minimapLibraryBooks then return minimapList end

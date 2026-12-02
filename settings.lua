@@ -229,13 +229,14 @@ function MapUtils:SetModuleEnabled(key, enabled)
 			if MapUtils.RefreshReveal then MapUtils:RefreshReveal() end
 			if MapUtils.RefreshCoords then MapUtils:RefreshCoords() end
 			if MapUtils.RefreshZoneInfo then MapUtils:RefreshZoneInfo() end
-		elseif key == "MAPICONS" then
+		elseif key == "MAPICONS" or (MapUtils.PinVisibility ~= nil and MapUtils.PinVisibility.parentModules[key] == "MAPICONS") then
 			if MapUtils.RefreshPins then MapUtils:RefreshPins() end
 			if MapUtils.RefreshTransports then MapUtils:RefreshTransports() end
 			if MapUtils.RefreshAreaPOIs then MapUtils:RefreshAreaPOIs() end
 			if MapUtils.RefreshLibraryBooks then MapUtils:RefreshLibraryBooks() end
 			if MapUtils.RefreshGatherNodes then MapUtils:RefreshGatherNodes() end
 			if MapUtils.RefreshPinToggles then MapUtils:RefreshPinToggles() end
+			if key == "MAPICONS" then Appearance.Sync() end
 		elseif key == "QUESTS" then
 			if MapUtils.RefreshQuestGivers then MapUtils:RefreshQuestGivers() end
 			if MapUtils.RefreshQuestTurnIns then MapUtils:RefreshQuestTurnIns() end
@@ -276,6 +277,10 @@ function Appearance.Sync()
 
 	if Appearance.moduleGrid ~= nil then
 		Appearance.moduleGrid:Refresh()
+	end
+
+	if Appearance.mapIconsGrid ~= nil then
+		Appearance.mapIconsGrid:Refresh()
 	end
 
 	if maset ~= nil and maset.moduleCategories ~= nil then
@@ -786,7 +791,7 @@ local function SetCollapsed(key, collapsed)
 	end
 end
 
-local function AddCategory(key, level, label, added, desc, toggle)
+local function AddCategory(key, level, label, added, desc, toggle, isPage)
 	return maset:AddCategory({
 		["label"] = label or ("LID_" .. key),
 		["desc"] = desc,
@@ -794,7 +799,8 @@ local function AddCategory(key, level, label, added, desc, toggle)
 		["search"] = key,
 		["level"] = level,
 		["added"] = added,
-		["toggle"] = toggle
+		["toggle"] = toggle,
+		["isPage"] = isPage
 	})
 end
 
@@ -1189,12 +1195,12 @@ function MapUtils:InitSetting()
 		})
 	end
 
-	local function MakeStyleChoices()
+	local function MakeStyleChoices(city)
 		return {
 			{
 				["value"] = "MAP",
 				["label"] = "LID_MAPSTYLEMAP",
-				["desc"] = "LID_MAPSTYLEMAPSHORT",
+				["desc"] = city and "LID_CITYMAPSTYLEMAPSHORT" or "LID_MAPSTYLEMAPSHORT",
 				["tooltip"] = "LID_MAPSTYLEDESC",
 				["texture"] = PREVIEW_DIR .. "style_map.blp",
 			},
@@ -1223,7 +1229,7 @@ function MapUtils:InitSetting()
 		["imageHeight"] = 66,
 		["cardHeight"] = 120,
 		["value"] = MapUtils:GetMapStyleOption("MAPSTYLE"),
-		["choices"] = MakeStyleChoices(),
+		["choices"] = MakeStyleChoices(false),
 		["func"] = function(val) MapUtils:SetMapStyleOption("MAPSTYLE", val) end,
 	})
 	local function IsMapWindowEnabled()
@@ -1345,7 +1351,7 @@ function MapUtils:InitSetting()
 		["imageHeight"] = 66,
 		["cardHeight"] = 120,
 		["value"] = MapUtils:GetMapStyleOption("CITYMAPSTYLE"),
-		["choices"] = MakeStyleChoices(),
+		["choices"] = MakeStyleChoices(true),
 		["func"] = function(val) MapUtils:SetMapStyleOption("CITYMAPSTYLE", val) end,
 	})
 	styleControls["CITYMAPSTYLE"] = {Appearance.cityStyleCards, AddTerrainFadeSliders("CITYTERRAINFADE", true)}
@@ -1392,7 +1398,35 @@ function MapUtils:InitSetting()
 	end
 
 	AddCategory("MAPICONS", 1, nil, nil, "LID_MODMAPICONSDESC", MakeModuleToggle("MAPICONS"))
-	AddCategory("PIERS", 2)
+	local iconModules = {
+		MakeModuleEntry("PIERS", "LID_PIERS", "LID_SUBPIERSDESC", "Interface\\AddOns\\MapUtils\\media\\vessel_ship"),
+		MakeModuleEntry("DUNGEONS", "LID_DUNGEONS", "LID_SUBDUNGEONSDESC", "Interface\\Icons\\INV_Misc_Bone_Skull_02"),
+		MakeModuleEntry("MEETINGSTONES", "LID_MEETINGSTONES", "LID_SUBMEETINGSTONESDESC", "Interface\\AddOns\\MapUtils\\media\\meetingstone"),
+	}
+	if MapUtils:IsForever() then
+		tinsert(iconModules, MakeModuleEntry("SPIRITHEALERS", "LID_SPIRITHEALERS", "LID_SUBSPIRITHEALERSDESC", "Interface\\AddOns\\MapUtils\\media\\spirithealer"))
+		tinsert(iconModules, MakeModuleEntry("CONVERGENCES", "LID_CONVERGENCES", "LID_SUBCONVERGENCESDESC", "Interface\\Icons\\Spell_Arcane_Arcane04"))
+	end
+	if MapUtils.CanShowGatherNodes ~= nil and MapUtils:CanShowGatherNodes() then
+		tinsert(iconModules, MakeModuleEntry("GATHERNODES", "LID_GATHERNODES", "LID_SUBGATHERNODESDESC", "Interface\\Icons\\Trade_Herbalism"))
+	end
+	tinsert(iconModules, MakeModuleEntry("FLIGHTPOINTS", "LID_FLIGHTPOINTS", "LID_SUBFLIGHTPOINTSDESC", "Interface\\Icons\\Ability_Mount_Gryphon_01"))
+	tinsert(iconModules, MakeModuleEntry("ZONECROSSINGS", "LID_ZONECROSSINGS", "LID_SUBZONECROSSINGSDESC", "Interface\\Icons\\INV_Misc_Map_01"))
+	if MapUtils.RefreshAreaPOIs ~= nil then
+		tinsert(iconModules, MakeModuleEntry("AREAPOIS", "LID_AREAPOIS", "LID_SUBAREAPOISDESC", "Interface\\Icons\\Spell_Arcane_TeleportStormWind"))
+	end
+	if MapUtils.LibraryBookPinsAvailable ~= nil and MapUtils:LibraryBookPinsAvailable() then
+		tinsert(iconModules, MakeModuleEntry("LIBRARYBOOKS", "LID_LIBRARYBOOKS", "LID_SUBLIBRARYBOOKSDESC", "Interface\\Icons\\INV_Misc_Book_09"))
+	end
+	Appearance.mapIconsGrid = maset:AddModuleGrid({
+		["label"] = "LID_SUBMODULES",
+		["search"] = "mapicons submodules",
+		["whatsNew"] = false,
+		["columns"] = 2,
+		["modules"] = iconModules,
+	})
+
+	AddCategory("PIERS", 2, nil, nil, "LID_SUBPIERSDESC", MakeModuleToggle("PIERS"), true)
 	AddDropdown("PIERICONSTYLE", "NEW", {
 		{value = "NEW", label = MapUtils:Trans("LID_PIERICONNEW")},
 		{value = "PORTALS", label = MapUtils:Trans("LID_PIERICONPORTALS")},
@@ -1407,19 +1441,19 @@ function MapUtils:InitSetting()
 	end
 
 	AddExploreCheckbox("PIER")
-	AddCategory("DUNGEONS", 2)
+	AddCategory("DUNGEONS", 2, nil, nil, "LID_SUBDUNGEONSDESC", MakeModuleToggle("DUNGEONS"), true)
 	AddPinCategory("DUNGEONWORLDMAPPINS", RefreshPins)
 	AddSharedCheckbox("DUNGEONMINIMAPPINS", "LID_MINIMAPPINS")
 	AddPinMinimapSize("DUNGEONWORLDMAPPINS", "DUNGEONMINIMAPPINS")
 	AddExploreCheckbox("DUNGEON")
-	AddCategory("MEETINGSTONES", 2, nil, ADDED_0928)
+	AddCategory("MEETINGSTONES", 2, nil, ADDED_0928, "LID_SUBMEETINGSTONESDESC", MakeModuleToggle("MEETINGSTONES"), true)
 	AddPinCategory("MEETINGSTONEWORLDMAPPINS", RefreshPins, nil, ADDED_0928)
 	AddSharedCheckbox("MEETINGSTONEMINIMAPPINS", "LID_MINIMAPPINS", ADDED_0928)
 	AddPinMinimapSize("MEETINGSTONEWORLDMAPPINS", "MEETINGSTONEMINIMAPPINS")
 	AddExploreCheckbox("MEETINGSTONE")
 
 	if MapUtils:IsForever() then
-		AddCategory("SPIRITHEALERS", 2, nil, "2026-10-06")
+		AddCategory("SPIRITHEALERS", 2, nil, "2026-10-06", "LID_SUBSPIRITHEALERSDESC", MakeModuleToggle("SPIRITHEALERS"), true)
 		AddPinCategory("SPIRITHEALERWORLDMAPPINS", RefreshPins)
 		AddCheckbox("SPIRITHEALERMINIMAPPINS", false, function() MapUtils:RefreshPins() end, "LID_MINIMAPPINS")
 		AddPinMinimapSize("SPIRITHEALERWORLDMAPPINS", "SPIRITHEALERMINIMAPPINS")
@@ -1429,7 +1463,7 @@ function MapUtils:InitSetting()
 			{value = "SIMPLE", label = MapUtils:Trans("LID_SPIRITHEALERSIMPLE")},
 		}, function() MapUtils:RefreshPins() end)
 		AddExploreCheckbox("SPIRITHEALER")
-		AddCategory("CONVERGENCES", 2, nil, ADDED_1017)
+		AddCategory("CONVERGENCES", 2, nil, ADDED_1017, "LID_SUBCONVERGENCESDESC", MakeModuleToggle("CONVERGENCES"), true)
 		AddPinCategory("CONVERGENCEWORLDMAPPINS", RefreshPins, nil, ADDED_1017)
 		AddCheckbox("CONVERGENCEMINIMAPPINS", false, function() MapUtils:RefreshPins() end, "LID_MINIMAPPINS", ADDED_1017)
 		AddPinMinimapSize("CONVERGENCEWORLDMAPPINS", "CONVERGENCEMINIMAPPINS")
@@ -1438,26 +1472,26 @@ function MapUtils:InitSetting()
 	end
 
 	if MapUtils.CanShowGatherNodes ~= nil and MapUtils:CanShowGatherNodes() then
-		AddCategory("GATHERNODES", 2, nil, "2026-10-26")
+		AddCategory("GATHERNODES", 2, nil, "2026-10-26", "LID_SUBGATHERNODESDESC", MakeModuleToggle("GATHERNODES"), true)
 		AddCheckbox("GATHERNODEMINIMAPICONS", true, function() MapUtils:RefreshGatherNodes() end, "LID_MINIMAPPINS", "2026-10-26")
 	end
 
-	AddCategory("FLIGHTPOINTS", 2)
+	AddCategory("FLIGHTPOINTS", 2, nil, nil, "LID_SUBFLIGHTPOINTSDESC", MakeModuleToggle("FLIGHTPOINTS"), true)
 	AddPinCategory("FLIGHTWORLDMAPPINS", RefreshPins)
 	AddCheckbox("FLIGHTMINIMAPPINS", true, function() MapUtils:RefreshPins() end, "LID_MINIMAPPINS")
 	AddPinMinimapSize("FLIGHTWORLDMAPPINS", "FLIGHTMINIMAPPINS")
 	AddExploreCheckbox("FLIGHT")
-	AddCategory("ZONECROSSINGS", 2, nil, ADDED_1003)
+	AddCategory("ZONECROSSINGS", 2, nil, ADDED_1003, "LID_SUBZONECROSSINGSDESC", MakeModuleToggle("ZONECROSSINGS"), true)
 	AddPinCategory("CROSSINGWORLDMAPPINS", RefreshPins, nil, ADDED_1003)
 	AddExploreCheckbox("CROSSING")
 	if MapUtils.RefreshAreaPOIs ~= nil then
-		AddCategory("AREAPOIS", 2, nil, "2026-10-28")
+		AddCategory("AREAPOIS", 2, nil, "2026-10-28", "LID_SUBAREAPOISDESC", MakeModuleToggle("AREAPOIS"), true)
 		AddPinEnabled("TOWNPOIS", function() MapUtils:RefreshAreaPOIs() end, "LID_TOWNPOIS", "2026-10-28")
 		AddPinEnabled("CAPITALPOIS", function() MapUtils:RefreshAreaPOIs() end, "LID_CAPITALPOIS", "2026-10-28")
 	end
 
 	if MapUtils.LibraryBookPinsAvailable ~= nil and MapUtils:LibraryBookPinsAvailable() then
-		AddCategory("LIBRARYBOOKS", 2, nil, "2026-11-13")
+		AddCategory("LIBRARYBOOKS", 2, nil, "2026-11-13", "LID_SUBLIBRARYBOOKSDESC", MakeModuleToggle("LIBRARYBOOKS"), true)
 		AddPinCategory("LIBRARYBOOKWORLDMAPPINS", function() MapUtils:RefreshLibraryBooks() end, nil, "2026-11-13")
 		AddCheckbox("LIBRARYBOOKMINIMAPPINS", true, function() MapUtils:RefreshPins() end, "LID_MINIMAPPINS", "2026-11-13")
 		AddPinMinimapSize("LIBRARYBOOKWORLDMAPPINS", "LIBRARYBOOKMINIMAPPINS")

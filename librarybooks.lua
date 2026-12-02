@@ -33,7 +33,7 @@ end
 
 function MapUtils:LibraryBookPinsEnabled(minimap, anyMap)
 	if not MapUtils:LibraryBookPinsAvailable() then return false end
-	if minimap then return LibraryBooks.Get(LibraryBooks.minimapKey) end
+	if minimap then return (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("LIBRARYBOOKS")) and LibraryBooks.Get(LibraryBooks.minimapKey) end
 	local key = LibraryBooks.pinsKey
 	if not MapUtils:IsPinCategoryEnabled(key) then return false end
 	if anyMap then return MapUtils:GetPinScopeShown(key, LibraryBooks.defaults[key], false) or MapUtils:GetPinScopeShown(key, LibraryBooks.defaults[key], true) end

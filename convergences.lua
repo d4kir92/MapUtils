@@ -852,7 +852,7 @@ function MapUtils:ConvergencePinsEnabled(worldMap)
 	if not MapUtils:IsSkyborne() and MapUtils:GetConfig("CONVERGENCENONSKYBORNE", false) ~= true then return false end
 	if worldMap then return MapUtils:IsPinShownOnMap("CONVERGENCEWORLDMAPPINS", true) end
 
-	return MapUtils:GetConfig("CONVERGENCEMINIMAPPINS", false) == true
+	return (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("CONVERGENCES")) and MapUtils:GetConfig("CONVERGENCEMINIMAPPINS", false) == true
 end
 
 function Convergence.MergeWowhead()
