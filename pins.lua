@@ -255,6 +255,7 @@ local PinCache = {
 	["simpleSpiritHealer"] = "Vehicle-TempleofKotmogu-GreenBall",
 	["halfCoords"] = {},
 	["druidFlights"] = {[62] = true, [63] = true},
+	["hiddenFlights"] = {[84] = true, [85] = true, [86] = true, [87] = true},
 	["zoomLayoutInterval"] = 0.25
 }
 
@@ -2051,7 +2052,7 @@ local function GetFlights(mapID)
 			for _, node in ipairs(nodes) do
 				local faction = TAXI_FACTIONS[node.faction] or "Neutral"
 				local druidFlight = PinCache.druidFlights[node.nodeID] == true
-				if node.position ~= nil and (type(node.name) ~= "string" or strfind(strlower(node.name), "^zzold") == nil) and (faction == "Neutral" or faction == playerFaction) and (not druidFlight or playerClass == "DRUID") then
+				if node.position ~= nil and not PinCache.hiddenFlights[node.nodeID] and (type(node.name) ~= "string" or strfind(strlower(node.name), "^zzold") == nil) and (faction == "Neutral" or faction == playerFaction) and (not druidFlight or playerClass == "DRUID") then
 					local entry = {}
 					entry.kind = "flight"
 					entry.nodeID = node.nodeID
