@@ -53,6 +53,7 @@ local PinVisibility = {
 		["ZONECROSSINGS"] = "MAPICONS",
 		["AREAPOIS"] = "MAPICONS",
 		["LIBRARYBOOKS"] = "MAPICONS",
+		["QUESTS"] = "MAPICONS",
 	},
 	moduleKeys = {
 		["WORLDMAPPINS"] = "PIERS",

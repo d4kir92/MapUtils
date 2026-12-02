@@ -235,13 +235,12 @@ function MapUtils:SetModuleEnabled(key, enabled)
 			if MapUtils.RefreshAreaPOIs then MapUtils:RefreshAreaPOIs() end
 			if MapUtils.RefreshLibraryBooks then MapUtils:RefreshLibraryBooks() end
 			if MapUtils.RefreshGatherNodes then MapUtils:RefreshGatherNodes() end
-			if MapUtils.RefreshPinToggles then MapUtils:RefreshPinToggles() end
-			if key == "MAPICONS" then Appearance.Sync() end
-		elseif key == "QUESTS" then
 			if MapUtils.RefreshQuestGivers then MapUtils:RefreshQuestGivers() end
 			if MapUtils.RefreshQuestTurnIns then MapUtils:RefreshQuestTurnIns() end
-			if MapUtils.UpdateWaypointPinBadge then MapUtils:UpdateWaypointPinBadge() end
 			if MapUtils.RefreshPinToggles then MapUtils:RefreshPinToggles() end
+			if key == "MAPICONS" then Appearance.Sync() end
+		elseif key == "NAVIGATION" then
+			if MapUtils.UpdateWaypointPinBadge then MapUtils:UpdateWaypointPinBadge() end
 		elseif key == "SOCIAL" then
 			if MapUtils.RefreshPartyMembers then MapUtils:RefreshPartyMembers() end
 			if MapUtils.RefreshGuildMembers then MapUtils:RefreshGuildMembers() end
@@ -808,9 +807,11 @@ local function Requires(control, key)
 	return maset:AddDependency(control, function() return type(MAUTTAB) == "table" and MAUTTAB[key] == true end)
 end
 
-local function AddCheckbox(key, default, func, label, added)
+local function AddCheckbox(key, default, func, label, added, icon)
+	local labelKey = label or ("LID_" .. key)
 	optionCheckboxes[key] = maset:AddCheckbox({
-		["label"] = label or ("LID_" .. key),
+		["label"] = labelKey,
+		["textFunc"] = icon ~= nil and function() return format("|T%s:16:16:0:0|t %s", icon, MapUtils:Trans(labelKey)) end or nil,
 		["search"] = key,
 		["added"] = added,
 		["value"] = MapUtils:GetConfig(key, default),
@@ -925,11 +926,11 @@ local function AddSlider(key, default, minValue, maxValue, step, func, label, ad
 	})
 end
 
-local function AddPinEnabled(key, refresh, label, added)
+local function AddPinEnabled(key, refresh, label, added, icon)
 	return AddCheckbox(key .. "_ENABLED", true, function()
 		if refresh then refresh() end
 		if MapUtils.RefreshPinToggles then MapUtils:RefreshPinToggles() end
-	end, label or "LID_WORLDMAPPINS", added)
+	end, label or "LID_WORLDMAPPINS", added, icon)
 end
 
 local function AddPinSize(key, refresh)
@@ -940,8 +941,8 @@ local function AddPinSize(key, refresh)
 	return slider
 end
 
-local function AddPinCategory(key, refresh, label, added)
-	local control = AddPinEnabled(key, refresh, label, added)
+local function AddPinCategory(key, refresh, label, added, icon)
+	local control = AddPinEnabled(key, refresh, label, added, icon)
 	AddPinSize(key, refresh)
 
 	return control
@@ -1269,7 +1270,7 @@ function MapUtils:InitSetting()
 		["modules"] = {
 			MakeModuleEntry("MAPWINDOW", "LID_MODMAPBEHAVIOR", "LID_MODMAPBEHAVIORDESC", "Interface\\Icons\\INV_Misc_Map_01"),
 			MakeModuleEntry("MAPICONS", "LID_MAPICONS", "LID_MODMAPICONSDESC", "Interface\\Icons\\Ability_Tracking"),
-			MakeModuleEntry("QUESTS", "LID_QUESTS", "LID_MODQUESTSDESC", "Interface\\GossipFrame\\AvailableQuestIcon"),
+			MakeModuleEntry("NAVIGATION", "LID_NAVIGATION", "LID_MODNAVIGATIONDESC", "Interface\\Icons\\INV_Misc_Spyglass_02"),
 			MakeModuleEntry("INSTANCEMAPS", "LID_INSTANCEMAPS", "LID_MODINSTANCESDESC", "Interface\\Icons\\INV_Misc_Key_14"),
 			MakeModuleEntry("RAREALERTS", "LID_RAREALERTS", "LID_MODRAREALERTSDESC", "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"),
 			MakeModuleEntry("SOCIAL", "LID_SOCIAL", "LID_MODSOCIALDESC", "Interface\\Icons\\Achievement_GuildPerk_EverybodysFriend"),
@@ -1418,6 +1419,9 @@ function MapUtils:InitSetting()
 	if MapUtils.LibraryBookPinsAvailable ~= nil and MapUtils:LibraryBookPinsAvailable() then
 		tinsert(iconModules, MakeModuleEntry("LIBRARYBOOKS", "LID_LIBRARYBOOKS", "LID_SUBLIBRARYBOOKSDESC", "Interface\\Icons\\INV_Misc_Book_09"))
 	end
+	if MapUtils:IsForever() or MapUtils.RefreshQuestTurnIns or MapUtils.RefreshQuestGivers or MapUtils.HasQuestItemTooltip then
+		tinsert(iconModules, MakeModuleEntry("QUESTS", "LID_QUESTS", "LID_MODQUESTSDESC", "Interface\\GossipFrame\\AvailableQuestIcon"))
+	end
 	Appearance.mapIconsGrid = maset:AddModuleGrid({
 		["label"] = "LID_SUBMODULES",
 		["search"] = "mapicons submodules",
@@ -1498,28 +1502,37 @@ function MapUtils:InitSetting()
 		AddTooltip(AddCheckbox("LIBRARYBOOKSHOWUNEXPLORED", true, function() MapUtils.LibraryBooks.Set("LIBRARYBOOKSHOWUNEXPLORED", MAUTTAB["LIBRARYBOOKSHOWUNEXPLORED"] == true) end, "LID_SHOWUNEXPLORED", "2026-11-13"), "LID_SHOWUNEXPLORED", "LID_LIBRARYBOOKSHOWUNEXPLOREDDESC")
 	end
 
-	AddCategory("QUESTS", 1, nil, ADDED_1104, "LID_MODQUESTSDESC", MakeModuleToggle("QUESTS"))
 	if MapUtils:IsForever() or MapUtils.RefreshQuestTurnIns or MapUtils.RefreshQuestGivers or MapUtils.HasQuestItemTooltip then
-		AddCategory("QUESTSPINS", 2, "LID_QUESTS", ADDED_1104)
+		AddCategory("QUESTS", 2, nil, ADDED_1104, "LID_MODQUESTSDESC", MakeModuleToggle("QUESTS"), true)
 		if MapUtils.RefreshQuestGivers then
-			AddTooltip(AddPinCategory("QUESTGIVERWORLDMAPPINS", function() MapUtils:RefreshQuestGivers() end, "LID_QUESTGIVERWORLDMAPPINS", ADDED_1104), "LID_QUESTGIVERWORLDMAPPINS", "LID_QUESTGIVERWORLDMAPPINSDESC")
+			local questIcons = {
+				["QUESTGIVERNORMAL"] = "Interface\\GossipFrame\\AvailableQuestIcon",
+				["QUESTGIVERDUNGEON"] = MapUtils.QUEST_DUNGEON_START_ICON or "Interface\\AddOns\\MapUtils\\media\\quest_dungeon_start",
+				["QUESTGIVERRAID"] = MapUtils.QUEST_RAID_START_ICON or "Interface\\AddOns\\MapUtils\\media\\quest_raid_start",
+				["QUESTGIVEREVENT"] = "Interface\\GossipFrame\\AvailableQuestIcon",
+				["QUESTGIVERDAILY"] = "Interface\\GossipFrame\\DailyQuestIcon",
+				["QUESTGIVERREP"] = "Interface\\GossipFrame\\DailyQuestIcon",
+				["QUESTGIVERPVP"] = MapUtils.QUEST_PVP_START_ICON or "Interface\\AddOns\\MapUtils\\media\\quest_pvp_start",
+				["QUESTGIVERCLOTH"] = "Interface\\GossipFrame\\DailyQuestIcon",
+			}
+			AddTooltip(AddPinCategory("QUESTGIVERWORLDMAPPINS", function() MapUtils:RefreshQuestGivers() end, "LID_QUESTGIVERWORLDMAPPINS", ADDED_1104, "Interface\\GossipFrame\\AvailableQuestIcon"), "LID_QUESTGIVERWORLDMAPPINS", "LID_QUESTGIVERWORLDMAPPINSDESC")
 			for _, key in ipairs({"QUESTGIVERNORMAL", "QUESTGIVERDUNGEON", "QUESTGIVERRAID"}) do
-				Requires(AddCheckbox(key, true, function() MapUtils:RefreshQuestGivers() end, nil, "2026-11-30"), "QUESTGIVERWORLDMAPPINS_ENABLED")
+				Requires(AddCheckbox(key, true, function() MapUtils:RefreshQuestGivers() end, nil, "2026-11-30", questIcons[key]), "QUESTGIVERWORLDMAPPINS_ENABLED")
 			end
 
 			for _, key in ipairs({"QUESTGIVEREVENT", "QUESTGIVERDAILY", "QUESTGIVERREP", "QUESTGIVERPVP", "QUESTGIVERCLOTH"}) do
 				local added = key == "QUESTGIVERCLOTH" and "2026-11-20" or (key == "QUESTGIVERREP" or key == "QUESTGIVERPVP") and "2026-11-16" or ADDED_1104
-				Requires(AddCheckbox(key, false, function() MapUtils:RefreshQuestGivers() end, nil, added), "QUESTGIVERWORLDMAPPINS_ENABLED")
+				Requires(AddCheckbox(key, false, function() MapUtils:RefreshQuestGivers() end, nil, added, questIcons[key]), "QUESTGIVERWORLDMAPPINS_ENABLED")
 			end
 
-			if MapUtils:GetQuestTurnInDefault() then AddTooltip(AddCheckbox("QUESTGIVERTURNIN", true, function() MapUtils:RefreshQuestGivers() end, nil, ADDED_1104), "LID_QUESTGIVERTURNIN", "LID_QUESTGIVERTURNINDESC") end
+			if MapUtils:GetQuestTurnInDefault() then AddTooltip(AddCheckbox("QUESTGIVERTURNIN", true, function() MapUtils:RefreshQuestGivers() end, nil, ADDED_1104, "Interface\\GossipFrame\\ActiveQuestIcon"), "LID_QUESTGIVERTURNIN", "LID_QUESTGIVERTURNINDESC") end
 		end
 
-		if MapUtils.RefreshQuestTurnIns then AddPinCategory("QUESTTURNINWORLDMAPPINS", function() MapUtils:RefreshQuestTurnIns() end, "LID_QUESTTURNINWORLDMAPPINS", "2026-10-07") end
+		if MapUtils.RefreshQuestTurnIns then AddPinCategory("QUESTTURNINWORLDMAPPINS", function() MapUtils:RefreshQuestTurnIns() end, "LID_QUESTTURNINWORLDMAPPINS", "2026-10-07", "Interface\\GossipFrame\\ActiveQuestIcon") end
 		if MapUtils.HasQuestItemTooltip then AddTooltip(AddCheckbox("QUESTITEMTOOLTIP", true, nil, nil, "2026-11-24"), "LID_QUESTITEMTOOLTIP", "LID_QUESTITEMTOOLTIPDESC") end
 	end
 
-	AddCategory("NAVIGATION", 2, nil, ADDED_0928)
+	AddCategory("NAVIGATION", 1, nil, ADDED_0928, "LID_MODNAVIGATIONDESC", MakeModuleToggle("NAVIGATION"))
 	AddTooltip(AddCheckbox("ALWAYSSHOWWAYPOINT", false, nil, nil, ADDED_0928), "LID_ALWAYSSHOWWAYPOINT", "LID_ALWAYSSHOWWAYPOINTDESC")
 	AddTooltip(AddCheckbox("WAYPOINTPINICON", true, function() if MapUtils.UpdateWaypointPinBadge ~= nil then MapUtils:UpdateWaypointPinBadge() end end, nil, "2026-12-01"), "LID_WAYPOINTPINICON", "LID_WAYPOINTPINICONDESC")
 	AddTooltip(AddCheckbox("WAYPOINTFADE", true, nil, nil, "2026-11-30"), "LID_WAYPOINTFADE", "LID_WAYPOINTFADEDESC")
