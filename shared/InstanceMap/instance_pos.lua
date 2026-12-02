@@ -1942,7 +1942,7 @@ if reg.pinScale == nil then
 	}
 end
 
-local PIN_SCALE_MIN, PIN_SCALE_MAX = 0.5, 2.5
+local PIN_SCALE_MIN, PIN_SCALE_MAX, PIN_SCALE_BASE, PIN_SCALE_VERSION = 0.5, 2.5, 1.6, 2
 
 function D4:RegisterInstancePinScale(getStore)
 	if type(getStore) ~= "function" then return end
@@ -1958,6 +1958,11 @@ function D4:GetInstancePinScale()
 		local store = ps.stores[i]()
 		if type(store) == "table" then
 			found = true
+			if store["INSTANCEPINSCALE_V"] ~= PIN_SCALE_VERSION then
+				local old = tonumber(store["INSTANCEPINSCALE"])
+				if old ~= nil then store["INSTANCEPINSCALE"] = math.floor(old / PIN_SCALE_BASE * 100 + 0.5) / 100 end
+				store["INSTANCEPINSCALE_V"] = PIN_SCALE_VERSION
+			end
 			local v = tonumber(store["INSTANCEPINSCALE"])
 			local t = tonumber(store["INSTANCEPINSCALE_T"]) or 0
 			if v ~= nil and t > stamp then best, stamp = v, t end
@@ -1976,9 +1981,14 @@ function D4:SetInstancePinScale(value)
 		if type(store) == "table" then
 			store["INSTANCEPINSCALE"] = v
 			store["INSTANCEPINSCALE_T"] = stamp
+			store["INSTANCEPINSCALE_V"] = PIN_SCALE_VERSION
 		end
 	end
 	reg.pinScale.value = v
+end
+
+function D4:GetInstancePinSize()
+	return D4:GetInstancePinScale() * PIN_SCALE_BASE
 end
 
 local function LayoutPortraitPin(pin, sz)
@@ -2015,7 +2025,7 @@ local function ScalePortraitPin(pin)
 	local getter = owner._d4ScaleGetter
 	local scale = getter ~= nil and tonumber(getter()) or nil
 	if scale == nil then
-		scale = D4:GetInstancePinScale()
+		scale = D4:GetInstancePinSize()
 	else
 		scale = math.min(8, math.max(0.1, scale))
 	end

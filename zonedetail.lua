@@ -14,7 +14,8 @@ local FRAME_LEVEL_OFFSET = 5
 local NO_TINT = {1, 1, 1, 1}
 local MASK_PATH = "Interface\\AddOns\\MapUtils\\media\\zonemasks\\"
 local EDGE_PATH = MASK_PATH .. "edge"
-local TERRAIN_FADE_START = 660
+local TERRAIN_FADE_START = 100
+local TERRAIN_FADE_DEFAULT_END = 600
 local TERRAIN_FADE_END = 800
 local ROUND_PATH = MASK_PATH .. "round"
 local TILE_SHIFTS = {
@@ -698,7 +699,7 @@ function MapUtils:GetTerrainFadeThresholds(city)
 	local settings = type(MAUTTAB) == "table" and MAUTTAB or {}
 	local prefix = city and "CITYTERRAINFADE" or "ZONETERRAINFADE"
 	local start = tonumber(settings[prefix .. "START"]) or TERRAIN_FADE_START
-	local finish = tonumber(settings[prefix .. "END"]) or TERRAIN_FADE_END
+	local finish = tonumber(settings[prefix .. "END"]) or TERRAIN_FADE_DEFAULT_END
 
 	return start, math.max(start + 10, finish)
 end
