@@ -73,6 +73,8 @@ function MapUtils:IsModuleEnabled(key)
 		return db["SHOWINSTANCEMAPS"] ~= false
 	end
 
+	if key == "RAREALERTS" then return db["RAREALERT_DUNGEON"] ~= false or db["RAREALERT_WORLD"] == true end
+
 	return db["MOD_" .. key] ~= false
 end
 function PinVisibility.GetDB()

@@ -14,7 +14,12 @@ local ADDED_1019 = "2026-10-19"
 local ADDED_1022 = "2026-10-22"
 local ADDED_1104 = "2026-11-04"
 local ADDED_1202 = "2026-12-02"
-local SHARED_KEYS = {"DUNGEONWORLDMAPPINS", "MEETINGSTONEWORLDMAPPINS", "DUNGEONMINIMAPPINS", "MEETINGSTONEMINIMAPPINS", "INSTANCEPINS_BOSS", "INSTANCEPINS_ITEM", "INSTANCEPINS_QUEST", "INSTANCEPINS_ENTRANCE", "INSTANCEPINS_LEVEL", "INSTANCEPLAYERPOS", "INSTANCEGROUPPOS", "BOSSDRAGONS", "BOSSRAREDRAGONS"}
+local SHARED_KEYS = {"DUNGEONWORLDMAPPINS", "MEETINGSTONEWORLDMAPPINS", "DUNGEONMINIMAPPINS", "MEETINGSTONEMINIMAPPINS", "INSTANCEPINS_BOSS", "INSTANCEPINS_ITEM", "INSTANCEPINS_QUEST", "INSTANCEPINS_ENTRANCE", "INSTANCEPINS_LEVEL", "INSTANCEPLAYERPOS", "INSTANCEGROUPPOS", "BOSSDRAGONS", "BOSSRAREDRAGONS", "RAREALERT_DUNGEON", "RAREALERT_WORLD"}
+local function SharedDefault(key)
+	if key == "DESIGN" then return "modern" end
+
+	return key ~= "BOSSDRAGONS" and key ~= "BOSSRAREDRAGONS" and key ~= "RAREALERT_WORLD"
+end
 local maset = nil
 if MapUtils.RegisterInstancePinScale ~= nil then MapUtils:RegisterInstancePinScale(function() return MAUTTAB end) end
 local sharedCheckboxes = {}
@@ -203,6 +208,14 @@ function MapUtils:SetModuleEnabled(key, enabled)
 			MapUtils:SetMapOption("SHOWINSTANCEMAPS", val, function()
 				if not MapUtils:IsInstanceMapEnabled() and MapUtils:IsInstanceMapShown() then MapUtils:ToggleInstanceMap() end
 			end)
+		end
+	elseif key == "RAREALERTS" then
+		if val then
+			if not MapUtils:IsModuleEnabled("RAREALERTS") then MapUtils:SetSharedOption("RAREALERT_DUNGEON", true) end
+		else
+			MapUtils:SetSharedOption("RAREALERT_DUNGEON", false)
+			MapUtils:SetSharedOption("RAREALERT_WORLD", false)
+			if MapUtils.RareAlert ~= nil then MapUtils.RareAlert:Hide() end
 		end
 	else
 		MapUtils:SV(MAUTTAB, "MOD_" .. key, val)
@@ -641,9 +654,27 @@ function MapUtils:IsBossDragonShown(rank)
 	return MapUtils:GetConfig((rank == 2 or rank == 4) and "BOSSRAREDRAGONS" or "BOSSDRAGONS", false) ~= false
 end
 
+function MapUtils:SyncDesignControl(value)
+	if Appearance.designDropdown ~= nil and Appearance.designDropdown.SetValue ~= nil and Appearance.designDropdown.value ~= value then
+		Appearance.designDropdown:SetValue(value)
+	end
+end
+
 function MapUtils:OnSharedOptionChanged(key, value)
+	if key == "DESIGN" then
+		if MapUtils.SetDesign ~= nil then MapUtils:SetDesign(value, true) end
+		return
+	end
+
 	if sharedCheckboxes[key] ~= nil then sharedCheckboxes[key]:SetChecked(value) end
 	if maset ~= nil then maset:UpdateDependencies() end
+	if key == "RAREALERT_DUNGEON" or key == "RAREALERT_WORLD" then
+		if not MapUtils:IsModuleEnabled("RAREALERTS") and MapUtils.RareAlert ~= nil then MapUtils.RareAlert:Hide() end
+		if maset ~= nil and maset.SyncModuleToggle ~= nil then maset:SyncModuleToggle("RAREALERTS", MapUtils:IsModuleEnabled("RAREALERTS")) end
+		Appearance.Sync()
+		return
+	end
+
 	MapUtils:RefreshPins()
 	if MapUtils.RefreshInstanceMap ~= nil then MapUtils:RefreshInstanceMap() end
 	if MapUtils.RefreshInstancePosition ~= nil then MapUtils:RefreshInstancePosition() end
@@ -718,8 +749,13 @@ end
 MapUtils:RegisterSharedSettings(
 	{
 		["keys"] = SHARED_KEYS,
+		["rawKeys"] = {"DESIGN"},
 		["getDB"] = function() return MAUTTAB end,
-		["get"] = function(key) return MapUtils:GetConfig(key, key ~= "BOSSDRAGONS" and key ~= "BOSSRAREDRAGONS") end,
+		["get"] = function(key)
+			if key == "DESIGN" and MapUtils.GetDesign ~= nil then return MapUtils:GetDesign() end
+
+			return MapUtils:GetConfig(key, SharedDefault(key))
+		end,
 		["set"] = function(key, value) MAUTTAB[key] = value end,
 		["onChange"] = function(key, value) MapUtils:OnSharedOptionChanged(key, value) end,
 	}
@@ -783,7 +819,7 @@ local function AddSharedCheckbox(key, label, added)
 			["label"] = label,
 			["search"] = key,
 			["added"] = added,
-			["value"] = MapUtils:GetConfig(key, key ~= "BOSSDRAGONS" and key ~= "BOSSRAREDRAGONS"),
+			["value"] = MapUtils:GetConfig(key, SharedDefault(key)),
 			["func"] = function(value) MapUtils:SetSharedOption(key, value) end
 		}
 	)
@@ -979,6 +1015,8 @@ local function HandleSlash(args)
 		MapUtils:PrintTaintReport()
 	elseif sub == "preset" then
 		MapUtils:ShowPresetDialog(true)
+	elseif sub == "raretest" or sub:match("^raretest%s") then
+		if MapUtils.RareAlert ~= nil then MapUtils.RareAlert:Test(strtrim(sub:sub(9))) end
 	else
 		MapUtils:ToggleSettings()
 	end
@@ -1213,6 +1251,7 @@ function MapUtils:InitSetting()
 			MakeModuleEntry("MAPICONS", "LID_MAPICONS", "LID_MODMAPICONSDESC", "Interface\\Icons\\Ability_Tracking"),
 			MakeModuleEntry("QUESTS", "LID_QUESTS", "LID_MODQUESTSDESC", "Interface\\GossipFrame\\AvailableQuestIcon"),
 			MakeModuleEntry("INSTANCEMAPS", "LID_INSTANCEMAPS", "LID_MODINSTANCESDESC", "Interface\\Icons\\INV_Misc_Key_14"),
+			MakeModuleEntry("RAREALERTS", "LID_RAREALERTS", "LID_MODRAREALERTSDESC", "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"),
 			MakeModuleEntry("SOCIAL", "LID_SOCIAL", "LID_MODSOCIALDESC", "Interface\\Icons\\Achievement_GuildPerk_EverybodysFriend"),
 			MakeModuleEntry("BATTLEFIELDMAP", "LID_BATTLEFIELDMAP", "LID_MODBATTLEFIELDDESC", "Interface\\Icons\\INV_Misc_Map02"),
 		},
@@ -1489,6 +1528,37 @@ function MapUtils:InitSetting()
 		AddSharedCheckbox("INSTANCEPINS_ENTRANCE", "LID_SHOWENTRANCEPINS", ADDED_1004)
 		AddSharedCheckbox("INSTANCEPINS_LEVEL", "LID_SHOWLEVELPINS", ADDED_1004)
 	end
+
+	AddCategory("RAREALERTS", 1, nil, ADDED_1202, "LID_MODRAREALERTSDESC", MakeModuleToggle("RAREALERTS"))
+	AddSharedCheckbox("RAREALERT_DUNGEON", "LID_RAREALERT_DUNGEON", ADDED_1202)
+	AddSharedCheckbox("RAREALERT_WORLD", "LID_RAREALERT_WORLD", ADDED_1202)
+	if MapUtils.GetDesign ~= nil then
+		Appearance.designDropdown = maset:AddDropdown({
+			["label"] = "LID_DESIGN",
+			["search"] = "DESIGN",
+			["added"] = ADDED_1202,
+			["value"] = MapUtils:GetDesign(),
+			["choices"] = {
+				{["value"] = "modern", ["label"] = MapUtils:Trans("LID_DESIGNMODERN")},
+				{["value"] = "materialdark", ["label"] = MapUtils:Trans("LID_DESIGNMATERIALDARK")},
+				{["value"] = "materiallight", ["label"] = MapUtils:Trans("LID_DESIGNMATERIALLIGHT")},
+				{["value"] = "forever", ["label"] = MapUtils:Trans("LID_DESIGNFOREVER")},
+			},
+			["func"] = function(value) MapUtils:SetDesign(value) end
+		})
+	end
+	maset:AddActionRow({
+		["search"] = "rarealert raretest test",
+		["whatsNew"] = false,
+		["buttons"] = {
+			{
+				["label"] = "LID_RAREALERTTEST",
+				["func"] = function()
+					if MapUtils.RareAlert ~= nil then MapUtils.RareAlert:Test() end
+				end,
+			},
+		},
+	})
 
 	AddCategory("SOCIAL", 1, nil, ADDED_1202, "LID_MODSOCIALDESC", MakeModuleToggle("SOCIAL"))
 	if MapUtils.RefreshPartyMembers then
