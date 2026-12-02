@@ -270,6 +270,10 @@ function Appearance.Sync()
 		Appearance.styleCards:SetValue(MapUtils:GetMapStyleOption("MAPSTYLE"))
 	end
 
+	if Appearance.cityStyleCards ~= nil then
+		Appearance.cityStyleCards:SetValue(MapUtils:GetMapStyleOption("CITYMAPSTYLE"))
+	end
+
 	if Appearance.moduleGrid ~= nil then
 		Appearance.moduleGrid:Refresh()
 	end
@@ -1185,15 +1189,8 @@ function MapUtils:InitSetting()
 		})
 	end
 
-	Appearance.styleCards = maset:AddChoiceCards({
-		["label"] = "LID_ZONEMAPSTYLE",
-		["search"] = "mapstyle terrain mixed map",
-		["whatsNew"] = false,
-		["columns"] = 3,
-		["imageHeight"] = 66,
-		["cardHeight"] = 120,
-		["value"] = MapUtils:GetMapStyleOption("MAPSTYLE"),
-		["choices"] = {
+	local function MakeStyleChoices()
+		return {
 			{
 				["value"] = "MAP",
 				["label"] = "LID_MAPSTYLEMAP",
@@ -1215,7 +1212,18 @@ function MapUtils:InitSetting()
 				["tooltip"] = "LID_MAPSTYLEDESC",
 				["texture"] = PREVIEW_DIR .. "style_terrain.blp",
 			},
-		},
+		}
+	end
+
+	Appearance.styleCards = maset:AddChoiceCards({
+		["label"] = "LID_ZONEMAPSTYLE",
+		["search"] = "mapstyle terrain mixed map",
+		["whatsNew"] = false,
+		["columns"] = 3,
+		["imageHeight"] = 66,
+		["cardHeight"] = 120,
+		["value"] = MapUtils:GetMapStyleOption("MAPSTYLE"),
+		["choices"] = MakeStyleChoices(),
 		["func"] = function(val) MapUtils:SetMapStyleOption("MAPSTYLE", val) end,
 	})
 	local function IsMapWindowEnabled()
@@ -1328,20 +1336,19 @@ function MapUtils:InitSetting()
 		function() return IsOneMapSelected() and MAUTTAB["ONEMAPHOVER"] == true end,
 		1
 	)
-	local mapStyles = {}
-	for _, key in ipairs({"MIXED", "MAP", "TERRAIN"}) do
-		tinsert(
-			mapStyles,
-			{
-				["value"] = key,
-				["label"] = MapUtils:Trans("LID_MAPSTYLE" .. key)
-			}
-		)
-	end
-
-	local cityStyle = AddDropdown("CITYMAPSTYLE", MapUtils:GetConfig("MAPSTYLE", "MIXED"), mapStyles, function(style) MapUtils:OnMapStyleChanged("CITYMAPSTYLE", style) end, nil, ADDED_1022)
-	AddTooltip(cityStyle, "LID_CITYMAPSTYLE", "LID_MAPSTYLEDESC")
-	styleControls["CITYMAPSTYLE"] = {cityStyle, AddTerrainFadeSliders("CITYTERRAINFADE", true)}
+	Appearance.cityStyleCards = maset:AddChoiceCards({
+		["label"] = "LID_CITYMAPSTYLE",
+		["search"] = "citymapstyle terrain mixed map " .. MapUtils:Trans("LID_CITYMAPSTYLE"),
+		["added"] = ADDED_1022,
+		["whatsNew"] = false,
+		["columns"] = 3,
+		["imageHeight"] = 66,
+		["cardHeight"] = 120,
+		["value"] = MapUtils:GetMapStyleOption("CITYMAPSTYLE"),
+		["choices"] = MakeStyleChoices(),
+		["func"] = function(val) MapUtils:SetMapStyleOption("CITYMAPSTYLE", val) end,
+	})
+	styleControls["CITYMAPSTYLE"] = {Appearance.cityStyleCards, AddTerrainFadeSliders("CITYTERRAINFADE", true)}
 	styleControls["CITYMAPSTYLE"][2](MapUtils:GetMapStyleOption("CITYMAPSTYLE"))
 	if MapUtils.HasMinimapCaves and MapUtils:HasMinimapCaves() then
 		AddTooltip(AddCheckbox("WORLDMAPCAVES", true, function() MapUtils:RefreshZoneDetail() end, nil, "2026-11-27"), "LID_WORLDMAPCAVES", "LID_WORLDMAPCAVESDESC")
