@@ -87,7 +87,7 @@ function UI.WindowMixin:AddCategory(tab)
         check:SetScript(
             "OnClick",
             function(sel)
-                local val = sel:GetChecked() == true
+                local val = sel:GetChecked() and true or false
                 element.moduleEnabled = val
                 if tab.toggle.func then tab.toggle.func(val, sel) end
                 win:RefreshModuleGrids()

@@ -306,7 +306,7 @@ function ZoneInfo.GetAreaName(mapID, zoneID, x, y)
 	return ZoneInfo.areaName
 end
 
-function ZoneInfo.GetLines(zoneID, recOn, fishingOn, areaName)
+function ZoneInfo.GetLines(zoneID, recOn, fishingOn, areaName, legacyOn)
 	local lines = ZoneInfo.lines
 	wipe(lines)
 	if areaName ~= nil then tinsert(lines, ZoneInfo.Colorize(areaName, AREA_NAME_FONT_COLOR)) end
@@ -314,8 +314,8 @@ function ZoneInfo.GetLines(zoneID, recOn, fishingOn, areaName)
 	if recOn and rec ~= nil then tinsert(lines, MapUtils:Trans("LID_RECOMMENDEDSTARTLEVEL", nil, rec)) end
 	local fishing = zoneFishing[zoneID]
 	if fishingOn and fishing ~= nil then tinsert(lines, ZoneInfo.fishingIcon .. MapUtils:Trans("LID_FISHINGLEVEL", nil, fishing)) end
-	local legacy = MapUtils.GetLegacyProgressLines ~= nil and MapUtils:GetLegacyProgressLines(zoneID)
-	if legacy ~= nil then
+	local legacy = legacyOn ~= false and MapUtils.GetLegacyProgressLines ~= nil and MapUtils:GetLegacyProgressLines(zoneID) or nil
+	if type(legacy) == "table" then
 		for _, line in ipairs(legacy) do
 			tinsert(lines, line)
 		end
@@ -333,7 +333,7 @@ function ZoneInfo.GetZoneContent(mapID, x, y)
 	local zoneID = mapID and ZoneInfo.GetZoneID(mapID, x, y)
 	local title = ZoneInfo.GetTitle(zoneID, levelsOn)
 	local areaName = zoneID and ZoneInfo.GetAreaName(mapID, zoneID, x, y)
-	local lines = zoneID and ZoneInfo.GetLines(zoneID, recOn, fishingOn, areaName)
+	local lines = zoneID and ZoneInfo.GetLines(zoneID, recOn, fishingOn, areaName, modOn)
 	local body = lines ~= nil and #lines > 0 and table.concat(lines, "\n") or ""
 
 	return title, body, zoneID

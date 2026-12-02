@@ -219,6 +219,9 @@ function MapUtils:SetModuleEnabled(key, enabled)
 		end
 	else
 		MapUtils:SV(MAUTTAB, "MOD_" .. key, val)
+		if maset ~= nil and maset.SyncModuleToggle ~= nil then
+			maset:SyncModuleToggle(key, MapUtils:IsModuleEnabled(key))
+		end
 		if key == "MAPWINDOW" then
 			if MapUtils.RefreshWorldMapFrame then MapUtils:RefreshWorldMapFrame() end
 			if MapUtils.RefreshSimpleMapFrame then MapUtils:RefreshSimpleMapFrame() end
@@ -691,10 +694,8 @@ end
 function MapUtils:SetMapOption(key, value, func)
 	MAUTTAB = MAUTTAB or {}
 	MapUtils:SV(MAUTTAB, key, value)
-	if optionCheckboxes[key] then
-		optionCheckboxes[key]:SetChecked(value)
-		if maset ~= nil then maset:UpdateDependencies() end
-	end
+	if optionCheckboxes[key] then optionCheckboxes[key]:SetChecked(value) end
+	if maset ~= nil then maset:UpdateDependencies() end
 	if func then func() end
 	Appearance.Sync()
 end
@@ -732,6 +733,7 @@ function MapUtils:SetMapStyleOption(key, style)
 	MapUtils:SV(MAUTTAB, key, style)
 	local controls = styleControls[key]
 	if controls ~= nil and controls[1] ~= nil and controls[1].SetValue ~= nil then controls[1]:SetValue(style) end
+	if maset ~= nil then maset:UpdateDependencies() end
 	MapUtils:OnMapStyleChanged(key, style)
 end
 
@@ -947,7 +949,7 @@ local function AddPinMinimapSize(key, minimapKey, refresh)
 	return slider
 end
 
-local function AddTerrainFadeSliders(prefix, city)
+local function AddTerrainFadeSliders(prefix, city, dep)
 	local startValue, endValue = MapUtils:GetTerrainFadeThresholds(city)
 	local start, finish
 	start = AddSlider(prefix .. "START", startValue, 0, 1990, 10, function()
@@ -964,6 +966,10 @@ local function AddTerrainFadeSliders(prefix, city)
 			MapUtils:RefreshZoneDetail()
 		end
 	end, nil, "2026-11-11", true)
+	if dep ~= nil then
+		maset:AddDependency(start, dep, 0)
+		maset:AddDependency(finish, dep, 0)
+	end
 
 	return function(style)
 		local shown = style == "MIXED"
@@ -1115,7 +1121,7 @@ function MapUtils:InitSetting()
 	MapUtils:IsOneMap()
 	Appearance.modeCards = maset:AddChoiceCards({
 		["label"] = "LID_MAPMODE",
-		["search"] = "onemap zones stepless zoom mode",
+		["search"] = "onemap zones stepless zoom mode " .. MapUtils:Trans("LID_ONEMAP"),
 		["whatsNew"] = false,
 		["columns"] = 2,
 		["imageHeight"] = 74,
@@ -1148,7 +1154,7 @@ function MapUtils:InitSetting()
 	if simpleAvail then
 		Appearance.frameCards = maset:AddChoiceCards({
 			["label"] = "LID_MAPFRAME",
-			["search"] = "worldmapsimple simple frame border",
+			["search"] = "worldmapsimple simple frame border " .. MapUtils:Trans("LID_WORLDMAPSIMPLE"),
 			["whatsNew"] = false,
 			["columns"] = 2,
 			["imageHeight"] = 74,
@@ -1219,7 +1225,7 @@ function MapUtils:InitSetting()
 	maset:AddDependency(Appearance.modeCards, IsMapWindowEnabled, 0)
 	if Appearance.frameCards ~= nil then maset:AddDependency(Appearance.frameCards, IsMapWindowEnabled, 0) end
 	maset:AddDependency(Appearance.styleCards, IsMapWindowEnabled, 0)
-	styleControls["MAPSTYLE"] = {Appearance.styleCards, AddTerrainFadeSliders("ZONETERRAINFADE", false)}
+	styleControls["MAPSTYLE"] = {Appearance.styleCards, AddTerrainFadeSliders("ZONETERRAINFADE", false, IsMapWindowEnabled)}
 	styleControls["MAPSTYLE"][2](MapUtils:GetMapStyleOption("MAPSTYLE"))
 
 	local function MakeModuleEntry(key, label, desc, icon)
@@ -1285,14 +1291,6 @@ function MapUtils:InitSetting()
 		if mover then maset:AddDependency(checkbox, function() return false end, 0) end
 	end
 
-	if simpleAvail then
-		local label = nil
-		if simpleByLeatrix then label = MapUtils:Trans("LID_WORLDMAPSIMPLE") .. " |cffff8000(" .. MapUtils:Trans("LID_REVEALLEATRIX") .. ")|r" elseif simpleByEllesmere then label = MapUtils:Trans("LID_WORLDMAPSIMPLE") .. " |cffff8000(EllesmereUI)|r" end
-		local simple = AddCheckbox("WORLDMAPSIMPLE", false, function() MapUtils:RefreshSimpleMapFrame() end, label, "2026-11-05")
-		AddTooltip(simple, "LID_WORLDMAPSIMPLE", "LID_WORLDMAPSIMPLEDESC")
-		if simpleByLeatrix or simpleByEllesmere then maset:AddDependency(simple, function() return false end, 0) end
-	end
-
 	if wheelZoomAvailable then AddCheckbox("WORLDMAPZOOM", true, nil, nil, "2026-10-08") end
 	MapUtils:GetMapViewMode()
 	AddTooltip(
@@ -1308,11 +1306,12 @@ function MapUtils:InitSetting()
 		"LID_MAPVIEWMODE",
 		"LID_MAPVIEWMODEDESC"
 	)
-	local oneMap = AddCheckbox("ONEMAP", true, function() MapUtils:OnOneMapChanged() end, nil, ADDED_1022)
-	if wheelZoomAvailable then Requires(oneMap, "WORLDMAPZOOM") end
-	AddTooltip(oneMap, "LID_ONEMAP", "LID_ONEMAPDESC")
-	Requires(AddCheckbox("ONEMAPTRANSITIONS", false, nil, nil, "2026-11-16"), "ONEMAP")
-	Requires(AddCheckbox("ONEMAPHOVER", false, function() MapUtils:RefreshOneMapHover() end, nil, "2026-11-22"), "ONEMAP")
+	local function IsOneMapSelected()
+		return type(MAUTTAB) == "table" and MAUTTAB["ONEMAP"] == true
+	end
+
+	maset:AddDependency(AddCheckbox("ONEMAPTRANSITIONS", false, nil, nil, "2026-11-16"), IsOneMapSelected, 0)
+	maset:AddDependency(AddCheckbox("ONEMAPHOVER", false, function() MapUtils:RefreshOneMapHover() end, nil, "2026-11-22"), IsOneMapSelected, 0)
 	maset:AddDependency(
 		maset:AddColorPicker(
 			{
@@ -1326,8 +1325,8 @@ function MapUtils:InitSetting()
 				end
 			}
 		),
-		function() return type(MAUTTAB) == "table" and MAUTTAB["ONEMAP"] == true and MAUTTAB["ONEMAPHOVER"] == true end,
-		2
+		function() return IsOneMapSelected() and MAUTTAB["ONEMAPHOVER"] == true end,
+		1
 	)
 	local mapStyles = {}
 	for _, key in ipairs({"MIXED", "MAP", "TERRAIN"}) do

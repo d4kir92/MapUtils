@@ -513,7 +513,7 @@ function UI.WindowMixin:AddModuleGrid(tab)
             check:SetScript(
                 "OnClick",
                 function(sel)
-                    local val = sel:GetChecked() == true
+                    local val = sel:GetChecked() and true or false
                     mod.setEnabled(val)
                     RefreshCard(card)
                     win:SyncModuleToggle(mod.pageKey or mod.key, val)
