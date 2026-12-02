@@ -89,6 +89,7 @@ function MapUtils:IsModuleEnabled(key)
 	end
 
 	if key == "RAREALERTS" then return db["RAREALERT_DUNGEON"] ~= false or db["RAREALERT_WORLD"] == true end
+	if key == "GATHERNODES" then return db["GATHERNODEMINIMAPICONS"] ~= false end
 
 	return db["MOD_" .. key] ~= false
 end

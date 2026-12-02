@@ -473,19 +473,20 @@ function UI.WindowMixin:AddModuleGrid(tab)
         end
 
         local rightPad = 8
-        local gear = CreateFrame("Button", nil, card)
-        gear:SetSize(20, 20)
-        gear:SetPoint("RIGHT", card, "RIGHT", -6, 0)
-        local gearIcon = gear:CreateTexture(nil, "ARTWORK")
-        gearIcon:SetAllPoints(gear)
-        if HasAtlas(GEAR_ATLAS) and gearIcon.SetAtlas then
-            gearIcon:SetAtlas(GEAR_ATLAS)
-        else
-            gearIcon:SetTexture(GEAR_TEX)
-        end
-
-        gear:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        local hasPage = mod.hasPage ~= false
         local function OpenPage()
+            if not hasPage then
+                if card.check and mod.setEnabled then
+                    local nextVal = not (card.check:GetChecked() and true or false)
+                    card.check:SetChecked(nextVal)
+                    mod.setEnabled(nextVal)
+                    RefreshCard(card)
+                    win:SyncModuleToggle(mod.pageKey or mod.key, nextVal)
+                end
+
+                return
+            end
+
             if mod.onConfigure then
                 mod.onConfigure(win)
             elseif mod.pageKey or mod.key then
@@ -493,23 +494,45 @@ function UI.WindowMixin:AddModuleGrid(tab)
             end
         end
 
-        gear:SetScript("OnClick", OpenPage)
-        gear:SetScript(
-            "OnEnter",
-            function(sel)
-                GameTooltip:SetOwner(sel, "ANCHOR_RIGHT")
-                GameTooltip:SetText(UI:Text("LID_CONFIGURE"), 1, 1, 1)
-                GameTooltip:Show()
+        local gear = nil
+        if hasPage then
+            gear = CreateFrame("Button", nil, card)
+            gear:SetSize(20, 20)
+            gear:SetPoint("RIGHT", card, "RIGHT", -6, 0)
+            local gearIcon = gear:CreateTexture(nil, "ARTWORK")
+            gearIcon:SetAllPoints(gear)
+            if HasAtlas(GEAR_ATLAS) and gearIcon.SetAtlas then
+                gearIcon:SetAtlas(GEAR_ATLAS)
+            else
+                gearIcon:SetTexture(GEAR_TEX)
             end
-        )
-        gear:SetScript("OnLeave", function(sel) if GameTooltip:GetOwner() == sel then GameTooltip:Hide() end end)
-        card.gear = gear
-        rightPad = 30
+
+            gear:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+            gear:SetScript("OnClick", OpenPage)
+            gear:SetScript(
+                "OnEnter",
+                function(sel)
+                    GameTooltip:SetOwner(sel, "ANCHOR_RIGHT")
+                    GameTooltip:SetText(UI:Text("LID_CONFIGURE"), 1, 1, 1)
+                    GameTooltip:Show()
+                end
+            )
+            gear:SetScript("OnLeave", function(sel) if GameTooltip:GetOwner() == sel then GameTooltip:Hide() end end)
+            card.gear = gear
+            rightPad = 30
+        end
 
         if mod.getEnabled and mod.setEnabled then
             local check = D4:CreateCheckButton(UI:NextName(win, "ModCheck"), card)
             check:SetSize(22, 22)
-            check:SetPoint("RIGHT", gear, "LEFT", -2, 0)
+            if gear ~= nil then
+                check:SetPoint("RIGHT", gear, "LEFT", -2, 0)
+                rightPad = 56
+            else
+                check:SetPoint("RIGHT", card, "RIGHT", -8, 0)
+                rightPad = 34
+            end
+
             check:SetScript(
                 "OnClick",
                 function(sel)
@@ -520,7 +543,6 @@ function UI.WindowMixin:AddModuleGrid(tab)
                 end
             )
             card.check = check
-            rightPad = 56
         end
 
         card.title = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")

@@ -217,6 +217,9 @@ function MapUtils:SetModuleEnabled(key, enabled)
 			MapUtils:SetSharedOption("RAREALERT_WORLD", false)
 			if MapUtils.RareAlert ~= nil then MapUtils.RareAlert:Hide() end
 		end
+	elseif key == "GATHERNODES" then
+		MapUtils:SV(MAUTTAB, "GATHERNODEMINIMAPICONS", val)
+		if MapUtils.RefreshGatherNodes then MapUtils:RefreshGatherNodes() end
 	else
 		MapUtils:SV(MAUTTAB, "MOD_" .. key, val)
 		if maset ~= nil and maset.SyncModuleToggle ~= nil then
@@ -1243,12 +1246,13 @@ function MapUtils:InitSetting()
 	styleControls["MAPSTYLE"] = {Appearance.styleCards, AddTerrainFadeSliders("ZONETERRAINFADE", false, IsMapWindowEnabled)}
 	styleControls["MAPSTYLE"][2](MapUtils:GetMapStyleOption("MAPSTYLE"))
 
-	local function MakeModuleEntry(key, label, desc, icon)
+	local function MakeModuleEntry(key, label, desc, icon, hasPage)
 		return {
 			["key"] = key,
 			["label"] = label,
 			["desc"] = desc,
 			["icon"] = icon,
+			["hasPage"] = hasPage,
 			["getEnabled"] = function() return MapUtils:IsModuleEnabled(key) end,
 			["setEnabled"] = function(val) MapUtils:SetModuleEnabled(key, val) end,
 		}
@@ -1279,6 +1283,22 @@ function MapUtils:InitSetting()
 	})
 
 	AddCategory("GENERAL", 1, nil, nil, "LID_MODGENERALDESC")
+	if MapUtils.GetDesign ~= nil then
+		Appearance.designDropdown = maset:AddDropdown({
+			["label"] = "LID_DESIGN",
+			["search"] = "DESIGN",
+			["added"] = ADDED_1202,
+			["value"] = MapUtils:GetDesign(),
+			["choices"] = {
+				{["value"] = "modern", ["label"] = MapUtils:Trans("LID_DESIGNMODERN")},
+				{["value"] = "materialdark", ["label"] = MapUtils:Trans("LID_DESIGNMATERIALDARK")},
+				{["value"] = "materiallight", ["label"] = MapUtils:Trans("LID_DESIGNMATERIALLIGHT")},
+				{["value"] = "forever", ["label"] = MapUtils:Trans("LID_DESIGNFOREVER")},
+			},
+			["func"] = function(value) MapUtils:SetDesign(value) end
+		})
+	end
+
 	AddCheckbox("MMBTN", MapUtils:GetWoWBuild() ~= "RETAIL", function()
 		if MAUTTAB["MMBTN"] then
 			MapUtils:ShowMMBtn("MapUtils")
@@ -1343,6 +1363,7 @@ function MapUtils:InitSetting()
 		function() return IsOneMapSelected() and MAUTTAB["ONEMAPHOVER"] == true end,
 		1
 	)
+	AddCategory("TERRAINVIEW", 2, nil, ADDED_1022)
 	Appearance.cityStyleCards = maset:AddChoiceCards({
 		["label"] = "LID_CITYMAPSTYLE",
 		["search"] = "citymapstyle terrain mixed map " .. MapUtils:Trans("LID_CITYMAPSTYLE"),
@@ -1409,7 +1430,7 @@ function MapUtils:InitSetting()
 		tinsert(iconModules, MakeModuleEntry("CONVERGENCES", "LID_CONVERGENCES", "LID_SUBCONVERGENCESDESC", "Interface\\Icons\\Spell_Arcane_Arcane04"))
 	end
 	if MapUtils.CanShowGatherNodes ~= nil and MapUtils:CanShowGatherNodes() then
-		tinsert(iconModules, MakeModuleEntry("GATHERNODES", "LID_GATHERNODES", "LID_SUBGATHERNODESDESC", "Interface\\Icons\\Trade_Herbalism"))
+		tinsert(iconModules, MakeModuleEntry("GATHERNODES", "LID_GATHERNODES", "LID_SUBGATHERNODESDESC", "Interface\\Icons\\Trade_Herbalism", false))
 	end
 	tinsert(iconModules, MakeModuleEntry("FLIGHTPOINTS", "LID_FLIGHTPOINTS", "LID_SUBFLIGHTPOINTSDESC", "Interface\\Icons\\Ability_Mount_Gryphon_01"))
 	tinsert(iconModules, MakeModuleEntry("ZONECROSSINGS", "LID_ZONECROSSINGS", "LID_SUBZONECROSSINGSDESC", "Interface\\Icons\\INV_Misc_Map_01"))
@@ -1473,11 +1494,6 @@ function MapUtils:InitSetting()
 		AddPinMinimapSize("CONVERGENCEWORLDMAPPINS", "CONVERGENCEMINIMAPPINS")
 		AddCheckbox("CONVERGENCENONSKYBORNE", false, function() MapUtils:RefreshPins() end, "LID_CONVERGENCENONSKYBORNE", ADDED_1017)
 		AddExploreCheckbox("CONVERGENCE")
-	end
-
-	if MapUtils.CanShowGatherNodes ~= nil and MapUtils:CanShowGatherNodes() then
-		AddCategory("GATHERNODES", 2, nil, "2026-10-26", "LID_SUBGATHERNODESDESC", MakeModuleToggle("GATHERNODES"), true)
-		AddCheckbox("GATHERNODEMINIMAPICONS", true, function() MapUtils:RefreshGatherNodes() end, "LID_MINIMAPPINS", "2026-10-26")
 	end
 
 	AddCategory("FLIGHTPOINTS", 2, nil, nil, "LID_SUBFLIGHTPOINTSDESC", MakeModuleToggle("FLIGHTPOINTS"), true)
@@ -1549,19 +1565,12 @@ function MapUtils:InitSetting()
 		AddCheckbox("DUNGEONMAPS", true, nil, nil, ADDED_0927)
 		AddCheckbox("RAIDMAPS", true, nil, nil, ADDED_0927)
 	else
-		AddCheckbox(
-			"SHOWINSTANCEMAPS",
-			true,
-			function()
-				if not MapUtils:IsInstanceMapEnabled() and MapUtils:IsInstanceMapShown() then MapUtils:ToggleInstanceMap() end
-			end, nil, "2026-11-22"
-		)
 		if MapUtils.IsInstancePositionAvailable ~= nil and MapUtils:IsInstancePositionAvailable() then
 			AddTooltip(AddSharedCheckbox("INSTANCEPLAYERPOS", "LID_INSTANCEPLAYERPOS", "2026-11-26"), "LID_INSTANCEPLAYERPOS", "LID_INSTANCEPLAYERPOSDESC")
 			AddTooltip(AddSharedCheckbox("INSTANCEGROUPPOS", "LID_INSTANCEGROUPPOS", "2026-11-28"), "LID_INSTANCEGROUPPOS", "LID_INSTANCEGROUPPOSDESC")
 		end
 		if MapUtils.GetInstancePinScale ~= nil then
-			maset:AddSlider({
+			local pinScale = maset:AddSlider({
 				["label"] = "LID_INSTANCEPINSCALE",
 				["search"] = "INSTANCEPINSCALE",
 				["added"] = "2026-11-30",
@@ -1572,6 +1581,7 @@ function MapUtils:InitSetting()
 				["decimals"] = 0,
 				["func"] = function(value) MapUtils:SetInstancePinScale(value / 100) end
 			})
+			maset:AddDependency(pinScale, function() return type(MAUTTAB) ~= "table" or MAUTTAB["INSTANCEPLAYERPOS"] ~= false or MAUTTAB["INSTANCEGROUPPOS"] ~= false end, 0)
 		end
 		AddSharedCheckbox("INSTANCEPINS_BOSS", "LID_SHOWBOSSPINS", ADDED_1004)
 		AddTooltip(AddSharedCheckbox("BOSSDRAGONS", "LID_BOSSDRAGONS", "2026-11-30"), "LID_BOSSDRAGONS", "LID_BOSSDRAGONSDESC")
@@ -1585,21 +1595,6 @@ function MapUtils:InitSetting()
 	AddCategory("RAREALERTS", 1, nil, ADDED_1202, "LID_MODRAREALERTSDESC", MakeModuleToggle("RAREALERTS"))
 	AddSharedCheckbox("RAREALERT_DUNGEON", "LID_RAREALERT_DUNGEON", ADDED_1202)
 	AddSharedCheckbox("RAREALERT_WORLD", "LID_RAREALERT_WORLD", ADDED_1202)
-	if MapUtils.GetDesign ~= nil then
-		Appearance.designDropdown = maset:AddDropdown({
-			["label"] = "LID_DESIGN",
-			["search"] = "DESIGN",
-			["added"] = ADDED_1202,
-			["value"] = MapUtils:GetDesign(),
-			["choices"] = {
-				{["value"] = "modern", ["label"] = MapUtils:Trans("LID_DESIGNMODERN")},
-				{["value"] = "materialdark", ["label"] = MapUtils:Trans("LID_DESIGNMATERIALDARK")},
-				{["value"] = "materiallight", ["label"] = MapUtils:Trans("LID_DESIGNMATERIALLIGHT")},
-				{["value"] = "forever", ["label"] = MapUtils:Trans("LID_DESIGNFOREVER")},
-			},
-			["func"] = function(value) MapUtils:SetDesign(value) end
-		})
-	end
 	maset:AddActionRow({
 		["search"] = "rarealert raretest test",
 		["whatsNew"] = false,
@@ -1615,9 +1610,11 @@ function MapUtils:InitSetting()
 
 	AddCategory("SOCIAL", 1, nil, ADDED_1202, "LID_MODSOCIALDESC", MakeModuleToggle("SOCIAL"))
 	if MapUtils.RefreshPartyMembers then
+		AddCategory("SOCIALPARTY", 2, "LID_PARTYWIDGET", "2026-11-28")
 		AddTooltip(AddPinEnabled("PARTYMEMBERPINS", function() MapUtils:RefreshPartyMembers() end, "LID_PARTYMEMBERPINS", "2026-11-28"), "LID_PARTYMEMBERPINS", "LID_PARTYMEMBERPINSDESC")
 	end
 	if MapUtils.RefreshGuildMembers then
+		AddCategory("SOCIALGUILD", 2, "LID_GUILDMEMBERS", "2026-10-29")
 		local guildPins = AddPinEnabled("GUILDMEMBERPINS", function() MapUtils:RefreshGuildMembers() end, "LID_GUILDMEMBERPINS", "2026-10-29")
 		AddTooltip(guildPins, "LID_GUILDMEMBERPINS", "LID_GUILDMEMBERPINSDESC")
 		for _, key in ipairs({"GUILDMEMBERLEVEL", "GUILDMEMBERNAME", "GUILDMEMBERSHARE", "GUILDMEMBERZONES"}) do
@@ -1632,11 +1629,15 @@ function MapUtils:InitSetting()
 		end
 	end
 	if MapUtils.RefreshFriendMembers then
+		AddCategory("SOCIALFRIENDS", 2, "LID_FRIENDMEMBERS", "2026-11-18")
 		local refreshFriends = function() MapUtils:RefreshFriendMembers() end
 		AddTooltip(AddPinEnabled("FRIENDMEMBERPINS", refreshFriends, "LID_FRIENDMEMBERPINS", "2026-11-18"), "LID_FRIENDMEMBERPINS", "LID_FRIENDMEMBERPINSDESC")
 		AddTooltip(AddCheckbox("FRIENDMEMBERSHARE", true, refreshFriends, nil, "2026-11-18"), "LID_FRIENDMEMBERSHARE", "LID_FRIENDMEMBERSHAREDESC")
 	end
-	if MapUtils.RefreshCustomMarkers then AddTooltip(AddPinCategory("CUSTOMMARKERWORLDMAPPINS", function() MapUtils:RefreshCustomMarkers() end, "LID_CUSTOMMARKERWORLDMAPPINS", "2026-11-13"), "LID_CUSTOMMARKERWORLDMAPPINS", "LID_CUSTOMMARKERWORLDMAPPINSDESC") end
+	if MapUtils.RefreshCustomMarkers then
+		AddCategory("SOCIALMARKERS", 2, "LID_CUSTOMMARKERS", "2026-11-13")
+		AddTooltip(AddPinCategory("CUSTOMMARKERWORLDMAPPINS", function() MapUtils:RefreshCustomMarkers() end, "LID_CUSTOMMARKERWORLDMAPPINS", "2026-11-13"), "LID_CUSTOMMARKERWORLDMAPPINS", "LID_CUSTOMMARKERWORLDMAPPINSDESC")
+	end
 
 	AddCategory("BATTLEFIELDMAP", 1, nil, ADDED_0927, "LID_MODBATTLEFIELDDESC", MakeModuleToggle("BATTLEFIELDMAP"))
 	AddCheckbox("BATTLEFIELDMAPSCALE", true, function() MapUtils:RefreshBattlefieldMap() end, nil, ADDED_0927)
