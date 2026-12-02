@@ -1,54 +1,48 @@
 local addonName, D4 = ...
-local VERSION = 5
+local VERSION = 6
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
 local TRACK = Enum and Enum.SuperTrackingType or {}
-local TRACK_QUEST = TRACK.Quest or 0
-local TRACK_WAYPOINT = TRACK.UserWaypoint or 1
-local TRACK_CONTENT = TRACK.Content or 4
-local TRACK_PIN = TRACK.MapPin or 6
-local TRACK_VIGNETTE = TRACK.Vignette or 7
 local ARROW_SIZE = 24
 local POS_MAX_AGE = 3.0
 local GROUP_PREFIX = "D4InstPos"
 local GROUP_LEASE = "_D4GroupShare"
 local TEX_POINTER = "Interface\\AddOns\\" .. addonName .. "\\shared\\InstanceMap\\player_pointer.blp"
-local CFG = {
-	["activeCount"] = 5,
-	["minFix"] = 4,
-	["stepActive"] = 0.03,
-	["stepSleep"] = 0.25,
-	["sleepPing"] = 2.0,
-	["sleepDrift"] = 2.5,
-	["sleepResidual"] = 2.5,
-	["settleBase"] = 0.26,
-	["settleMax"] = 0.85,
-	["movingGap"] = 0.055,
-	["idleGap"] = 0.11,
-	["timeout"] = 0.4,
-	["pinCheck"] = 0.08,
-	["maxAge"] = 1.6,
-	["rateSpan"] = 2.0,
-	["gateMin"] = 8,
-	["gateMax"] = 70,
-	["heightSlack"] = 50,
-	["acquireSlack"] = 0.6,
-	["acquireMaxRes"] = 25,
-	["residualGood"] = 2.0,
-	["residualLimit"] = 14,
-	["rejectsLose"] = 4,
-	["missesLose"] = 3,
-	["sameDist"] = 2.5,
-	["sameDrift"] = 8,
-	["sameWindow"] = 5,
-	["confirmWait"] = 1.6,
-	["maxSpeed"] = 45,
-	["minSpeed"] = 0.4,
-	["headingSpeed"] = 1.2,
+local KF = {
+	["noise"] = 0.8,
+	["accel"] = 6,
+	["climb"] = 1.2,
+	["creep"] = 0.05,
+	["gate"] = 16,
+	["fresh"] = 2.5,
+	["vmax"] = 14,
+	["vcap"] = 40,
+	["runSpeed"] = 7,
+	["answerWait"] = 0.6,
+	["settleMin"] = 0.08,
+	["settleMax"] = 0.4,
+	["settleInit"] = 0.2,
+	["hopFast"] = 0.03,
+	["hopIdle"] = 0.12,
+	["rotation"] = 6,
+	["bootMin"] = 5,
+	["bootAge"] = 2.5,
+	["bootRes"] = 6,
+	["confirmAfter"] = 3,
+	["confirmStd"] = 4,
+	["dropStd"] = 30,
+	["loseAfter"] = 4,
+	["refuseAfter"] = 2,
+	["silentAfter"] = 8,
+	["napAfter"] = 1.5,
+	["napPing"] = 1.0,
+	["napRotate"] = 3,
+	["doubt"] = 2,
+	["tickActive"] = 0.02,
+	["tickNap"] = 0.25,
 	["arrowDelay"] = 0.5,
+	["headingSpeed"] = 1.2,
 	["headingMaxAge"] = 2.5,
 	["extrapolate"] = 0.25,
-	["ageWeight"] = 3,
-	["zBufSize"] = 5,
 }
 local reg = _G["D4_InstancePos"]
 if reg == nil then
@@ -60,100 +54,37 @@ if reg == nil then
 		["motionFrame"] = nil,
 		["groupFrame"] = nil,
 		["groupTicker"] = nil,
-		["group"] = {
-			["peers"] = {},
-			["roster"] = {},
-			["rosterDirty"] = true,
-			["watchUntil"] = 0,
-			["lastWatchSent"] = 0,
-			["lastWatchInst"] = nil,
-			["lastSendTime"] = 0,
-			["lastSendInst"] = nil,
-			["lastSendX"] = nil,
-			["lastSendY"] = nil,
-			["lastSendZ"] = nil,
-			["lastSendFacing"] = nil,
-			["lastSendMoving"] = nil,
-			["forceSend"] = false,
-			["sendBackoff"] = 0,
-			["shareEnabled"] = true,
-			["elapsed"] = 0,
-		},
-		["pos"] = {
-			["active"] = false,
-			["instID"] = nil,
-			["phase"] = 0,
-			["activeCount"] = 0,
-			["slots"] = {},
-			["pool"] = {},
-			["poolCount"] = 0,
-			["ours"] = {},
-			["bad"] = {},
-			["work"] = {},
-			["zBuf"] = {0, 0, 0, 0, 0},
-			["zSorted"] = {0, 0, 0, 0, 0},
-			["zCount"] = 0,
-			["zHead"] = 0,
-			["curIdx"] = 1,
-			["prevSlot"] = nil,
-			["pending"] = false,
-			["switchAt"] = 0,
-			["switchedAt"] = 0,
-			["lastSwitch"] = 0,
-			["pinChecked"] = false,
-			["pinRefused"] = false,
-			["outranked"] = false,
-			["settle"] = CFG.settleBase,
-			["acqStart"] = 0,
-			["acqFrom"] = 0,
-			["acquiredAt"] = 0,
-			["uncert"] = 0,
-			["interval"] = 0,
-			["lastDist"] = 0,
-			["lastTime"] = 0,
-			["lastAnchorID"] = 0,
-			["misses"] = 0,
-			["rejects"] = 0,
-			["lastOk"] = 0,
-			["moving"] = false,
-			["moveStart"] = 0,
-			["motionSince"] = 0,
-			["settleLeft"] = 0,
-			["nextSleepPing"] = 0,
-			["blockedUntil"] = 0,
-			["stopAt"] = 0,
-			["elapsed"] = 0,
-			["fix"] = {
-				["valid"] = false,
-				["confirmed"] = false,
-				["x"] = 0,
-				["y"] = 0,
-				["z"] = 0,
-				["zMed"] = 0,
-				["vx"] = 0,
-				["vy"] = 0,
-				["heading"] = nil,
-				["headingTime"] = 0,
-				["time"] = 0,
-				["residual"] = 999,
-				["count"] = 0,
-			},
-			["saved"] = {
-				["has"] = false,
-				["quest"] = 0,
-				["waypoint"] = false,
-				["contentType"] = nil,
-				["contentID"] = nil,
-				["vignette"] = nil,
-				["pinType"] = nil,
-				["pinID"] = nil,
-				["priority"] = nil,
-			},
-		},
 	}
 	_G["D4_InstancePos"] = reg
 end
-
+if reg.pos == nil then
+	reg.pos = {
+		["active"] = false,
+		["instID"] = nil,
+		["phase"] = 0,
+		["moving"] = false,
+		["moveStart"] = 0,
+		["motionSince"] = 0,
+		["blockedUntil"] = 0,
+		["stopAt"] = 0,
+		["elapsed"] = 0,
+		["fix"] = {
+			["valid"] = false,
+			["confirmed"] = false,
+			["x"] = 0,
+			["y"] = 0,
+			["z"] = 0,
+			["zMed"] = 0,
+			["vx"] = 0,
+			["vy"] = 0,
+			["heading"] = nil,
+			["headingTime"] = 0,
+			["time"] = 0,
+			["residual"] = 999,
+			["count"] = 0,
+		},
+	}
+end
 local POS = reg.pos
 if reg.group == nil then
 	reg.group = {
@@ -177,6 +108,53 @@ if reg.group == nil then
 	}
 end
 local GROUP = reg.group
+if reg.kf == nil then
+	reg.kf = {
+		["s"] = {0, 0, 0, 0, 0},
+		["P"] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		["on"] = false,
+		["t"] = 0,
+		["seen"] = 0,
+		["ok"] = 0,
+		["confirmed"] = false,
+		["rejects"] = 0,
+		["silent"] = 0,
+		["anchors"] = {},
+		["cur"] = 0,
+		["prev"] = nil,
+		["hopAt"] = 0,
+		["nextHop"] = 0,
+		["waiting"] = false,
+		["before"] = nil,
+		["boot"] = {},
+		["refused"] = {},
+		["refusedInst"] = nil,
+		["used"] = {},
+		["last"] = {},
+		["still"] = 0,
+		["napNext"] = 0,
+		["saved"] = nil,
+		["lastError"] = nil,
+	}
+end
+local ST = reg.kf
+local core = {
+	["aug"] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+	["m9"] = {0, 0, 0, 0, 0, 0, 0, 0, 0},
+	["b3"] = {0, 0, 0},
+	["inv9"] = {0, 0, 0, 0, 0, 0, 0, 0, 0},
+	["J9"] = {0, 0, 0, 0, 0, 0, 0, 0, 0},
+	["ph"] = {0, 0, 0, 0, 0},
+	["cand"] = {},
+	["bootList"] = {},
+	["ids"] = {},
+	["idsFor"] = nil,
+	["markerAlpha"] = {
+		["Occluded"] = 0.6,
+		["InRange"] = 1.0,
+	},
+}
+local impl = {}
 
 local function IsSecret(v)
 	return issecretvalue ~= nil and issecretvalue(v) == true
@@ -208,650 +186,134 @@ local function ExtractArtKey(artKey)
 	return s
 end
 
-local function Dist3(slot, x, y, z)
-	local dx = x - slot.x
-	local dy = y - slot.y
-	local dz = z - slot.z
-	return math.sqrt(dx * dx + dy * dy + dz * dz)
-end
-
-local function SolveSym3(s11, s12, s13, s22, s23, s33, b1, b2, b3)
-	local c11 = s22 * s33 - s23 * s23
-	local c12 = s13 * s23 - s12 * s33
-	local c13 = s12 * s23 - s13 * s22
-	local det = s11 * c11 + s12 * c12 + s13 * c13
-	if det == 0 or det ~= det then return nil end
-	local inv = 1 / det
-	local c22 = s11 * s33 - s13 * s13
-	local c23 = s12 * s13 - s11 * s23
-	local c33 = s11 * s22 - s12 * s12
-	local x = (c11 * b1 + c12 * b2 + c13 * b3) * inv
-	local y = (c12 * b1 + c22 * b2 + c23 * b3) * inv
-	local z = (c13 * b1 + c23 * b2 + c33 * b3) * inv
+function core.Solve3(m, b)
+	local g = core.aug
+	for r = 0, 2 do
+		g[r * 4 + 1] = m[r * 3 + 1]
+		g[r * 4 + 2] = m[r * 3 + 2]
+		g[r * 4 + 3] = m[r * 3 + 3]
+		g[r * 4 + 4] = b[r + 1]
+	end
+	for c = 1, 3 do
+		local pivRow, pivAbs = c, math.abs(g[(c - 1) * 4 + c])
+		for r = c + 1, 3 do
+			local v = math.abs(g[(r - 1) * 4 + c])
+			if v > pivAbs then
+				pivRow = r
+				pivAbs = v
+			end
+		end
+		if pivAbs < 1e-12 then return nil end
+		if pivRow ~= c then
+			for k = 1, 4 do
+				local i, j = (c - 1) * 4 + k, (pivRow - 1) * 4 + k
+				g[i], g[j] = g[j], g[i]
+			end
+		end
+		local piv = g[(c - 1) * 4 + c]
+		for r = 1, 3 do
+			if r ~= c then
+				local f = g[(r - 1) * 4 + c] / piv
+				if f ~= 0 then
+					for k = c, 4 do
+						g[(r - 1) * 4 + k] = g[(r - 1) * 4 + k] - f * g[(c - 1) * 4 + k]
+					end
+				end
+			end
+		end
+	end
+	local x, y, z = g[4] / g[1], g[8] / g[6], g[12] / g[11]
 	if x ~= x or y ~= y or z ~= z then return nil end
 	return x, y, z
 end
 
-local function EstimatePos(now)
-	local f = POS.fix
-	local dt = now - f.time
-	if dt < 0 then
-		dt = 0
-	elseif dt > CFG.extrapolate then
-		dt = CFG.extrapolate
+function core.Invert3(m, out)
+	local b = core.b3
+	for col = 1, 3 do
+		b[1], b[2], b[3] = 0, 0, 0
+		b[col] = 1
+		local x, y, z = core.Solve3(m, b)
+		if x == nil then return false end
+		out[col] = x
+		out[3 + col] = y
+		out[6 + col] = z
 	end
-	return f.x + f.vx * dt, f.y + f.vy * dt, f.z
-end
-
-local function ResetMotion(now)
-	POS.fix.vx = 0
-	POS.fix.vy = 0
-	POS.fix.headingTime = 0
-	POS.motionSince = now
-end
-
-local function RoundTime()
-	return POS.interval * POS.activeCount
-end
-
-local function PushHeight(z)
-	local head = (POS.zHead % CFG.zBufSize) + 1
-	POS.zHead = head
-	POS.zBuf[head] = z
-	if POS.zCount < CFG.zBufSize then POS.zCount = POS.zCount + 1 end
-	local n = POS.zCount
-	local s = POS.zSorted
-	for i = 1, n do
-		local v = POS.zBuf[i]
-		local j = i - 1
-		while j >= 1 and s[j] > v do
-			s[j + 1] = s[j]
-			j = j - 1
-		end
-		s[j + 1] = v
-	end
-	return s[math.ceil(n * 0.5)]
-end
-
-local function GatherSlots(now, maxAge, since)
-	local w = POS.work
-	local n = 0
-	local slots = POS.slots
-	for i = 1, POS.activeCount do
-		local s = slots[i]
-		if not s.disabled and s.time > 0 and (now - s.time) <= maxAge and s.time >= since then
-			n = n + 1
-			w[n] = s
-		end
-	end
-	return n
-end
-
-local function PrepareWork(n, now, adjust)
-	local w = POS.work
-	local f = POS.fix
-	local hasVel = adjust and f.valid and (f.vx ~= 0 or f.vy ~= 0)
-	for i = 1, n do
-		local s = w[i]
-		local d = s.dist
-		local age = now - s.time
-		if age < 0 then age = 0 end
-		if hasVel then
-			local r = Dist3(s, f.x, f.y, f.z)
-			if r > 0 then
-				d = d + ((f.x - s.x) * f.vx + (f.y - s.y) * f.vy) / r * age
-			end
-		end
-		s.useDist = d
-		s.weight = adjust and (1 / (1 + CFG.ageWeight * age)) or 1
-	end
-end
-
-local function SolveLinear3(n)
-	local w = POS.work
-	local s0 = w[1]
-	local base = s0.x * s0.x + s0.y * s0.y + s0.z * s0.z - s0.useDist * s0.useDist
-	local s11, s12, s13, s22, s23, s33 = 0, 0, 0, 0, 0, 0
-	local b1, b2, b3 = 0, 0, 0
-	for i = 2, n do
-		local s = w[i]
-		local ax = 2 * (s.x - s0.x)
-		local ay = 2 * (s.y - s0.y)
-		local az = 2 * (s.z - s0.z)
-		local rhs = s.x * s.x + s.y * s.y + s.z * s.z - s.useDist * s.useDist - base
-		s11 = s11 + ax * ax
-		s12 = s12 + ax * ay
-		s13 = s13 + ax * az
-		s22 = s22 + ay * ay
-		s23 = s23 + ay * az
-		s33 = s33 + az * az
-		b1 = b1 + ax * rhs
-		b2 = b2 + ay * rhs
-		b3 = b3 + az * rhs
-	end
-	return SolveSym3(s11, s12, s13, s22, s23, s33, b1, b2, b3)
-end
-
-local function CalcResidual(x, y, z, n)
-	local w = POS.work
-	local sum = 0
-	local wsum = 0
-	for i = 1, n do
-		local s = w[i]
-		local err = Dist3(s, x, y, z) - s.useDist
-		sum = sum + s.weight * err * err
-		wsum = wsum + s.weight
-	end
-	if wsum <= 0 then return 999 end
-	return math.sqrt(sum / wsum)
-end
-
-local function RefineGN(x, y, z, n)
-	local w = POS.work
-	for _ = 1, 3 do
-		local s11, s12, s13, s22, s23, s33 = 0, 0, 0, 0, 0, 0
-		local b1, b2, b3 = 0, 0, 0
-		for i = 1, n do
-			local s = w[i]
-			local dx = x - s.x
-			local dy = y - s.y
-			local dz = z - s.z
-			local r = math.sqrt(dx * dx + dy * dy + dz * dz)
-			if r > 0 then
-				local wt = s.weight
-				local ux = dx / r
-				local uy = dy / r
-				local uz = dz / r
-				local err = r - s.useDist
-				s11 = s11 + wt * ux * ux
-				s12 = s12 + wt * ux * uy
-				s13 = s13 + wt * ux * uz
-				s22 = s22 + wt * uy * uy
-				s23 = s23 + wt * uy * uz
-				s33 = s33 + wt * uz * uz
-				b1 = b1 - wt * ux * err
-				b2 = b2 - wt * uy * err
-				b3 = b3 - wt * uz * err
-			end
-		end
-		local sx, sy, sz = SolveSym3(s11, s12, s13, s22, s23, s33, b1, b2, b3)
-		if sx == nil then break end
-		x = x + sx
-		y = y + sy
-		z = z + sz
-		if (sx * sx + sy * sy + sz * sz) < 1e-4 then break end
-	end
-	return x, y, z, CalcResidual(x, y, z, n)
-end
-
-local function UpdateVelocity(now)
-	local f = POS.fix
-	if not f.valid or not POS.moving then return end
-	local maxAge = math.max(CFG.maxAge, 1.3 * RoundTime())
-	local maxSpan = math.max(CFG.rateSpan, 1.5 * RoundTime())
-	local s11, s12, s22, t1, t2 = 0, 0, 0, 0, 0
-	local used = 0
-	local slots = POS.slots
-	for i = 1, POS.activeCount do
-		local s = slots[i]
-		local pt = s.prevTime
-		if not s.disabled and s.time > 0 and pt > 0 and pt >= POS.motionSince and (now - s.time) <= maxAge and s.time > pt and (s.time - pt) <= maxSpan then
-			local r = Dist3(s, f.x, f.y, f.z)
-			if r > 0 then
-				local ux = (f.x - s.x) / r
-				local uy = (f.y - s.y) / r
-				local rate = (s.dist - s.prevDist) / (s.time - pt)
-				s11 = s11 + ux * ux
-				s12 = s12 + ux * uy
-				s22 = s22 + uy * uy
-				t1 = t1 + ux * rate
-				t2 = t2 + uy * rate
-				used = used + 1
-			end
-		end
-	end
-	local det = s11 * s22 - s12 * s12
-	if used < 3 or det < 1e-6 then return end
-	local vx = (t1 * s22 - t2 * s12) / det
-	local vy = (s11 * t2 - s12 * t1) / det
-	local speed = math.sqrt(vx * vx + vy * vy)
-	if speed > CFG.maxSpeed or speed < CFG.minSpeed then
-		f.vx = 0
-		f.vy = 0
-		return
-	end
-	f.vx = vx
-	f.vy = vy
-	if speed >= CFG.headingSpeed then
-		f.heading = math.atan2(vy, vx)
-		f.headingTime = now
-	end
-end
-
-local function AcceptFix(x, y, z, residual, count, now)
-	local f = POS.fix
-	f.valid = true
-	f.x = x
-	f.y = y
-	f.z = z
-	f.zMed = PushHeight(z)
-	f.time = now
-	f.residual = residual
-	f.count = count
-	POS.rejects = 0
-	if count >= 5 and residual < CFG.residualGood then
-		POS.uncert = POS.uncert > 1 and POS.uncert * 0.5 or 0
-		f.confirmed = true
-	elseif (now - POS.acquiredAt) >= CFG.confirmWait and residual < CFG.residualLimit then
-		f.confirmed = true
-	end
-end
-
-local function Solve(now)
-	if POS.phase == 1 then
-		local n = GatherSlots(now, CFG.minFix * POS.settle + CFG.acquireSlack, POS.acqStart)
-		if n < CFG.minFix then return end
-		PrepareWork(n, now, false)
-		local x, y, z = SolveLinear3(n)
-		if x == nil then return end
-		local res
-		x, y, z, res = RefineGN(x, y, z, n)
-		if res > CFG.acquireMaxRes then return end
-		POS.zCount = 0
-		POS.zHead = 0
-		ResetMotion(now)
-		POS.phase = 2
-		POS.acquiredAt = now
-		POS.uncert = 30
-		POS.fix.confirmed = false
-		POS.settleLeft = POS.moving and 0 or POS.activeCount
-		AcceptFix(x, y, z, res, n, now)
-		return
-	end
-
-	local n = GatherSlots(now, math.max(CFG.maxAge, 1.3 * RoundTime()), 0)
-	if n < CFG.minFix then return end
-	UpdateVelocity(now)
-	PrepareWork(n, now, true)
-	local ex, ey, ez = EstimatePos(now)
-	local x, y, z, res = RefineGN(ex, ey, ez, n)
-	if res <= CFG.residualLimit + POS.uncert * 0.5 then
-		AcceptFix(x, y, z, res, n, now)
-		if not POS.moving then
-			if POS.settleLeft > 0 then POS.settleLeft = POS.settleLeft - 1 end
-			if POS.settleLeft <= 0 and POS.fix.confirmed and res <= CFG.sleepResidual then
-				POS.phase = 3
-				POS.fix.vx = 0
-				POS.fix.vy = 0
-				POS.pending = false
-				POS.nextSleepPing = now + CFG.sleepPing
-			end
-		end
-	else
-		POS.rejects = POS.rejects + 1
-	end
-end
-
-local function InitSlot(slot, id, node)
-	slot.id = id
-	slot.x = node[1]
-	slot.y = node[2]
-	slot.z = node[3]
-	slot.dist = 0
-	slot.time = 0
-	slot.prevDist = 0
-	slot.prevTime = 0
-	slot.misses = 0
-	slot.missedAt = 0
-	slot.disabled = false
-	slot.useDist = 0
-	slot.weight = 1
-end
-
-local function CountEnabledSlots()
-	local c = 0
-	for i = 1, POS.activeCount do
-		if not POS.slots[i].disabled then c = c + 1 end
-	end
-	return c
-end
-
-local function SwapFromPool(idx, markBad)
-	if POS.poolCount <= 0 or reg.data == nil or reg.data.nodes == nil then return false end
-	local slot = POS.slots[idx]
-	local oldID = slot.id
-	local nextID = table.remove(POS.pool, 1)
-	POS.poolCount = POS.poolCount - 1
-	local node = reg.data.nodes[nextID]
-	if node == nil then return false end
-	if markBad then
-		POS.bad[oldID] = true
-	else
-		POS.poolCount = POS.poolCount + 1
-		POS.pool[POS.poolCount] = oldID
-	end
-	InitSlot(slot, nextID, node)
-	if POS.prevSlot == slot then POS.prevSlot = nil end
 	return true
 end
 
-local function IsInInitialBatch(idx)
-	local seen = 0
-	local total = POS.activeCount
-	for off = 0, total - 1 do
-		local c = ((POS.acqFrom + off) % total) + 1
-		if not POS.slots[c].disabled then
-			seen = seen + 1
-			if c == idx then return seen <= CFG.minFix end
+function core.Span(x, y, z, a)
+	local dx, dy, dz = x - a.x, y - a.y, z - a.z
+	return math.sqrt(dx * dx + dy * dy + dz * dz), dx, dy, dz
+end
+
+function core.Normal(list, n, x, y, z)
+	local m, b = core.m9, core.b3
+	for i = 1, 9 do m[i] = 0 end
+	b[1], b[2], b[3] = 0, 0, 0
+	local cost = 0
+	for i = 1, n do
+		local r = list[i]
+		local len, dx, dy, dz = core.Span(x, y, z, r.a)
+		if len > 1e-6 then
+			local jx, jy, jz = dx / len, dy / len, dz / len
+			local e = len - r.d
+			cost = cost + e * e
+			m[1] = m[1] + jx * jx
+			m[2] = m[2] + jx * jy
+			m[3] = m[3] + jx * jz
+			m[5] = m[5] + jy * jy
+			m[6] = m[6] + jy * jz
+			m[9] = m[9] + jz * jz
+			b[1] = b[1] - jx * e
+			b[2] = b[2] - jy * e
+			b[3] = b[3] - jz * e
 		end
 	end
-	return false
+	m[4], m[7], m[8] = m[2], m[3], m[6]
+	return cost
 end
 
-local function NextSlotIndex()
-	local idx = POS.curIdx
-	local total = POS.activeCount
-	for _ = 1, total do
-		idx = (idx % total) + 1
-		if not POS.slots[idx].disabled and (POS.phase ~= 1 or IsInInitialBatch(idx)) then
-			return idx
-		end
+function core.Cost(list, n, x, y, z)
+	local cost = 0
+	for i = 1, n do
+		local e = core.Span(x, y, z, list[i].a) - list[i].d
+		cost = cost + e * e
 	end
-	return POS.curIdx
+	return cost
 end
 
-local function SwitchSlot(idx, now)
-	POS.prevSlot = POS.slots[POS.curIdx]
-	POS.curIdx = idx
-	POS.pending = false
-	POS.pinChecked = false
-	POS.pinRefused = false
-	POS.outranked = false
-	local ok = pcall(C_SuperTrack.SetSuperTrackedMapPin, TAXI_PIN, POS.slots[idx].id)
-	if not ok then POS.blockedUntil = now + 2 end
-	POS.switchedAt = now
-	POS.lastSwitch = now
-end
-
-local function CheckPinRefused(slot)
-	if C_SuperTrack.GetSuperTrackedMapPin ~= nil then
-		local ok, kind, id = pcall(C_SuperTrack.GetSuperTrackedMapPin)
-		if ok and id ~= nil and (kind ~= TAXI_PIN or id ~= slot.id) then return true, false end
-	end
-	if C_SuperTrack.GetHighestPrioritySuperTrackingType ~= nil then
-		local ok, top = pcall(C_SuperTrack.GetHighestPrioritySuperTrackingType)
-		if ok and top ~= nil and top ~= TRACK_PIN then return true, true end
-	end
-	return false, false
-end
-
-local function LoseFix(now)
-	if (now - POS.acquiredAt) < 2 then
-		POS.settle = math.min(POS.settle * 1.4, CFG.settleMax)
-		POS.acqFrom = (POS.acqFrom + 1) % math.max(1, POS.activeCount)
-	else
-		POS.settle = CFG.settleBase
-	end
-	POS.phase = 1
-	POS.acqStart = now
-	POS.fix.confirmed = false
-	POS.misses = 0
-	POS.rejects = 0
-	POS.lastTime = 0
-	ResetMotion(now)
-end
-
-local function RecordReading(slot, dist, now)
-	if slot.time > 0 and slot.time >= POS.motionSince then
-		slot.prevDist = slot.dist
-		slot.prevTime = slot.time
-	else
-		slot.prevDist = 0
-		slot.prevTime = 0
-	end
-	slot.dist = dist
-	slot.time = now
-	slot.misses = 0
-	if POS.lastTime > 0 and (now - POS.lastTime) < 1 then
-		local dt = now - POS.lastTime
-		POS.interval = POS.interval > 0 and (POS.interval + 0.25 * (dt - POS.interval)) or dt
-	end
-	POS.lastDist = dist
-	POS.lastTime = now
-	POS.lastAnchorID = slot.id
-	POS.misses = 0
-	POS.lastOk = now
-end
-
-local function RecordMiss(slot, now)
-	if slot.misses == 0 then slot.missedAt = now end
-	slot.misses = slot.misses + 1
-	POS.misses = POS.misses + 1
-	if slot.misses >= 2 then
-		local alone = POS.lastOk > slot.missedAt
-		if alone or POS.phase == 1 then
-			if SwapFromPool(POS.curIdx, alone) then
-				POS.misses = 0
-				return
-			elseif alone and CountEnabledSlots() > CFG.minFix then
-				slot.disabled = true
-				POS.misses = 0
-				return
+function core.Fit(list, n, x, y, z)
+	local lambda = 1e-3
+	local m, b = core.m9, core.b3
+	local cost = core.Normal(list, n, x, y, z)
+	for _ = 1, 40 do
+		local d1, d5, d9 = m[1], m[5], m[9]
+		local g1, g2, g3 = b[1], b[2], b[3]
+		local tr = (d1 + d5 + d9) / 3
+		local moved = false
+		for _ = 1, 10 do
+			m[1], m[5], m[9] = d1 + lambda * tr, d5 + lambda * tr, d9 + lambda * tr
+			b[1], b[2], b[3] = g1, g2, g3
+			local sx, sy, sz = core.Solve3(m, b)
+			if sx == nil then return nil end
+			local nx, ny, nz = x + sx, y + sy, z + sz
+			local nc = core.Cost(list, n, nx, ny, nz)
+			if nc < cost then
+				x, y, z = nx, ny, nz
+				lambda = math.max(lambda * 0.2, 1e-7)
+				moved = sx * sx + sy * sy + sz * sz > 1e-6
+				break
 			end
-			slot.misses = 0
+			lambda = lambda * 8
+			if lambda > 1e8 then break end
 		end
+		if not moved then break end
+		cost = core.Normal(list, n, x, y, z)
 	end
-	if POS.phase ~= 1 and POS.misses >= CFG.missesLose then LoseFix(now) end
+	return x, y, z, math.sqrt(core.Cost(list, n, x, y, z) / n)
 end
 
-local function ReadDistance()
-	local ok, d = pcall(C_Navigation.GetDistance)
-	if not ok or IsSecret(d) then return nil, true end
-	if type(d) ~= "number" then return 0, false end
-	return d, false
-end
-
-local function StepSleep(now)
-	if now < POS.nextSleepPing then return end
-	POS.nextSleepPing = now + CFG.sleepPing
-	local slot = POS.slots[POS.curIdx]
-	if slot == nil then
-		LoseFix(now)
-		return
-	end
-	local refused, outranked = CheckPinRefused(slot)
-	if refused then
-		if outranked then
-			POS.blockedUntil = now + 1.5
-		else
-			POS.phase = 2
-			POS.settleLeft = POS.activeCount
-			SwitchSlot(POS.curIdx, now)
-		end
-		return
-	end
-	local d, blocked = ReadDistance()
-	if blocked then
-		POS.blockedUntil = now + 3
-		return
-	end
-	local f = POS.fix
-	local expected = Dist3(slot, f.x, f.y, f.z)
-	if d > 0 and math.abs(d - expected) <= CFG.sleepDrift then
-		f.time = now
-		return
-	end
-	POS.phase = 2
-	POS.settleLeft = POS.activeCount
-	POS.uncert = 15
-	SwitchSlot(NextSlotIndex(), now)
-end
-
-local function Step(now)
-	if POS.phase == 3 then
-		StepSleep(now)
-		return
-	end
-	if POS.pending then
-		if now >= POS.switchAt then SwitchSlot(NextSlotIndex(), now) end
-		return
-	end
-	local slot = POS.slots[POS.curIdx]
-	if slot == nil then return end
-	local d, blocked = ReadDistance()
-	if blocked then
-		POS.blockedUntil = now + 3
-		return
-	end
-
-	local waited = now - POS.switchedAt
-	local other = POS.prevSlot ~= slot and POS.prevSlot or nil
-	local outcome = nil
-	if not POS.pinChecked and waited >= CFG.pinCheck then
-		POS.pinChecked = true
-		local refused, outranked = CheckPinRefused(slot)
-		POS.pinRefused = refused
-		POS.outranked = outranked
-	end
-	if POS.pinRefused then
-		outcome = "miss"
-		if POS.outranked then POS.blockedUntil = now + 1.2 end
-	elseif POS.phase == 1 or not POS.fix.valid then
-		if d > 0 and waited >= POS.settle then
-			local since = POS.lastTime > 0 and (now - POS.lastTime) or nil
-			if since ~= nil and since < CFG.sameWindow and POS.lastAnchorID ~= slot.id and math.abs(d - POS.lastDist) <= (CFG.sameDist + CFG.sameDrift * since) then
-				if waited >= POS.settle + CFG.timeout then outcome = "miss" end
-			else
-				outcome = "reading"
-			end
-		elseif waited >= POS.settle + CFG.timeout then
-			outcome = "miss"
-		end
-	else
-		local ex, ey, ez = EstimatePos(now)
-		local expected = Dist3(slot, ex, ey, ez)
-		local gate = math.min(CFG.gateMax, CFG.gateMin + POS.uncert + 3 * POS.fix.residual + 14 * (now - POS.fix.time)) + CFG.heightSlack * math.abs(ez - slot.z) / math.max(expected, 1)
-		local prevExp = other ~= nil and Dist3(other, ex, ey, ez) or nil
-		if d > 0 and math.abs(d - expected) <= gate then
-			if prevExp == nil or math.abs(prevExp - expected) > 2 * gate or waited >= POS.settle then
-				outcome = "reading"
-			end
-		elseif d > 0 and waited >= POS.settle and not (prevExp ~= nil and math.abs(d - prevExp) <= gate) then
-			LoseFix(now)
-			outcome = "lost"
-		elseif waited >= CFG.timeout then
-			outcome = "miss"
-		end
-	end
-
-	if outcome == nil then return end
-	if outcome == "reading" then
-		RecordReading(slot, d, now)
-		Solve(now)
-		if POS.phase == 2 and POS.rejects >= CFG.rejectsLose then LoseFix(now) end
-	elseif outcome == "miss" then
-		RecordMiss(slot, now)
-	end
-	if POS.phase == 3 then return end
-
-	POS.pending = true
-	local fast = POS.moving or POS.phase == 1 or POS.fix.vx ~= 0 or POS.fix.vy ~= 0
-	POS.switchAt = math.max(now, POS.lastSwitch + (fast and CFG.movingGap or CFG.idleGap))
-	if now >= POS.switchAt then SwitchSlot(NextSlotIndex(), now) end
-end
-
-local function SetMarkerAlpha(visible)
-	local frame = SuperTrackedFrame
-	local states = Enum and Enum.NavigationState
-	if type(frame) ~= "table" or frame.SetTargetAlphaForState == nil or states == nil then return end
-	if states.Occluded ~= nil then pcall(frame.SetTargetAlphaForState, frame, states.Occluded, visible and 0.6 or 0) end
-	if states.InRange ~= nil then pcall(frame.SetTargetAlphaForState, frame, states.InRange, visible and 1 or 0) end
-end
-
-local function SaveSuperTrack()
-	local sv = POS.saved
-	sv.has = true
-	sv.quest = 0
-	sv.waypoint = false
-	sv.contentType = nil
-	sv.contentID = nil
-	sv.vignette = nil
-	sv.pinType = nil
-	sv.pinID = nil
-	sv.priority = nil
-	local st = C_SuperTrack
-	if st == nil then return end
-	if st.GetSuperTrackedQuestID ~= nil then
-		local ok, q = pcall(st.GetSuperTrackedQuestID)
-		if ok and q ~= nil and q ~= 0 then sv.quest = q end
-	end
-	if st.IsSuperTrackingUserWaypoint ~= nil then
-		local ok, w = pcall(st.IsSuperTrackingUserWaypoint)
-		if ok and w == true then sv.waypoint = true end
-	end
-	if st.GetSuperTrackedContent ~= nil then
-		local ok, ct, cid = pcall(st.GetSuperTrackedContent)
-		if ok and ct ~= nil and cid ~= nil then
-			sv.contentType = ct
-			sv.contentID = cid
-		end
-	end
-	if st.GetSuperTrackedVignette ~= nil then
-		local ok, v = pcall(st.GetSuperTrackedVignette)
-		if ok and v ~= nil then sv.vignette = v end
-	end
-	if st.GetSuperTrackedMapPin ~= nil then
-		local ok, pt, pid = pcall(st.GetSuperTrackedMapPin)
-		if ok and pt ~= nil and pid ~= nil and not (pt == TAXI_PIN and POS.ours[pid]) then
-			sv.pinType = pt
-			sv.pinID = pid
-		end
-	end
-	if st.GetHighestPrioritySuperTrackingType ~= nil then
-		local ok, pr = pcall(st.GetHighestPrioritySuperTrackingType)
-		if ok then sv.priority = pr end
-	end
-end
-
-local function RestoreEntry(kind)
-	local sv = POS.saved
-	local st = C_SuperTrack
-	if st == nil then return end
-	if kind == TRACK_QUEST and sv.quest ~= 0 and st.SetSuperTrackedQuestID ~= nil then
-		local ok, cur = pcall(st.GetSuperTrackedQuestID)
-		if not ok or cur ~= sv.quest then pcall(st.SetSuperTrackedQuestID, sv.quest) end
-	elseif kind == TRACK_WAYPOINT and sv.waypoint and st.SetSuperTrackedUserWaypoint ~= nil then
-		local ok, cur = pcall(st.IsSuperTrackingUserWaypoint)
-		if not ok or cur ~= true then pcall(st.SetSuperTrackedUserWaypoint, true) end
-	elseif kind == TRACK_CONTENT and sv.contentType ~= nil and st.SetSuperTrackedContent ~= nil then
-		local ok, ct, cid = pcall(st.GetSuperTrackedContent)
-		if not ok or ct ~= sv.contentType or cid ~= sv.contentID then pcall(st.SetSuperTrackedContent, sv.contentType, sv.contentID) end
-	elseif kind == TRACK_VIGNETTE and sv.vignette ~= nil and st.SetSuperTrackedVignette ~= nil then
-		local ok, cur = pcall(st.GetSuperTrackedVignette)
-		if not ok or cur ~= sv.vignette then pcall(st.SetSuperTrackedVignette, sv.vignette) end
-	elseif kind == TRACK_PIN and sv.pinType ~= nil and st.SetSuperTrackedMapPin ~= nil then
-		local ok, pt, pid = pcall(st.GetSuperTrackedMapPin)
-		if not ok or pt ~= sv.pinType or pid ~= sv.pinID then pcall(st.SetSuperTrackedMapPin, sv.pinType, sv.pinID) end
-	end
-end
-
-local function RestoreSuperTrack()
-	local st = C_SuperTrack
-	if st ~= nil and st.GetSuperTrackedMapPin ~= nil and st.ClearSuperTrackedMapPin ~= nil then
-		local ok, pt, pid = pcall(st.GetSuperTrackedMapPin)
-		if ok and pt == TAXI_PIN and POS.ours[pid] then pcall(st.ClearSuperTrackedMapPin) end
-	end
-	local sv = POS.saved
-	if not sv.has then return end
-	sv.has = false
-	local order = {TRACK_QUEST, TRACK_WAYPOINT, TRACK_CONTENT, TRACK_VIGNETTE, TRACK_PIN}
-	for i = 1, #order do
-		if order[i] ~= sv.priority then RestoreEntry(order[i]) end
-	end
-	if sv.priority ~= nil then RestoreEntry(sv.priority) end
-end
-
-local function PlayerFactionBit()
+function core.FactionBit()
 	if UnitFactionGroup == nil then return 3 end
 	local f = UnitFactionGroup("player")
 	if f == "Alliance" then return 1 end
@@ -859,87 +321,682 @@ local function PlayerFactionBit()
 	return 3
 end
 
-local function BuildAnchorOrder(instID)
-	local store = reg.data
-	if store == nil or store.nodes == nil then return 0 end
-	local raw = (store.anchors ~= nil and store.anchors[instID]) or store.fallback
-	if raw == nil then return 0 end
-	local fBit = PlayerFactionBit()
-	local pref = {}
-	local alt = {}
-	local late = {}
-	for i = 1, #raw do
-		local id = raw[i]
-		local node = store.nodes[id]
-		if node ~= nil then
-			if POS.bad[id] then
-				late[#late + 1] = id
-			else
-				local nf = node[4] or 3
-				if nf == 3 or nf == fBit then
-					pref[#pref + 1] = id
-				else
-					alt[#alt + 1] = id
+function core.Center(instID)
+	local last = ST.last[instID]
+	if last ~= nil then return last[1], last[2], last[3] end
+	local sx, sy, n = 0, 0, 0
+	local sources = {reg.calib ~= nil and reg.calib.art or nil, reg.data ~= nil and reg.data.art or nil}
+	for i = 1, 2 do
+		local art = sources[i]
+		if art ~= nil then
+			for _, b in pairs(art) do
+				if type(b) == "table" and b[1] == instID and type(b[5]) == "number" then
+					sx = sx + (b[2] + b[3]) * 0.5
+					sy = sy + (b[4] + b[5]) * 0.5
+					n = n + 1
 				end
 			end
 		end
 	end
-	if (#pref + #alt + #late) < CFG.minFix then return 0 end
-	wipe(POS.ours)
-	wipe(POS.pool)
-	POS.poolCount = 0
-	POS.activeCount = 0
-	local function PushID(id)
-		POS.ours[id] = true
-		if POS.activeCount < CFG.activeCount then
-			POS.activeCount = POS.activeCount + 1
-			local slot = POS.slots[POS.activeCount]
-			if slot == nil then
-				slot = {}
-				POS.slots[POS.activeCount] = slot
+	if n == 0 then return 0, 0, 0 end
+	return sx / n, sy / n, 0
+end
+
+function core.Choose(px, py, pz)
+	local list = {}
+	ST.anchors = list
+	ST.cur = 0
+	local nodes = reg.data ~= nil and reg.data.nodes or nil
+	if nodes == nil then return end
+	local ids = core.ids
+	if core.idsFor ~= nodes then
+		wipe(ids)
+		for id in pairs(nodes) do ids[#ids + 1] = id end
+		table.sort(ids)
+		core.idsFor = nodes
+	end
+	local own = core.FactionBit()
+	local cand, n = core.cand, 0
+	for pass = 1, 2 do
+		if pass == 1 or n < KF.rotation then
+			for i = 1, #ids do
+				local id = ids[i]
+				local node = nodes[id]
+				local nf = node[4] or 3
+				local mine = nf == 3 or nf == own
+				if not ST.refused[id] and (pass == 1) == mine then
+					local dx, dy, dz = px - node[1], py - node[2], pz - node[3]
+					local len = math.sqrt(dx * dx + dy * dy + dz * dz)
+					if len > 1 then
+						n = n + 1
+						local c = cand[n]
+						if c == nil then
+							c = {}
+							cand[n] = c
+						end
+						c.id, c.x, c.y, c.z = id, node[1], node[2], node[3]
+						c.ux, c.uy, c.uz = dx / len, dy / len, dz / len
+						c.taken = false
+					end
+				end
 			end
-			InitSlot(slot, id, store.nodes[id])
-		else
-			POS.poolCount = POS.poolCount + 1
-			POS.pool[POS.poolCount] = id
 		end
 	end
-	for i = 1, #pref do PushID(pref[i]) end
-	for i = 1, #alt do PushID(alt[i]) end
-	for i = 1, #late do PushID(late[i]) end
-	return POS.activeCount
-end
-
-local impl = {}
-
-local function OnStartMoving(now)
-	if POS.moving then return end
-	POS.moving = true
-	POS.moveStart = now
-	ResetMotion(now)
-	if POS.active and POS.phase == 3 then
-		POS.phase = 2
-		POS.settleLeft = 0
-		POS.elapsed = CFG.stepActive
-		SwitchSlot(NextSlotIndex(), now)
+	local J, inv = core.J9, core.inv9
+	for i = 1, 9 do J[i] = 0 end
+	J[1], J[5], J[9] = 0.02, 0.02, 0.02
+	for _ = 1, math.min(KF.rotation, n) do
+		if not core.Invert3(J, inv) then break end
+		local pick, gain = nil, -1
+		for i = 1, n do
+			local c = cand[i]
+			if not c.taken then
+				local ux, uy, uz = c.ux, c.uy, c.uz
+				local g = ux * (inv[1] * ux + inv[2] * uy + inv[3] * uz) + uy * (inv[4] * ux + inv[5] * uy + inv[6] * uz) + uz * (inv[7] * ux + inv[8] * uy + inv[9] * uz)
+				if g > gain then
+					pick = c
+					gain = g
+				end
+			end
+		end
+		if pick == nil then break end
+		pick.taken = true
+		local ux, uy, uz = pick.ux, pick.uy, pick.uz
+		J[1] = J[1] + ux * ux
+		J[2] = J[2] + ux * uy
+		J[3] = J[3] + ux * uz
+		J[5] = J[5] + uy * uy
+		J[6] = J[6] + uy * uz
+		J[9] = J[9] + uz * uz
+		J[4], J[7], J[8] = J[2], J[3], J[6]
+		list[#list + 1] = {
+			["id"] = pick.id,
+			["x"] = pick.x,
+			["y"] = pick.y,
+			["z"] = pick.z,
+			["misses"] = 0,
+		}
 	end
 end
 
-local function OnStopMoving(now)
+function core.Std()
+	local P = ST.P
+	return math.sqrt(math.max(0, P[1] + P[7]))
+end
+
+function core.Predict(now)
+	local dt = now - ST.t
+	if dt <= 0 then return end
+	ST.t = now
+	local s, P = ST.s, ST.P
+	if POS.moving then
+		s[1] = s[1] + s[4] * dt
+		s[2] = s[2] + s[5] * dt
+		for j = 1, 5 do
+			P[j] = P[j] + dt * P[15 + j]
+			P[5 + j] = P[5 + j] + dt * P[20 + j]
+		end
+		for i = 0, 4 do
+			local r = i * 5
+			P[r + 1] = P[r + 1] + dt * P[r + 4]
+			P[r + 2] = P[r + 2] + dt * P[r + 5]
+		end
+		local q = KF.accel * KF.accel
+		local q2, q3 = q * dt * dt * 0.5, q * dt * dt * dt / 3
+		P[1] = P[1] + q3
+		P[4] = P[4] + q2
+		P[16] = P[16] + q2
+		P[19] = P[19] + q * dt
+		P[7] = P[7] + q3
+		P[10] = P[10] + q2
+		P[22] = P[22] + q2
+		P[25] = P[25] + q * dt
+	end
+	local c = KF.creep * KF.creep * dt
+	P[1] = P[1] + c
+	P[7] = P[7] + c
+	P[13] = P[13] + KF.climb * KF.climb * dt
+end
+
+function core.Innov(a, v)
+	local s, P, ph = ST.s, ST.P, core.ph
+	local r, dx, dy, dz = core.Span(s[1], s[2], s[3], a)
+	if r < 1e-6 then return nil end
+	local hx, hy, hz = dx / r, dy / r, dz / r
+	for i = 1, 5 do
+		local o = (i - 1) * 5
+		ph[i] = P[o + 1] * hx + P[o + 2] * hy + P[o + 3] * hz
+	end
+	return v - r, hx * ph[1] + hy * ph[2] + hz * ph[3] + KF.noise * KF.noise
+end
+
+function core.Apply(e, S)
+	local s, P, ph = ST.s, ST.P, core.ph
+	for i = 1, 5 do
+		local k = ph[i] / S
+		s[i] = s[i] + k * e
+		local o = (i - 1) * 5
+		for j = 1, 5 do
+			P[o + j] = P[o + j] - k * ph[j]
+		end
+	end
+	if not POS.moving then
+		s[4], s[5] = 0, 0
+		return
+	end
+	local speed = math.sqrt(s[4] * s[4] + s[5] * s[5])
+	if speed > KF.vcap then
+		s[4] = s[4] * KF.vcap / speed
+		s[5] = s[5] * KF.vcap / speed
+	end
+end
+
+function core.StillVelocity()
+	local s, P = ST.s, ST.P
+	s[4], s[5] = 0, 0
+	for k = 1, 5 do
+		P[(k - 1) * 5 + 4] = 0
+		P[(k - 1) * 5 + 5] = 0
+		P[15 + k] = 0
+		P[20 + k] = 0
+	end
+end
+
+function core.Publish(now)
+	local f, s = POS.fix, ST.s
+	f.valid = ST.on
+	f.confirmed = ST.on and ST.confirmed
+	f.x, f.y, f.z, f.zMed = s[1], s[2], s[3], s[3]
+	f.vx, f.vy = s[4], s[5]
+	f.time = ST.seen
+	f.residual = core.Std()
+	f.count = ST.ok
+	if POS.moving and math.sqrt(s[4] * s[4] + s[5] * s[5]) >= KF.headingSpeed then
+		f.heading = math.atan2(s[5], s[4])
+		f.headingTime = now
+	end
+	if ST.confirmed and POS.instID ~= nil then
+		local last = ST.last[POS.instID]
+		if last == nil then
+			last = {}
+			ST.last[POS.instID] = last
+		end
+		last[1], last[2], last[3] = s[1], s[2], s[3]
+	end
+end
+
+function core.Restart(now)
+	ST.on = false
+	ST.confirmed = false
+	ST.ok = 0
+	ST.rejects = 0
+	wipe(ST.boot)
+	POS.phase = 1
+	POS.fix.valid = false
+	POS.fix.confirmed = false
+	POS.fix.headingTime = 0
+	ST.still = now
+end
+
+function core.Seed(list, n, x, y, z, rms, now)
+	core.Normal(list, n, x, y, z)
+	local cov = core.inv9
+	if not core.Invert3(core.m9, cov) then return false end
+	local s, P = ST.s, ST.P
+	local sig = math.max(rms, KF.noise)
+	local sig2 = sig * sig
+	for i = 1, 25 do P[i] = 0 end
+	for r = 1, 3 do
+		for c = 1, 3 do
+			P[(r - 1) * 5 + c] = cov[(r - 1) * 3 + c] * sig2
+		end
+	end
+	s[1], s[2], s[3], s[4], s[5] = x, y, z, 0, 0
+	if POS.moving then
+		P[19] = KF.runSpeed * KF.runSpeed
+		P[25] = KF.runSpeed * KF.runSpeed
+	end
+	ST.on = true
+	ST.t = now
+	ST.seen = now
+	ST.ok = 0
+	ST.rejects = 0
+	ST.confirmed = false
+	POS.phase = 2
+	wipe(ST.boot)
+	core.Choose(x, y, z)
+	core.Publish(now)
+	return true
+end
+
+function core.TryBoot(now)
+	local list, n = core.bootList, 0
+	local oldest, oldestT = nil, now
+	for id, r in pairs(ST.boot) do
+		if now - r.t > KF.bootAge then
+			ST.boot[id] = nil
+		else
+			n = n + 1
+			list[n] = r
+			if r.t < oldestT then
+				oldest = id
+				oldestT = r.t
+			end
+		end
+	end
+	if n < KF.bootMin then return false end
+	local cx, cy, cz = core.Center(POS.instID)
+	local x, y, z, rms = core.Fit(list, n, cx, cy, cz)
+	if x == nil then return false end
+	while rms > KF.bootRes and n > KF.bootMin do
+		local worst, worstErr = 1, -1
+		for i = 1, n do
+			local e = math.abs(core.Span(x, y, z, list[i].a) - list[i].d)
+			if e > worstErr then
+				worst = i
+				worstErr = e
+			end
+		end
+		ST.boot[list[worst].a.id] = nil
+		list[worst] = list[n]
+		n = n - 1
+		x, y, z, rms = core.Fit(list, n, x, y, z)
+		if x == nil then return false end
+	end
+	if rms > KF.bootRes then
+		if oldest ~= nil then ST.boot[oldest] = nil end
+		return false
+	end
+	return core.Seed(list, n, x, y, z, rms, now)
+end
+
+function core.Read()
+	local ok, d = pcall(C_Navigation.GetDistance)
+	if not ok or IsSecret(d) then return nil, true end
+	if type(d) ~= "number" or d <= 0 then return nil, false end
+	return d, false
+end
+
+function core.PinState(a)
+	local st = C_SuperTrack
+	if st.GetHighestPrioritySuperTrackingType ~= nil then
+		local ok, top = pcall(st.GetHighestPrioritySuperTrackingType)
+		if ok and top ~= nil and top ~= (TRACK.MapPin or 6) then return "outranked" end
+	end
+	if st.GetSuperTrackedMapPin ~= nil then
+		local ok, kind, id = pcall(st.GetSuperTrackedMapPin)
+		if ok and id ~= nil and (kind ~= TAXI_PIN or id ~= a.id) then return "refused" end
+	end
+	return "ok"
+end
+
+function core.Hop(now)
+	local n = #ST.anchors
+	if n == 0 then return false end
+	ST.prev = ST.anchors[ST.cur]
+	ST.cur = ST.cur % n + 1
+	local a = ST.anchors[ST.cur]
+	ST.before = core.Read()
+	ST.used[a.id] = true
+	ST.hopAt = now
+	ST.nextHop = now + KF.hopFast
+	if not pcall(C_SuperTrack.SetSuperTrackedMapPin, TAXI_PIN, a.id) then
+		POS.blockedUntil = now + 2
+		return false
+	end
+	local state = core.PinState(a)
+	if state == "outranked" then
+		POS.blockedUntil = now + 1.5
+		return false
+	elseif state == "refused" then
+		core.Refuse(a, now)
+		return false
+	end
+	ST.waiting = true
+	return true
+end
+
+function core.Refuse(a, now)
+	ST.refused[a.id] = true
+	ST.boot[a.id] = nil
+	local s = ST.s
+	if ST.on then
+		core.Choose(s[1], s[2], s[3])
+	else
+		core.Choose(core.Center(POS.instID))
+	end
+	if #ST.anchors < 4 then
+		wipe(ST.refused)
+		POS.blockedUntil = now + 3
+		if ST.on then
+			core.Choose(s[1], s[2], s[3])
+		else
+			core.Choose(core.Center(POS.instID))
+		end
+	end
+end
+
+function core.Settle()
+	local lag = ST.lag
+	if lag == nil then return KF.settleInit end
+	return math.max(KF.settleMin, math.min(KF.settleMax, 2 * lag + 0.04))
+end
+
+function core.Judge(a, v, now)
+	local waited = now - ST.hopAt
+	if v == nil then
+		if waited >= KF.answerWait then return "miss" end
+		return nil
+	end
+	local fresh = ST.before == nil or math.abs(v - ST.before) > KF.fresh + KF.vmax * waited
+	if fresh and ST.before ~= nil then
+		ST.lag = ST.lag == nil and waited or ST.lag + 0.2 * (waited - ST.lag)
+	end
+	local settled = waited >= core.Settle()
+	if not ST.on then
+		if fresh or settled then return "take" end
+		return nil
+	end
+	core.Predict(now)
+	local gate = KF.gate
+	local eA, sA = core.Innov(a, v)
+	if eA == nil then return "miss" end
+	local fitsA = eA * eA / sA <= gate
+	local fitsB = false
+	local b = ST.prev
+	if b ~= nil and b ~= a then
+		local eB, sB = core.Innov(b, v)
+		fitsB = eB ~= nil and eB * eB / sB <= gate
+	end
+	if fitsA then
+		if fresh or not fitsB or settled then return "take" end
+		return nil
+	end
+	if fitsB and waited < KF.answerWait then return nil end
+	if fresh or settled then return "skip" end
+	return nil
+end
+
+function core.Take(a, v, now)
+	ST.silent = 0
+	a.misses = 0
+	if not ST.on then
+		local r = ST.boot[a.id]
+		if r == nil then
+			r = {}
+			ST.boot[a.id] = r
+		end
+		r.a, r.d, r.t = a, v, now
+		core.TryBoot(now)
+		return
+	end
+	local e, S = core.Innov(a, v)
+	if e == nil then return end
+	if e * e / S > KF.gate then
+		core.Reject(now)
+		return
+	end
+	core.Apply(e, S)
+	ST.seen = now
+	ST.rejects = 0
+	ST.ok = ST.ok + 1
+	if not ST.confirmed and ST.ok >= KF.confirmAfter and core.Std() <= KF.confirmStd then ST.confirmed = true end
+	if core.Std() > KF.dropStd then
+		core.Restart(now)
+		return
+	end
+	core.Publish(now)
+end
+
+function core.Reject(now)
+	ST.rejects = ST.rejects + 1
+	if ST.rejects >= KF.loseAfter then core.Restart(now) end
+end
+
+function core.Miss(a, now)
+	ST.silent = ST.silent + 1
+	local state = core.PinState(a)
+	if state == "outranked" then
+		POS.blockedUntil = now + 1.5
+		return
+	end
+	a.misses = a.misses + 1
+	if state == "refused" or a.misses >= KF.refuseAfter then core.Refuse(a, now) end
+	if ST.silent >= KF.silentAfter then
+		ST.silent = 0
+		POS.blockedUntil = now + 2
+	end
+end
+
+function core.Wake(now)
+	POS.phase = 2
+	ST.napCheck = false
+	ST.waiting = false
+	ST.nextHop = now
+	ST.still = now
+end
+
+function core.Nap(now)
+	if now < ST.napNext then return end
+	ST.napNext = now + KF.napPing
+	ST.napCount = (ST.napCount or 0) + 1
+	if ST.napCount % KF.napRotate ~= 0 then
+		local a = ST.anchors[ST.cur]
+		if a ~= nil and core.PinState(a) == "ok" then
+			local v, blocked = core.Read()
+			if blocked then
+				POS.blockedUntil = now + 3
+				return
+			end
+			if v ~= nil then
+				core.Predict(now)
+				local e, S = core.Innov(a, v)
+				if e ~= nil and e * e / S <= KF.gate then
+					core.Apply(e, S)
+					ST.seen = now
+					core.Publish(now)
+					return
+				end
+				core.Reject(now)
+			end
+		end
+		if POS.phase == 3 then core.Wake(now) end
+		return
+	end
+	ST.napCheck = true
+	POS.phase = 2
+	ST.waiting = false
+	ST.nextHop = now
+end
+
+function core.Step(now)
+	if POS.phase == 3 then
+		core.Nap(now)
+		return
+	end
+	for _ = 1, 3 do
+		if ST.waiting then
+			local v, blocked = core.Read()
+			if blocked then
+				POS.blockedUntil = now + 3
+				return
+			end
+			local a = ST.anchors[ST.cur]
+			if a == nil then
+				ST.waiting = false
+				return
+			end
+			local verdict = core.Judge(a, v, now)
+			if verdict == nil then return end
+			ST.waiting = false
+			if verdict == "take" then
+				core.Take(a, v, now)
+			elseif verdict == "skip" then
+				core.Reject(now)
+			else
+				core.Miss(a, now)
+			end
+			local fast = POS.moving or not ST.confirmed or ST.rejects > 0
+			ST.nextHop = ST.hopAt + (fast and KF.hopFast or KF.hopIdle)
+			if ST.napCheck then
+				ST.napCheck = false
+				if verdict ~= "take" then ST.still = now end
+			end
+			if ST.confirmed and not POS.moving and now - ST.still >= KF.napAfter and core.Std() <= KF.confirmStd then
+				POS.phase = 3
+				ST.napNext = now + KF.napPing
+				return
+			end
+		end
+		if now < ST.nextHop or now < POS.blockedUntil then return end
+		if not core.Hop(now) then return end
+	end
+end
+
+function core.Tick(_, elapsed)
+	POS.elapsed = (POS.elapsed or 0) + elapsed
+	local tick = (POS.phase == 3 and POS.stopAt == 0) and KF.tickNap or KF.tickActive
+	if POS.elapsed < tick then return end
+	POS.elapsed = 0
+	local now = GetTime()
+	if POS.stopAt > 0 then
+		if now >= POS.stopAt then impl.Stop() end
+		return
+	end
+	if now < POS.blockedUntil then return end
+	local ok, err = pcall(core.Step, now)
+	if not ok then
+		POS.blockedUntil = now + 1.5
+		ST.lastError = tostring(err)
+	end
+end
+
+function core.Started(now)
+	if POS.moving then return end
+	if ST.on then core.Predict(now) end
+	POS.moving = true
+	POS.moveStart = now
+	POS.motionSince = now
+	if ST.on then
+		local v2 = KF.runSpeed * KF.runSpeed
+		ST.P[19] = math.max(ST.P[19], v2)
+		ST.P[25] = math.max(ST.P[25], v2)
+	end
+	if POS.active and POS.phase == 3 then core.Wake(now) end
+end
+
+function core.Stopped(now)
 	if not POS.moving then return end
+	if ST.on then core.Predict(now) end
 	POS.moving = false
 	POS.moveStart = 0
-	ResetMotion(now)
-	if POS.active and POS.phase == 2 then POS.settleLeft = POS.activeCount end
+	POS.motionSince = now
+	ST.still = now
+	if ST.on then core.StillVelocity() end
+end
+
+core.trackers = {
+	{
+		["kind"] = TRACK.Quest or 0,
+		["get"] = function(st)
+			local q = st.GetSuperTrackedQuestID()
+			if q ~= nil and q ~= 0 then return q end
+		end,
+		["set"] = function(st, a) st.SetSuperTrackedQuestID(a) end,
+	},
+	{
+		["kind"] = TRACK.UserWaypoint or 1,
+		["get"] = function(st)
+			if st.IsSuperTrackingUserWaypoint() == true then return true end
+		end,
+		["set"] = function(st) st.SetSuperTrackedUserWaypoint(true) end,
+	},
+	{
+		["kind"] = TRACK.Content or 4,
+		["get"] = function(st) return st.GetSuperTrackedContent() end,
+		["set"] = function(st, a, b) st.SetSuperTrackedContent(a, b) end,
+	},
+	{
+		["kind"] = TRACK.Vignette or 7,
+		["get"] = function(st) return st.GetSuperTrackedVignette() end,
+		["set"] = function(st, a) st.SetSuperTrackedVignette(a) end,
+	},
+	{
+		["kind"] = TRACK.MapPin or 6,
+		["get"] = function(st)
+			local kind, id = st.GetSuperTrackedMapPin()
+			if kind == TAXI_PIN and ST.used[id] then return nil end
+			return kind, id
+		end,
+		["set"] = function(st, a, b) st.SetSuperTrackedMapPin(a, b) end,
+	},
+}
+
+function core.Save()
+	local st = C_SuperTrack
+	local saved = {
+		["top"] = nil,
+		["items"] = {},
+	}
+	ST.saved = saved
+	if st == nil then return end
+	if st.GetHighestPrioritySuperTrackingType ~= nil then
+		local ok, top = pcall(st.GetHighestPrioritySuperTrackingType)
+		if ok then saved.top = top end
+	end
+	for i = 1, #core.trackers do
+		local t = core.trackers[i]
+		local ok, a, b = pcall(t.get, st)
+		if ok and a ~= nil then saved.items[#saved.items + 1] = {t, a, b} end
+	end
+end
+
+function core.Reapply(item)
+	local st = C_SuperTrack
+	local t = item[1]
+	local ok, a, b = pcall(t.get, st)
+	if ok and a == item[2] and b == item[3] then return end
+	pcall(t.set, st, item[2], item[3])
+end
+
+function core.Restore()
+	local st = C_SuperTrack
+	if st == nil then return end
+	if st.GetSuperTrackedMapPin ~= nil and st.ClearSuperTrackedMapPin ~= nil then
+		local ok, kind, id = pcall(st.GetSuperTrackedMapPin)
+		if ok and kind == TAXI_PIN and ST.used[id] then pcall(st.ClearSuperTrackedMapPin) end
+	end
+	local saved = ST.saved
+	ST.saved = nil
+	if saved == nil then return end
+	local last = nil
+	for i = 1, #saved.items do
+		local item = saved.items[i]
+		if item[1].kind == saved.top then
+			last = item
+		else
+			core.Reapply(item)
+		end
+	end
+	if last ~= nil then core.Reapply(last) end
+end
+
+function core.Marker(show)
+	local frame = SuperTrackedFrame
+	local states = Enum and Enum.NavigationState
+	if type(frame) ~= "table" or frame.SetTargetAlphaForState == nil or states == nil then return end
+	for name, alpha in pairs(core.markerAlpha) do
+		if states[name] ~= nil then pcall(frame.SetTargetAlphaForState, frame, states[name], show and alpha or 0) end
+	end
 end
 
 local function BindMotionScript(mf)
 	mf:SetScript("OnEvent", function(_, event)
 		local now = GetTime()
 		if event == "PLAYER_STARTED_MOVING" then
-			OnStartMoving(now)
+			core.Started(now)
 		elseif event == "PLAYER_STOPPED_MOVING" then
-			OnStopMoving(now)
+			core.Stopped(now)
 		elseif event == "PLAYER_ENTERING_WORLD" then
 			if GetCurrentInstanceID() == nil then
 				wipe(reg.leases)
@@ -951,10 +1008,10 @@ local function BindMotionScript(mf)
 				if reg.groupTicker ~= nil then reg.groupTicker:Hide() end
 				impl.Stop()
 			elseif POS.active and POS.phase == 3 then
-				POS.nextSleepPing = now
+				ST.napNext = now
 			end
 		elseif POS.active and POS.phase == 3 then
-			POS.nextSleepPing = now
+			ST.napNext = now
 		end
 	end)
 end
@@ -977,22 +1034,9 @@ local function EnsureFrames()
 	if reg.driver == nil then
 		local drv = CreateFrame("Frame")
 		drv:Hide()
-		drv:SetScript("OnUpdate", function(_, elapsed)
-			local step = (POS.phase == 3 and POS.stopAt == 0) and CFG.stepSleep or CFG.stepActive
-			POS.elapsed = POS.elapsed + elapsed
-			if POS.elapsed < step then return end
-			POS.elapsed = 0
-			local now = GetTime()
-			if POS.stopAt > 0 then
-				if now >= POS.stopAt then impl.Stop() end
-				return
-			end
-			if now < POS.blockedUntil then return end
-			local ok = pcall(Step, now)
-			if not ok then POS.blockedUntil = now + 1.5 end
-		end)
 		reg.driver = drv
 	end
+	reg.driver:SetScript("OnUpdate", core.Tick)
 	EnsureMotionFrame()
 end
 
@@ -1004,27 +1048,24 @@ function impl.Start(instID)
 	if not impl.IsAvailable() or instID == nil then return false end
 	if POS.active and POS.instID == instID then return true end
 	if POS.active then impl.Stop() end
-	if BuildAnchorOrder(instID) < CFG.minFix then return false end
-
+	if ST.refusedInst ~= instID then
+		wipe(ST.refused)
+		ST.refusedInst = instID
+	end
+	POS.instID = instID
+	core.Choose(core.Center(instID))
+	if #ST.anchors < 4 then
+		POS.instID = nil
+		return false
+	end
 	EnsureFrames()
-	SaveSuperTrack()
-	SetMarkerAlpha(false)
+	core.Save()
+	core.Marker(false)
 	local now = GetTime()
 	POS.active = true
-	POS.instID = instID
-	POS.phase = 1
-	POS.acqStart = now
-	POS.acqFrom = 0
-	POS.acquiredAt = 0
-	POS.settle = CFG.settleBase
-	POS.uncert = 0
-	POS.interval = 0
-	POS.lastDist = 0
-	POS.lastTime = 0
-	POS.lastAnchorID = 0
-	POS.misses = 0
-	POS.rejects = 0
-	POS.lastOk = 0
+	POS.blockedUntil = 0
+	POS.stopAt = 0
+	POS.elapsed = 0
 	local knownMoving = GetPlayerMovingKnown()
 	if knownMoving ~= nil then
 		POS.moving = knownMoving
@@ -1034,23 +1075,13 @@ function impl.Start(instID)
 			POS.moveStart = 0
 		end
 	end
-	POS.blockedUntil = 0
-	POS.stopAt = 0
-	POS.elapsed = 0
-	POS.settleLeft = 0
-	POS.zCount = 0
-	POS.zHead = 0
-	local f = POS.fix
-	f.valid = false
-	f.confirmed = false
-	f.heading = nil
-	f.headingTime = 0
-	f.residual = 999
-	f.count = 0
-	ResetMotion(now)
-	POS.curIdx = 1
-	POS.prevSlot = nil
-	SwitchSlot(1, now)
+	POS.motionSince = now
+	core.Restart(now)
+	ST.prev = nil
+	ST.waiting = false
+	ST.nextHop = now
+	ST.silent = 0
+	ST.lastError = nil
 	reg.driver:Show()
 	return true
 end
@@ -1062,11 +1093,13 @@ function impl.Stop()
 	POS.instID = nil
 	POS.phase = 0
 	if reg.driver ~= nil then reg.driver:Hide() end
+	ST.on = false
+	ST.waiting = false
 	POS.fix.valid = false
 	POS.fix.confirmed = false
 	POS.fix.headingTime = 0
-	RestoreSuperTrack()
-	SetMarkerAlpha(true)
+	core.Restore()
+	core.Marker(true)
 end
 
 function impl.Request(ownerKey, instID)
@@ -1098,11 +1131,12 @@ function impl.Release(ownerKey)
 end
 
 function impl.Get()
-	if not POS.active or not POS.fix.valid or not POS.fix.confirmed then return nil end
+	if not POS.active or not ST.on or not ST.confirmed or ST.rejects >= KF.doubt then return nil end
 	local now = GetTime()
-	local x, y = EstimatePos(now)
-	local f = POS.fix
-	return x, y, f.zMed, f.heading, now - f.time, f.residual, POS.phase
+	local s = ST.s
+	local ahead = 0
+	if POS.moving then ahead = math.max(0, math.min(now - ST.t, KF.extrapolate)) end
+	return s[1] + s[4] * ahead, s[2] + s[5] * ahead, s[3], POS.fix.heading, now - ST.seen, core.Std(), POS.phase
 end
 
 function impl.GetArtBounds(artKey)
@@ -1126,9 +1160,9 @@ function impl.GetLive(ownerKey, instID, enabled)
 	local now = GetTime()
 	local knownMoving = GetPlayerMovingKnown()
 	if knownMoving == true then
-		OnStartMoving(now)
+		core.Started(now)
 	elseif knownMoving == false and POS.moving and (now - (POS.moveStart or 0)) > 0.2 then
-		OnStopMoving(now)
+		core.Stopped(now)
 	end
 	local wx, wy, wz, heading, age
 	local usedTrilateration = false
@@ -1155,14 +1189,14 @@ function impl.GetLive(ownerKey, instID, enabled)
 	end
 	local facing = liveFacing
 	if facing == nil then facing = heading end
-	local movedLongEnough = POS.moving == true and (POS.moveStart or 0) > 0 and (now - POS.moveStart) >= CFG.arrowDelay
+	local movedLongEnough = POS.moving == true and (POS.moveStart or 0) > 0 and (now - POS.moveStart) >= KF.arrowDelay
 	local showArrow = false
 	if movedLongEnough and facing ~= nil then
 		if liveFacing ~= nil then
 			showArrow = true
 		elseif usedTrilateration then
 			local ht = POS.fix.headingTime or 0
-			if ht > 0 and ht >= POS.motionSince and (now - ht) <= CFG.headingMaxAge then
+			if ht > 0 and ht >= POS.motionSince and (now - ht) <= KF.headingMaxAge then
 				showArrow = true
 			end
 		end
@@ -1843,6 +1877,7 @@ if reg.version < VERSION then
 	reg.impl = impl
 	if POS.moveStart == nil then POS.moveStart = 0 end
 	if POS.fix.headingTime == nil then POS.fix.headingTime = 0 end
+	if reg.driver ~= nil then reg.driver:SetScript("OnUpdate", core.Tick) end
 	if reg.motionFrame ~= nil then
 		BindMotionScript(reg.motionFrame)
 	else
@@ -2659,6 +2694,10 @@ function D4:PrintInstancePositionStatus()
 	else
 		self:INFO(format("InstancePos: avail=%s active=%s phase=%s inst=%s leases=[%s] (no fix) groupShare=%s peers=%d watch=%.0fs", tostring(avail), tostring(POS.active), pName, tostring(POS.instID), table.concat(leaseList, ","), tostring(GROUP.shareEnabled ~= false), peerCount, watchLeft))
 	end
+	local ids = {}
+	for i = 1, #ST.anchors do ids[i] = tostring(ST.anchors[i].id) end
+	self:INFO(format("InstancePos: anchors=[%s] std=%.2f ok=%d rejects=%d", table.concat(ids, ","), core.Std(), ST.ok, ST.rejects))
+	if ST.lastError ~= nil then self:INFO("InstancePos error: " .. ST.lastError) end
 end
 
 function D4:IsInstanceCalibrating()
