@@ -41,11 +41,11 @@ local function IsEnabled(key)
 end
 
 local function MoveEnabled()
-	return not foreignMove and not MapUtils:IsWorldMapByOneForAll() and IsEnabled("WORLDMAPMOVE")
+	return not foreignMove and not MapUtils:IsWorldMapByOneForAll() and not MapUtils:IsWorldMapByDaylight() and IsEnabled("WORLDMAPMOVE")
 end
 
 local function ScaleEnabled()
-	return not MapUtils:IsWorldMapByOneForAll() and IsEnabled("WORLDMAPSCALE")
+	return not MapUtils:IsWorldMapByOneForAll() and not MapUtils:IsWorldMapByDaylight() and IsEnabled("WORLDMAPSCALE")
 end
 
 local function IsMaximized()
@@ -152,7 +152,7 @@ function MapUtils:IsGamepadUI()
 end
 
 function MAP_SIZE.CanResize()
-	return not MAP_SIZE.ClassicUI() and not MapUtils:IsGamepadUI() and frame.minimizedWidth ~= nil and frame.minimizedHeight ~= nil and not IsMaximized()
+	return not MAP_SIZE.ClassicUI() and not MapUtils:IsGamepadUI() and not MapUtils:IsWorldMapByDaylight() and frame.minimizedWidth ~= nil and frame.minimizedHeight ~= nil and not IsMaximized()
 end
 
 function MAP_SIZE.QuestExtra()
@@ -293,6 +293,14 @@ function MAP_SIZE.RaiseButtons(custom)
 end
 
 function MAP_SIZE.LayoutBorder()
+	if MapUtils:IsWorldMapByDaylight() then
+		if MAP_SIZE.border ~= nil then MAP_SIZE.border:Hide() end
+		if MapUtils.LayoutWorldMapFullscreenButton ~= nil then MapUtils:LayoutWorldMapFullscreenButton() end
+		if MapUtils.LayoutMapMenuButton ~= nil then MapUtils:LayoutMapMenuButton() end
+
+		return
+	end
+
 	if frame.MiniBorderFrame == nil or frame.BorderFrame == nil or NineSliceUtil == nil or NineSliceUtil.GetLayout == nil or NineSliceUtil.GetLayout("ButtonFrameTemplateNoPortrait") == nil then return end
 	local custom = MAP_SIZE.CanResize() or MapUtils:IsWorldMapFullscreen()
 	if not custom and MAP_SIZE.border == nil then return end
@@ -538,6 +546,11 @@ local function Apply()
 		if sizeChanged then MAP_SIZE.SyncCanvas() end
 		applying = false
 		UpdateGrip()
+		return
+	end
+	if MapUtils:IsWorldMapByDaylight() then
+		UpdateGrip()
+
 		return
 	end
 	if not ready then return end
@@ -827,6 +840,111 @@ function MapUtils:IsWorldMapByOneForAll()
 	return frame ~= nil and frame.ofaMovable == true
 end
 
+function MapUtils:IsWorldMapByDaylight()
+	local daylight = _G["DaylightUI"]
+	if type(daylight) ~= "table" or type(daylight.GetModule) ~= "function" then return false end
+	local skins = daylight:GetModule("Skins")
+	if type(skins) ~= "table" or skins.enabled ~= true or type(skins.db) ~= "table" then return false end
+
+	return type(skins.db.packs) ~= "table" or skins.db.packs.system ~= false
+end
+
+local NATIVE_BOX = {
+	["inset"] = 0.14,
+	["fill"] = 0.1,
+	["edge"] = 0.45
+}
+function MapUtils:GetWorldMapBoxSource()
+	local arrow = frame.BorderFrame and frame.BorderFrame.MaximizeMinimizeFrame or frame.MaximizeMinimizeFrame
+	if arrow == nil then return nil end
+	local source = arrow.MaximizeButton
+	if source == nil or not source:IsShown() then source = arrow.MinimizeButton or source end
+
+	return source
+end
+
+function MapUtils:GetWorldMapBoxGap()
+	local source = self:GetWorldMapBoxSource()
+	local close = WorldMapFrameCloseButton or frame.BorderFrame and frame.BorderFrame.CloseButton
+	if source ~= nil and close ~= nil and close:GetLeft() ~= nil and source:GetRight() ~= nil then return max(0, close:GetLeft() - source:GetRight()) end
+
+	return 2
+end
+
+function NATIVE_BOX.Copy(target, texture)
+	if texture == nil or not texture:IsShown() or texture:GetAlpha() <= 0 then return false end
+	local atlas = texture.GetAtlas ~= nil and texture:GetAtlas() or nil
+	if type(atlas) == "string" and atlas ~= "" then
+		target:SetAtlas(atlas)
+	else
+		local file = texture:GetTexture()
+		if file == nil then return false end
+		target:SetTexture(file)
+		target:SetTexCoord(texture:GetTexCoord())
+	end
+
+	target:SetVertexColor(texture:GetVertexColor())
+	if texture.IsDesaturated ~= nil then target:SetDesaturated(texture:IsDesaturated()) end
+
+	return true
+end
+
+function NATIVE_BOX.Layout(button)
+	local box = button.mapUtilsBox
+	if box == nil then return end
+	local w, h = button:GetSize()
+	local x, y = 1, 1
+	if box.copied then x, y = floor(w * NATIVE_BOX.inset + 0.5), floor(h * NATIVE_BOX.inset + 0.5) end
+	box.fill:ClearAllPoints()
+	box.fill:SetPoint("TOPLEFT", button, "TOPLEFT", x, -y)
+	box.fill:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -x, y)
+end
+
+function MapUtils:SetNativeBox(button, on, pressed)
+	local box = button.mapUtilsBox
+	if box == nil then
+		if not on then return end
+		box = {}
+		box.face = button:CreateTexture(nil, "BACKGROUND")
+		box.face:SetAllPoints(button)
+		box.fill = button:CreateTexture(nil, "BORDER")
+		box.fill:SetColorTexture(NATIVE_BOX.fill, NATIVE_BOX.fill, NATIVE_BOX.fill, 1)
+		box.edges = {}
+		for _, points in ipairs({{"TOPLEFT", "TOPRIGHT", true}, {"BOTTOMLEFT", "BOTTOMRIGHT", true}, {"TOPLEFT", "BOTTOMLEFT", false}, {"TOPRIGHT", "BOTTOMRIGHT", false}}) do
+			local edge = button:CreateTexture(nil, "BORDER", nil, 1)
+			edge:SetColorTexture(NATIVE_BOX.edge, NATIVE_BOX.edge, NATIVE_BOX.edge, 1)
+			edge:SetPoint(points[1], button, points[1])
+			edge:SetPoint(points[2], button, points[2])
+			if points[3] then
+				edge:SetHeight(1)
+			else
+				edge:SetWidth(1)
+			end
+
+			tinsert(box.edges, edge)
+		end
+
+		button.mapUtilsBox = box
+		button:HookScript("OnSizeChanged", NATIVE_BOX.Layout)
+	end
+
+	box.copied = false
+	if on then
+		local source = self:GetWorldMapBoxSource()
+		local texture = source and (pressed and source:GetPushedTexture() or source:GetNormalTexture())
+		box.copied = NATIVE_BOX.Copy(box.face, texture)
+		if not box.copied and pressed and source ~= nil then box.copied = NATIVE_BOX.Copy(box.face, source:GetNormalTexture()) end
+	end
+
+	box.face:SetShown(on and box.copied)
+	box.fill:SetShown(on)
+	for _, edge in ipairs(box.edges) do
+		edge:SetShown(on and not box.copied)
+	end
+
+	NATIVE_BOX.Layout(button)
+end
+
 function MapUtils:GetWorldMapMover()
 	if MapUtils:IsAddOnActive("OneForAll") then return "OneForAll" end
 
@@ -871,6 +989,16 @@ local function CreateFullscreenButton()
 	arrow.MapUtilsFullscreenButton = button
 	function MapUtils:LayoutWorldMapFullscreenButton()
 		if self.IsSimpleMapFrameActive ~= nil and self:IsSimpleMapFrameActive() then return end
+		if self:IsWorldMapByDaylight() then
+			local visible = self:GetWorldMapBoxSource() or arrow
+			button:SetSize(visible:GetSize())
+			button:ClearAllPoints()
+			button:SetPoint("RIGHT", visible, "LEFT", -self:GetWorldMapBoxGap(), 0)
+			local nav = frame.NavBar
+			if nav ~= nil and button:GetFrameLevel() <= nav:GetFrameLevel() + 5 then button:SetFrameLevel(nav:GetFrameLevel() + 6) end
+
+			return
+		end
 		local gap = self:IsClassicWorldMapSkinned() and 8 or -2
 		local anchor = arrow
 		button:SetSize(arrow:GetSize())
@@ -898,6 +1026,15 @@ local function CreateFullscreenButton()
 	local hasNativeDash = atlas and (atlas.file or atlas.filename)
 	local face, art, pressed
 	local classicSkin = false
+	local daylightSkin = false
+	local daylightDim = {0.78, 0.78, 0.76}
+	local gold = {1, 0.82, 0.2}
+	local white = {1, 1, 1}
+	local wash = button:CreateTexture(nil, "HIGHLIGHT")
+	wash:SetColorTexture(1, 1, 1, 0.08)
+	wash:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2)
+	wash:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
+	wash:Hide()
 	local classicFace = button:CreateTexture(nil, "ARTWORK")
 	classicFace:SetAllPoints(button)
 	classicFace:Hide()
@@ -968,31 +1105,68 @@ local function CreateFullscreenButton()
 		corners[corner] = {horizontal, vertical}
 	end
 
-	local function LayoutCorners(classic)
-		local length = classic and 3 or 4
-		for corner, pieces in pairs(corners) do
-			local x = corner:find("LEFT") and 5 or -5
-			local y = corner:find("TOP") and -5 or 5
-			local anchor = corner
-			if classic then
-				anchor = "CENTER"
-				x, y = -x, -y
-			end
-
-			pieces[1]:SetSize(length, 1)
-			pieces[2]:SetSize(1, length)
-			for _, piece in ipairs(pieces) do
-				piece:SetPoint(corner, button, anchor, x, y)
-			end
-		end
-	end
-
-	LayoutCorners(false)
 	local dash = button:CreateTexture(nil, "OVERLAY", nil, 7)
 	dash:SetColorTexture(1, 0.82, 0.2)
 	dash:SetSize(8, 1)
 	dash:SetPoint("BOTTOM", 0, 5)
 	dash:Hide()
+	local cornerMode
+	local function LayoutCorners(mode)
+		cornerMode = mode
+		local offset, length, thickness = 5, mode and 3 or 4, 1
+		if mode == "daylight" then
+			local width = button:GetWidth()
+			offset = max(5, floor(width * 0.22 + 0.5))
+			length = max(3, floor(width * 0.16 + 0.5))
+			thickness = max(1, floor(width / 22))
+			dash:ClearAllPoints()
+			dash:SetSize(offset * 2, thickness)
+			dash:SetPoint("CENTER", button, "CENTER", 0, -floor(width * 0.12 + 0.5))
+		end
+
+		for corner, pieces in pairs(corners) do
+			local x = corner:find("LEFT") and offset or -offset
+			local y = corner:find("TOP") and -offset or offset
+			local anchor = corner
+			if mode then
+				anchor = "CENTER"
+				x, y = -x, -y
+			end
+
+			pieces[1]:SetSize(length, thickness)
+			pieces[2]:SetSize(thickness, length)
+			for _, piece in ipairs(pieces) do
+				piece:ClearAllPoints()
+				piece:SetPoint(corner, button, anchor, x, y)
+			end
+		end
+	end
+
+	LayoutCorners(nil)
+	button:HookScript("OnSizeChanged", function() if cornerMode == "daylight" then LayoutCorners(cornerMode) end end)
+	local function PaintMarks(color)
+		for _, pieces in pairs(corners) do
+			pieces[1]:SetColorTexture(color[1], color[2], color[3])
+			pieces[2]:SetColorTexture(color[1], color[2], color[3])
+		end
+
+		dash:SetColorTexture(color[1], color[2], color[3])
+	end
+
+	local function ApplyDaylight(on)
+		PaintMarks(on and daylightDim or gold)
+		for _, getter in ipairs({"GetNormalTexture", "GetPushedTexture", "GetHighlightTexture"}) do
+			local texture = button[getter](button)
+			if texture ~= nil then texture:SetAlpha(on and 0 or 1) end
+		end
+
+		wash:SetShown(on)
+		if not on then
+			dash:ClearAllPoints()
+			dash:SetSize(8, 1)
+			dash:SetPoint("BOTTOM", 0, 5)
+		end
+	end
 
 	local function RefreshClassicFace()
 		local source = arrow.MaximizeButton
@@ -1019,30 +1193,36 @@ local function CreateFullscreenButton()
 	local function RefreshArtwork()
 		local fullscreen = MapUtils:IsWorldMapFullscreen()
 		local classic = MapUtils:IsClassicWorldMapSkinned()
-		if classic or classicSkin or frame.MiniBorderFrame ~= nil then MapUtils:LayoutWorldMapFullscreenButton() end
-		if classicSkin ~= classic then
+		local daylight = MapUtils:IsWorldMapByDaylight()
+		if classic or classicSkin or daylight or daylightSkin or frame.MiniBorderFrame ~= nil then MapUtils:LayoutWorldMapFullscreenButton() end
+		if classicSkin ~= classic or daylightSkin ~= daylight then
+			if daylightSkin ~= daylight then ApplyDaylight(daylight) end
 			classicSkin = classic
-			LayoutCorners(classic)
+			daylightSkin = daylight
+			LayoutCorners(daylight and "daylight" or classic and "classic" or nil)
 			if MapUtils.LayoutMapMenuButton ~= nil then MapUtils:LayoutMapMenuButton() end
 		end
 
-		local classicFaceShown = RefreshClassicFace()
-		if face then face:SetShown(not classicFaceShown) end
+		MapUtils:SetNativeBox(button, daylight, pressed)
+		local classicFaceShown = not daylight and RefreshClassicFace()
+		local plain = classicFaceShown or daylight
+		if face then face:SetShown(not plain) end
 		if art then
-			art.full:SetShown(not classicFaceShown and fullscreen)
-			art.top:SetShown(not classicFaceShown and not fullscreen)
-			art.middle:SetShown(not classicFaceShown and not fullscreen)
-			art.bottom:SetShown(not classicFaceShown and not fullscreen)
+			art.full:SetShown(not plain and fullscreen)
+			art.top:SetShown(not plain and not fullscreen)
+			art.middle:SetShown(not plain and not fullscreen)
+			art.bottom:SetShown(not plain and not fullscreen)
 		end
 		for _, pieces in pairs(corners) do
 			pieces[1]:SetShown(not fullscreen)
 			pieces[2]:SetShown(not fullscreen)
 		end
-		dash:SetShown(fullscreen and (classicFaceShown or not hasNativeDash))
+		dash:SetShown(fullscreen and (plain or not hasNativeDash))
 		if GameTooltip:IsOwned(button) then ShowTooltip() end
 	end
 
 	button:SetScript("OnEnter", function(self)
+		if daylightSkin then PaintMarks(white) end
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		ShowTooltip()
 	end)
@@ -1056,21 +1236,26 @@ local function CreateFullscreenButton()
 		end)
 	end
 
-	button:HookScript("OnMouseDown", function()
-		pressed = true
+	local function RefreshPressed(down)
+		pressed = down
 		if art then PaintArt() end
-		RefreshClassicFace()
-	end)
-	button:HookScript("OnMouseUp", function()
-		pressed = false
-		if art then PaintArt() end
-		RefreshClassicFace()
-	end)
+		if daylightSkin then
+			MapUtils:SetNativeBox(button, true, pressed)
+		else
+			RefreshClassicFace()
+		end
+	end
+
+	button:HookScript("OnMouseDown", function() RefreshPressed(true) end)
+	button:HookScript("OnMouseUp", function() RefreshPressed(false) end)
 	button:HookScript("OnShow", QueueArtwork)
 	hooksecurefunc(arrow, "SetPoint", QueueArtwork)
 	hooksecurefunc(arrow, "SetSize", QueueArtwork)
 	hooksecurefunc(frame, "SynchronizeDisplayState", MapUtils.Profile("mapframe RefreshArtwork", RefreshArtwork))
-	button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	button:SetScript("OnLeave", function()
+		if daylightSkin then PaintMarks(daylightDim) end
+		GameTooltip:Hide()
+	end)
 	button:SetScript("OnClick", function()
 		if IsLocked() then return end
 		if fullscreenWasMaximized ~= nil then

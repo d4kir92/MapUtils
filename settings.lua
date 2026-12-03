@@ -1551,8 +1551,17 @@ function MapUtils:InitSetting()
 				MapUtils:RefreshQuestNameplates()
 			end
 
-			AddTooltip(AddCheckbox("QUESTNAMEPLATES", true, RefreshNameplates, nil, "2026-12-03", "Interface\\Cursor\\Attack"), "LID_QUESTNAMEPLATES", "LID_QUESTNAMEPLATESDESC")
-			Requires(
+			local owner = MapUtils:GetQuestNameplatesOwner()
+			local function RequiresNameplates(control)
+				return maset:AddDependency(control, function() return owner == nil and type(MAUTTAB) == "table" and MAUTTAB["QUESTNAMEPLATES"] == true end)
+			end
+
+			local nameplateLabel = nil
+			if owner then nameplateLabel = MapUtils:Trans("LID_QUESTNAMEPLATES") .. " |cffff8000(" .. MapUtils:Trans("LID_HANDLEDBYADDON", nil, owner) .. ")|r" end
+			local nameplates = AddCheckbox("QUESTNAMEPLATES", true, RefreshNameplates, nameplateLabel, "2026-12-03", "Interface\\Cursor\\Attack")
+			AddTooltip(nameplates, "LID_QUESTNAMEPLATES", "LID_QUESTNAMEPLATESDESC")
+			if owner then maset:AddDependency(nameplates, function() return false end, 0) end
+			RequiresNameplates(
 				AddDropdown(
 					"QUESTNAMEPLATEANCHOR",
 					"LEFT",
@@ -1564,13 +1573,12 @@ function MapUtils:InitSetting()
 					RefreshNameplates,
 					nil,
 					"2026-12-03"
-				),
-				"QUESTNAMEPLATES"
+				)
 			)
 
-			Requires(AddSlider("QUESTNAMEPLATEX", -25, -60, 60, 1, RefreshNameplates, nil, "2026-12-03"), "QUESTNAMEPLATES")
-			Requires(AddSlider("QUESTNAMEPLATEY", 0, -40, 40, 1, RefreshNameplates, nil, "2026-12-03"), "QUESTNAMEPLATES")
-			Requires(AddSlider("QUESTNAMEPLATESIZE", 18, 8, 40, 1, RefreshNameplates, nil, "2026-12-03"), "QUESTNAMEPLATES")
+			RequiresNameplates(AddSlider("QUESTNAMEPLATEX", -25, -60, 60, 1, RefreshNameplates, nil, "2026-12-03"))
+			RequiresNameplates(AddSlider("QUESTNAMEPLATEY", 0, -40, 40, 1, RefreshNameplates, nil, "2026-12-03"))
+			RequiresNameplates(AddSlider("QUESTNAMEPLATESIZE", 18, 8, 40, 1, RefreshNameplates, nil, "2026-12-03"))
 		end
 	end
 

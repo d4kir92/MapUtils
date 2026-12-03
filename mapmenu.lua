@@ -10,6 +10,8 @@ local MapMenu = {
 	filterShift = 25,
 	cogAtlas = "QuestLog-icon-setting",
 	cogTexture = "Interface\\Buttons\\UI-OptionsButton",
+	daylightDim = 0.78,
+	daylightIcon = 0.55,
 	boxTexture = "Interface\\Buttons\\UI-CheckBox-Up",
 	checkTexture = "Interface\\Buttons\\UI-CheckBox-Check",
 	boxSize = 18,
@@ -228,12 +230,75 @@ function MapUtils:ShowEntryMenu(owner, entries)
 	ToggleDropDownMenu(1, nil, MapMenu.dropdown, owner, 0, 0)
 end
 
+function MapMenu.RestoreFilter()
+	local filter = map.WorldMapTrackingOptionsButton
+	if MapMenu.filterOffset == nil or filter == nil or filter:GetNumPoints() ~= 1 then return end
+	local point, relativeFrame, relativePoint, _, y = filter:GetPoint(1)
+	filter:SetPoint(point, relativeFrame, relativePoint, MapMenu.filterOffset, y)
+	MapMenu.filterOffset = nil
+end
+
+function MapMenu.ReserveNav()
+	local nav = map.NavBar
+	local button = MapMenu.button
+	if not MapMenu.daylightLayout or MapMenu.reserving or nav == nil or button == nil then return end
+	if map.QuestLog ~= nil and map.QuestLog:IsShown() then return end
+	local arrow = map.BorderFrame and map.BorderFrame.MaximizeMinimizeFrame
+	local fullscreen = arrow and arrow.MapUtilsFullscreenButton
+	local reserve = button:GetWidth() + MapMenu.navGap + (fullscreen and fullscreen:GetWidth() or 0) + MapUtils:GetWorldMapBoxGap() * 2
+	for index = 1, nav:GetNumPoints() do
+		local point, relativeFrame, relativePoint, x, y = nav:GetPoint(index)
+		if point == "BOTTOMRIGHT" then
+			if x ~= MapMenu.navReservedX then
+				MapMenu.navReservedX = x - reserve
+				MapMenu.reserving = true
+				nav:SetPoint(point, relativeFrame, relativePoint, MapMenu.navReservedX, y)
+				MapMenu.reserving = false
+			end
+
+			return
+		end
+	end
+end
+
+function MapMenu.SetDaylightLook(on)
+	local button, icon = MapMenu.button, MapMenu.icon
+	if button == nil or icon == nil or MapMenu.daylightLook == on then return end
+	MapMenu.daylightLook = on
+	icon:SetDesaturated(on)
+	local shade = on and MapMenu.daylightDim or 1
+	icon:SetVertexColor(shade, shade, shade)
+	local highlight = button:GetHighlightTexture()
+	if highlight ~= nil then highlight:SetAlpha(on and 0 or 1) end
+	MapMenu.wash:SetShown(on)
+	if not on then MapUtils:SetNativeBox(button, false) end
+	if MapMenu.LayoutIcon ~= nil then MapMenu.LayoutIcon(button, button:GetSize()) end
+end
+
 function MapUtils:LayoutMapMenuButton()
 	if self.IsSimpleMapFrameActive ~= nil and self:IsSimpleMapFrameActive() then return end
 	local button = MapMenu.button
 	if button == nil then return end
 	local nav = map.NavBar
 	button:ClearAllPoints()
+	MapMenu.daylightLayout = false
+	if MapUtils.IsWorldMapByDaylight ~= nil and MapUtils:IsWorldMapByDaylight() and map.BorderFrame ~= nil then
+		local arrow = map.BorderFrame.MaximizeMinimizeFrame
+		local anchor = arrow and (arrow.MapUtilsFullscreenButton or arrow) or map.BorderFrame.CloseButton
+		if anchor ~= nil then
+			MapMenu.RestoreFilter()
+			button:SetSize(anchor:GetSize())
+			button:SetPoint("RIGHT", anchor, "LEFT", -MapUtils:GetWorldMapBoxGap(), 0)
+			button:SetFrameLevel(anchor:GetFrameLevel() + 1)
+			MapMenu.SetDaylightLook(true)
+			MapUtils:SetNativeBox(button, true, MapMenu.pressed)
+			MapMenu.daylightLayout = true
+			MapMenu.ReserveNav()
+
+			return
+		end
+	end
+	MapMenu.SetDaylightLook(false)
 	if MapUtils:IsClassicWorldMapSkinned() then
 		local arrow = map.BorderFrame.MaximizeMinimizeFrame
 		local anchor = arrow and (arrow.MapUtilsFullscreenButton or arrow) or map.BorderFrame.CloseButton
@@ -313,6 +378,12 @@ function MapMenu.Create()
 	MapUtils.MapMenuButton = button
 	MapUtils:LayoutMapMenuButton()
 	local icon = button:CreateTexture(nil, "ARTWORK")
+	MapMenu.icon = icon
+	MapMenu.wash = button:CreateTexture(nil, "HIGHLIGHT")
+	MapMenu.wash:SetColorTexture(1, 1, 1, 0.08)
+	MapMenu.wash:SetAllPoints(button)
+	MapMenu.wash:Hide()
+	if map.NavBar ~= nil then hooksecurefunc(map.NavBar, "SetPoint", MapMenu.ReserveNav) end
 	if MapUtils:AtlasExists(MapMenu.cogAtlas) then
 		icon:SetAtlas(MapMenu.cogAtlas)
 	else
@@ -320,24 +391,36 @@ function MapMenu.Create()
 	end
 
 	local function LayoutIcon(self, width, height)
+		local share = MapMenu.daylightLook and MapMenu.daylightIcon or 0.7
 		icon:ClearAllPoints()
 		icon:SetPoint("CENTER", self, "CENTER", 0, 0)
-		icon:SetSize(width * 0.7, height * 0.7)
+		icon:SetSize(width * share, height * share)
 	end
 
+	MapMenu.LayoutIcon = LayoutIcon
 	button:SetScript("OnSizeChanged", LayoutIcon)
 	LayoutIcon(button, button:GetSize())
 	MapMenu.AddNewBadge(button)
 	button:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-	button:SetScript("OnMouseDown", function() icon:SetPoint("CENTER", button, "CENTER", 1, -1) end)
-	button:SetScript("OnMouseUp", function() icon:SetPoint("CENTER", button, "CENTER", 0, 0) end)
+	local function SetPressed(down)
+		MapMenu.pressed = down
+		icon:SetPoint("CENTER", button, "CENTER", down and 1 or 0, down and -1 or 0)
+		if MapMenu.daylightLook then MapUtils:SetNativeBox(button, true, down) end
+	end
+
+	button:SetScript("OnMouseDown", function() SetPressed(true) end)
+	button:SetScript("OnMouseUp", function() SetPressed(false) end)
 	button:SetScript("OnEnter", function(self)
+		if MapMenu.daylightLook then icon:SetVertexColor(1, 1, 1) end
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText(MapUtils:Trans("LID_MAPMENU"))
 		GameTooltip:Show()
 	end)
 
-	button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	button:SetScript("OnLeave", function()
+		if MapMenu.daylightLook then icon:SetVertexColor(MapMenu.daylightDim, MapMenu.daylightDim, MapMenu.daylightDim) end
+		GameTooltip:Hide()
+	end)
 	button:SetScript("OnClick", function(self)
 		GameTooltip:Hide()
 		if MapUtils.HideUIHelpTip ~= nil then MapUtils:HideUIHelpTip("MapUtilsEditMode") end
