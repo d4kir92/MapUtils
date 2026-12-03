@@ -7,6 +7,8 @@ local QN = {
 	["containers"] = setmetatable({}, {__mode = "k"}),
 	["units"] = {},
 	["log"] = {},
+	["logIndex"] = {},
+	["partyQuests"] = {},
 	["objectiveTypes"] = {},
 	["logDirty"] = true,
 	["pending"] = false
@@ -78,18 +80,59 @@ function QN.ReadLog()
 	if not QN.logDirty then return end
 	QN.logDirty = false
 	wipe(QN.log)
+	wipe(QN.logIndex)
+	wipe(QN.partyQuests)
 	wipe(QN.objectiveTypes)
 	if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
 		for index = 1, C_QuestLog.GetNumQuestLogEntries() or 0 do
 			local info = C_QuestLog.GetInfo(index)
-			if info and not info.isHeader and info.questID then QN.log[info.questID] = QN.ReadObjectives(info.questID, index) end
+			if info and not info.isHeader and info.questID then
+				QN.log[info.questID] = QN.ReadObjectives(info.questID, index)
+				QN.logIndex[info.questID] = index
+			end
 		end
 	elseif GetNumQuestLogEntries and GetQuestLogTitle then
 		for index = 1, GetNumQuestLogEntries() or 0 do
 			local _, _, _, isHeader, _, _, _, questID = GetQuestLogTitle(index)
-			if not isHeader and questID then QN.log[questID] = QN.ReadObjectives(questID, index) end
+			if not isHeader and questID then
+				QN.log[questID] = QN.ReadObjectives(questID, index)
+				QN.logIndex[questID] = index
+			end
 		end
 	end
+end
+
+function QN.IsPartyOnQuest(questID)
+	local cached = QN.partyQuests[questID]
+	if cached ~= nil then return cached end
+	local found = false
+	if IsInGroup and IsInGroup() and GetNumSubgroupMembers then
+		for i = 1, GetNumSubgroupMembers() or 0 do
+			local unit = "party" .. i
+			local ok, onQuest
+			if C_QuestLog and C_QuestLog.IsUnitOnQuest then
+				ok, onQuest = pcall(C_QuestLog.IsUnitOnQuest, unit, questID)
+			elseif IsUnitOnQuest and QN.logIndex[questID] then
+				ok, onQuest = pcall(IsUnitOnQuest, QN.logIndex[questID], unit)
+			end
+
+			if ok and not QN.IsSecret(onQuest) and (onQuest == true or onQuest == 1) then
+				found = true
+				break
+			end
+		end
+	end
+
+	QN.partyQuests[questID] = found
+
+	return found
+end
+
+function QN.Need(objectives, questID, objType, name)
+	if objectives and QN.IsOpen(objectives, objType, name) then return 2 end
+	if QN.IsPartyOnQuest(questID) then return 1 end
+
+	return 0
 end
 
 function QN.GetItemName(itemID)
@@ -118,24 +161,18 @@ end
 
 function QN.FromData(npcID, unitName)
 	local row = NPCS[npcID]
-	if row == nil then return false, false end
-	local kill, loot = false, false
+	if row == nil then return 0, 0 end
+	local kill, loot = 0, 0
 	for _, questID in ipairs(row[1] or {}) do
-		local objectives = QN.log[questID]
-		if objectives and QN.IsOpen(objectives, "monster", unitName) then
-			kill = true
-			break
-		end
+		kill = math.max(kill, QN.Need(QN.log[questID], questID, "monster", unitName))
+		if kill == 2 then break end
 	end
 
 	local drops = row[2]
 	if drops then
 		for i = 1, #drops, 2 do
-			local objectives = QN.log[drops[i]]
-			if objectives and QN.IsOpen(objectives, "item", QN.GetItemName(drops[i + 1])) then
-				loot = true
-				break
-			end
+			loot = math.max(loot, QN.Need(QN.log[drops[i]], drops[i], "item", QN.GetItemName(drops[i + 1])))
+			if loot == 2 then break end
 		end
 	end
 
@@ -143,14 +180,14 @@ function QN.FromData(npcID, unitName)
 end
 
 function QN.FromTooltip(unit)
-	if not MapUtils:IsForever() or C_TooltipInfo == nil or C_TooltipInfo.GetUnit == nil then return false, false end
+	if not MapUtils:IsForever() or C_TooltipInfo == nil or C_TooltipInfo.GetUnit == nil then return 0, 0 end
 	local types = Enum and Enum.TooltipDataLineType
-	if types == nil or types.QuestObjective == nil then return false, false end
+	if types == nil or types.QuestObjective == nil then return 0, 0 end
 	local ok, data = pcall(C_TooltipInfo.GetUnit, unit)
-	if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return false, false end
+	if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return 0, 0 end
 	local me = QN.Plain(UnitName, "player")
 	local mine = true
-	local kill, loot = false, false
+	local kill, loot = 0, 0
 	for _, line in ipairs(data.lines) do
 		local kind, text = line.type, line.leftText
 		if not QN.IsSecret(kind) and not QN.IsSecret(text) and type(text) == "string" then
@@ -158,14 +195,15 @@ function QN.FromTooltip(unit)
 				mine = true
 			elseif kind == types.QuestPlayer then
 				mine = me ~= nil and text == me
-			elseif kind == types.QuestObjective and mine then
+			elseif kind == types.QuestObjective then
 				local have, need = string.match(text, "(%d+)%s*/%s*(%d+)")
 				local percent = string.match(text, "(%d+)%%")
 				if have and tonumber(have) < tonumber(need) or percent and percent ~= "100" then
+					local level = mine and 2 or 1
 					if QN.objectiveTypes[QN.Clean(text) or ""] == "item" then
-						loot = true
+						loot = math.max(loot, level)
 					else
-						kill = true
+						kill = math.max(kill, level)
 					end
 				end
 			end
@@ -192,8 +230,7 @@ function QN.GetContainer(plate)
 	container.kill = container:CreateTexture(nil, "OVERLAY")
 	container.kill:SetTexture(KILL_ICON)
 	container.loot = container:CreateTexture(nil, "OVERLAY")
-	container.loot:SetTexture(LOOT_ICON)
-	QN.containers[plate] = container
+	container.loot:SetTexture(LOOT_ICON)	QN.containers[plate] = container
 
 	return container
 end
@@ -211,10 +248,12 @@ function QN.Layout(container, plate, kill, loot)
 	local offsetX = MapUtils:GetConfig("QUESTNAMEPLATEX", -25)
 	local offsetY = MapUtils:GetConfig("QUESTNAMEPLATEY", 0)
 	local shown = {}
-	if kill then tinsert(shown, container.kill) end
-	if loot then tinsert(shown, container.loot) end
-	container.kill:SetShown(kill)
-	container.loot:SetShown(loot)
+	if kill > 0 then tinsert(shown, container.kill) end
+	if loot > 0 then tinsert(shown, container.loot) end
+	container.kill:SetShown(kill > 0)
+	container.loot:SetShown(loot > 0)
+	container.kill:SetAlpha(kill == 2 and 1 or 0.5)
+	container.loot:SetAlpha(loot == 2 and 1 or 0.5)
 	container:SetSize(size * #shown + 2 * (#shown - 1), size)
 	for index, texture in ipairs(shown) do
 		texture:SetSize(size, size)
@@ -236,7 +275,7 @@ end
 function QN.UpdateUnit(unit)
 	local plate = C_NamePlate.GetNamePlateForUnit(unit)
 	if plate == nil or plate:IsForbidden() then return end
-	local kill, loot = false, false
+	local kill, loot = 0, 0
 	if QN.IsEnabled() and QN.Plain(UnitIsPlayer, unit) == false and not QN.Plain(UnitIsDead, unit) then
 		QN.ReadLog()
 		local npcID = QN.GetNpcID(unit)
@@ -247,11 +286,11 @@ function QN.UpdateUnit(unit)
 		end
 
 		local tipKill, tipLoot = QN.FromTooltip(unit)
-		kill, loot = kill or tipKill, loot or tipLoot
+		kill, loot = math.max(kill, tipKill), math.max(loot, tipLoot)
 	end
 
 	local container = QN.containers[plate]
-	if not kill and not loot then
+	if kill == 0 and loot == 0 then
 		if container ~= nil then container:Hide() end
 
 		return
@@ -287,7 +326,7 @@ function MapUtils:RefreshQuestNameplates()
 end
 
 local frame = CreateFrame("Frame")
-for _, event in ipairs({"NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED", "PLAYER_ENTERING_WORLD", "GET_ITEM_INFO_RECEIVED", "UNIT_HEALTH"}) do
+for _, event in ipairs({"NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED", "PLAYER_ENTERING_WORLD", "GET_ITEM_INFO_RECEIVED", "UNIT_HEALTH", "GROUP_ROSTER_UPDATE"}) do
 	pcall(frame.RegisterEvent, frame, event)
 end
 
@@ -303,7 +342,7 @@ frame:SetScript(
 		elseif event == "UNIT_HEALTH" then
 			if QN.units[unit] and QN.Plain(UnitIsDead, unit) then QN.HideUnit(unit) end
 		elseif event == "UNIT_QUEST_LOG_CHANGED" then
-			if unit == "player" then MapUtils:RefreshQuestNameplates() end
+			if unit == "player" or type(unit) == "string" and string.find(unit, "^party%d") then MapUtils:RefreshQuestNameplates() end
 		elseif event == "GET_ITEM_INFO_RECEIVED" then
 			QN.ScheduleUpdate()
 		else
