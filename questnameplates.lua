@@ -208,7 +208,7 @@ end
 function QN.Layout(container, plate, kill, loot)
 	local size = MapUtils:GetConfig("QUESTNAMEPLATESIZE", 18)
 	local side = MapUtils:GetConfig("QUESTNAMEPLATEANCHOR", "LEFT")
-	local offsetX = MapUtils:GetConfig("QUESTNAMEPLATEX", 0)
+	local offsetX = MapUtils:GetConfig("QUESTNAMEPLATEX", -25)
 	local offsetY = MapUtils:GetConfig("QUESTNAMEPLATEY", 0)
 	local shown = {}
 	if kill then tinsert(shown, container.kill) end

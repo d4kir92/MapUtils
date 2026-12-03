@@ -1568,7 +1568,7 @@ function MapUtils:InitSetting()
 				"QUESTNAMEPLATES"
 			)
 
-			Requires(AddSlider("QUESTNAMEPLATEX", 0, -60, 60, 1, RefreshNameplates, nil, "2026-12-03"), "QUESTNAMEPLATES")
+			Requires(AddSlider("QUESTNAMEPLATEX", -25, -60, 60, 1, RefreshNameplates, nil, "2026-12-03"), "QUESTNAMEPLATES")
 			Requires(AddSlider("QUESTNAMEPLATEY", 0, -40, 40, 1, RefreshNameplates, nil, "2026-12-03"), "QUESTNAMEPLATES")
 			Requires(AddSlider("QUESTNAMEPLATESIZE", 18, 8, 40, 1, RefreshNameplates, nil, "2026-12-03"), "QUESTNAMEPLATES")
 		end
