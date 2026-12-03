@@ -862,12 +862,19 @@ function QG.GroupSpots(list)
 				["name"] = spot.name,
 				["quests"] = {},
 				["turnins"] = {},
+				["givers"] = {},
 				["seenQuests"] = {},
-				["seenTurnins"] = {}
+				["seenTurnins"] = {},
+				["seenGivers"] = {}
 			}
 
 			byName[spot.name] = entry
 			tinsert(entries, entry)
+		end
+
+		if not entry.seenGivers[spot.giver] then
+			entry.seenGivers[spot.giver] = true
+			tinsert(entry.givers, spot.giver)
 		end
 
 		QG.MergeUnique(entry.quests, entry.seenQuests, spot.quests)
@@ -875,6 +882,36 @@ function QG.GroupSpots(list)
 	end
 
 	return entries
+end
+
+QG.KIND_OBJECT = 1
+QG.KIND_ITEMDROP = 2
+QG.KIND_ITEMINSTANCE = 3
+QG.KIND_ITEMWORLD = 4
+QG.KIND_ITEMVENDOR = 5
+function QG.AddSourceLines(giver)
+	local kind = giver[6]
+	if kind == nil or kind == QG.KIND_OBJECT then return end
+	if kind == QG.KIND_ITEMWORLD then
+		QG.AddWrapped(MapUtils:Trans("LID_QUESTITEMWORLDDROP"), QG.INDENT, 0.7, 0.7, 0.7)
+
+		return
+	end
+
+	local names = giver[7] and table.concat(giver[7], ", ") or nil
+	if kind == QG.KIND_ITEMVENDOR then
+		if names then QG.AddWrapped(format(MapUtils:Trans("LID_QUESTITEMSOLDBY"), names), QG.INDENT, 0.7, 0.7, 0.7) end
+
+		return
+	end
+
+	if kind == QG.KIND_ITEMINSTANCE and giver[9] then QG.AddWrapped(format(MapUtils:Trans("LID_QUESTITEMDROPSIN"), giver[9]), QG.INDENT, 0.7, 0.7, 0.7) end
+	if giver[8] then
+		QG.AddWrapped(format(MapUtils:Trans("LID_QUESTITEMDROPPEDBYMANY"), giver[8]), QG.INDENT, 0.7, 0.7, 0.7)
+		if names then QG.AddWrapped(names .. ", ...", QG.INDENT .. QG.INDENT, 0.55, 0.55, 0.55) end
+	elseif names then
+		QG.AddWrapped(format(MapUtils:Trans("LID_QUESTITEMDROPPEDBY"), names), QG.INDENT, 0.7, 0.7, 0.7)
+	end
 end
 
 function QG.OnEnter(pin)
@@ -897,6 +934,10 @@ function QG.OnEnter(pin)
 			else
 				GameTooltip:AddLine(" ")
 				GameTooltip:AddLine(entry.name, 1, 0.82, 0)
+			end
+
+			for _, giver in ipairs(entry.givers) do
+				QG.AddSourceLines(giver)
 			end
 
 			for _, questID in ipairs(entry.turnins) do
@@ -1096,10 +1137,12 @@ QG.ICON_SHIFT = {
 	[REPEATABLE_ATLAS] = 0.1
 }
 
-function QG.SetPinIcon(pin, atlas, fallback)
+QG.SOURCE_ICON_SCALE = 0.72
+function QG.SetPinIcon(pin, atlas, fallback, scale)
 	local key = atlas or fallback
 	if pin.iconKey == key then return end
 	pin.iconKey = key
+	pin.iconScale = scale or 1
 	if atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
 		pin.icon:SetAtlas(atlas)
 		pin.iconShift = QG.ICON_SHIFT[atlas] or 0
@@ -1140,6 +1183,35 @@ function QG.GetClusterStartPriority(cluster)
 	end
 
 	return best
+end
+
+QG.SOURCE_ICONS = {}
+for _, source in ipairs({"item", "object"}) do
+	local base = "Interface\\AddOns\\MapUtils\\media\\quest_" .. source .. "_"
+	QG.SOURCE_ICONS[source] = {
+		[1] = base .. "repeatable",
+		[2] = base .. "start",
+		[3] = base .. "pvp",
+		[4] = base .. "dungeon",
+		[5] = base .. "raid"
+	}
+end
+
+function QG.GetClusterSource(cluster)
+	local source = nil
+	for _, spot in ipairs(cluster.spots) do
+		if spot.quests ~= nil then
+			local kind = spot.giver[6]
+			if kind == nil then return nil end
+			if kind == QG.KIND_OBJECT then
+				source = source or "object"
+			else
+				source = "item"
+			end
+		end
+	end
+
+	return source
 end
 
 function QG.GetClusterChainInstanceKind(cluster)
@@ -1272,7 +1344,11 @@ function QG.Layout(canvas)
 			end
 		else
 			local priority = QG.GetClusterStartPriority(cluster)
-			if priority == 5 then
+			local source = QG.GetClusterSource(cluster)
+			if source ~= nil then
+				QG.SetPinIcon(pin, nil, QG.SOURCE_ICONS[source][priority] or QG.SOURCE_ICONS[source][2], QG.SOURCE_ICON_SCALE)
+				if priority <= 3 then ringKind = QG.GetClusterChainInstanceKind(cluster) end
+			elseif priority == 5 then
 				QG.SetPinIcon(pin, nil, MapUtils.QUEST_RAID_START_ICON)
 			elseif priority == 4 then
 				QG.SetPinIcon(pin, nil, MapUtils.QUEST_DUNGEON_START_ICON)
@@ -1296,7 +1372,8 @@ function QG.Layout(canvas)
 		pin.pushed:SetSize(circle, circle)
 		pin.highlight:SetSize(circle, circle)
 
-		pin.icon:SetSize(size * ICON_SCALE, size * ICON_SCALE)
+		local iconSize = size * ICON_SCALE * (pin.iconScale or 1)
+		pin.icon:SetSize(iconSize, iconSize)
 		pin.icon:ClearAllPoints()
 		pin.icon:SetPoint("CENTER", size * ICON_SCALE * (pin.iconShift or 0), 0)
 		local extend = (circle - size) / 2
