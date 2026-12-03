@@ -130,7 +130,7 @@ end
 
 function QN.Need(objectives, questID, objType, name)
 	if objectives and QN.IsOpen(objectives, objType, name) then return 2 end
-	if QN.IsPartyOnQuest(questID) then return 1 end
+	if not MapUtils:IsForever() and QN.IsPartyOnQuest(questID) then return 1 end
 
 	return 0
 end
