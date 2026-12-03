@@ -620,9 +620,12 @@ function PinEdit.CreateUI()
 	editor.entrance = PinEdit.CreateButton(editor, "Dungeon", 100, function()
 		local entry = PinEdit.selected
 		if entry == nil then return end
-		local value = entry.kind == "entrance" and entry.target or entry.entrance
-		value = value == "raid" and "dungeon" or "raid"
-		if entry.kind == "entrance" then entry.target = value else entry.entrance = value end
+		if entry.kind == "entrance" then
+			entry.target = entry.target == "raid" and "dungeon" or "raid"
+		else
+			local cycle = {dungeon = "raid", raid = "both", both = "path"}
+			entry.entrance = cycle[entry.entrance or "dungeon"] or "dungeon"
+		end
 		PinEdit.Update(entry)
 	end)
 	editor.entrance:SetPoint("TOPLEFT", editor, "TOPLEFT", 150, -146)
