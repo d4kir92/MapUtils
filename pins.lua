@@ -744,7 +744,10 @@ local function AddDungeon(info, positions)
 
 		entry.x = pos[1]
 		entry.y = pos[2]
-		if pos.forever ~= nil and MapUtils:IsForever() then entry.x, entry.y = pos.forever[1], pos.forever[2] end
+		if pos.forever ~= nil and MapUtils:IsForever() then
+			entry.x, entry.y = pos.forever[1], pos.forever[2]
+			if pos.forever.name ~= nil then entry.name = MapUtils:TransName(pos.forever.name) end
+		end
 		dungeons[mapID] = dungeons[mapID] or {}
 		tinsert(dungeons[mapID], entry)
 	end
@@ -1110,8 +1113,40 @@ AddDungeon(
 		[1443] = {
 			0.291,
 			0.625,
-			["forever"] = {0.288, 0.625},
+			["forever"] = {
+				0.31,
+				0.555,
+				["name"] = "Maraudon (Purple Entrance)",
+			},
 		},
+	}
+)
+
+AddDungeon(
+	{
+		["name"] = "Maraudon (Orange Entrance)",
+		["foreverOnly"] = true,
+		["entrance"] = "dungeon",
+		["instanceMap"] = 349,
+		["minLevel"] = 46,
+		["maxLevel"] = 55,
+	},
+	{
+		[1443] = {0.36, 0.643},
+	}
+)
+
+AddDungeon(
+	{
+		["name"] = "Maraudon Cave Entrance",
+		["foreverOnly"] = true,
+		["entrance"] = "path",
+		["instanceMap"] = 349,
+		["minLevel"] = 46,
+		["maxLevel"] = 55,
+	},
+	{
+		[1443] = {0.296, 0.625},
 	}
 )
 
