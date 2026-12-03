@@ -75,6 +75,7 @@ questturnins.lua
 data\forever\questgivers.lua
 questgivers.lua
 questitems.lua
+questnameplates.lua
 guildmembers.lua
 friendmembers.lua
 partymembers.lua

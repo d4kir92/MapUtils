@@ -1546,6 +1546,32 @@ function MapUtils:InitSetting()
 
 		if MapUtils.RefreshQuestTurnIns then AddPinCategory("QUESTTURNINWORLDMAPPINS", function() MapUtils:RefreshQuestTurnIns() end, "LID_QUESTTURNINWORLDMAPPINS", "2026-10-07", "Interface\\GossipFrame\\ActiveQuestIcon") end
 		if MapUtils.HasQuestItemTooltip then AddTooltip(AddCheckbox("QUESTITEMTOOLTIP", true, nil, nil, "2026-11-24"), "LID_QUESTITEMTOOLTIP", "LID_QUESTITEMTOOLTIPDESC") end
+		if MapUtils.RefreshQuestNameplates then
+			local function RefreshNameplates()
+				MapUtils:RefreshQuestNameplates()
+			end
+
+			AddTooltip(AddCheckbox("QUESTNAMEPLATES", true, RefreshNameplates, nil, "2026-12-03", "Interface\\Cursor\\Attack"), "LID_QUESTNAMEPLATES", "LID_QUESTNAMEPLATESDESC")
+			Requires(
+				AddDropdown(
+					"QUESTNAMEPLATEANCHOR",
+					"LEFT",
+					{
+						{["value"] = "LEFT", ["label"] = MapUtils:Trans("LID_QUESTNAMEPLATELEFT")},
+						{["value"] = "RIGHT", ["label"] = MapUtils:Trans("LID_QUESTNAMEPLATERIGHT")},
+						{["value"] = "TOP", ["label"] = MapUtils:Trans("LID_QUESTNAMEPLATETOP")}
+					},
+					RefreshNameplates,
+					nil,
+					"2026-12-03"
+				),
+				"QUESTNAMEPLATES"
+			)
+
+			Requires(AddSlider("QUESTNAMEPLATEX", 0, -60, 60, 1, RefreshNameplates, nil, "2026-12-03"), "QUESTNAMEPLATES")
+			Requires(AddSlider("QUESTNAMEPLATEY", 0, -40, 40, 1, RefreshNameplates, nil, "2026-12-03"), "QUESTNAMEPLATES")
+			Requires(AddSlider("QUESTNAMEPLATESIZE", 18, 8, 40, 1, RefreshNameplates, nil, "2026-12-03"), "QUESTNAMEPLATES")
+		end
 	end
 
 	AddCategory("NAVIGATION", 1, nil, ADDED_0928, "LID_MODNAVIGATIONDESC", MakeModuleToggle("NAVIGATION"))
