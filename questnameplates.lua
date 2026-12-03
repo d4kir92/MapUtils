@@ -230,7 +230,8 @@ function QN.GetContainer(plate)
 	container.kill = container:CreateTexture(nil, "OVERLAY")
 	container.kill:SetTexture(KILL_ICON)
 	container.loot = container:CreateTexture(nil, "OVERLAY")
-	container.loot:SetTexture(LOOT_ICON)	QN.containers[plate] = container
+	container.loot:SetTexture(LOOT_ICON)
+	QN.containers[plate] = container
 
 	return container
 end
