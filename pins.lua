@@ -828,6 +828,20 @@ AddDungeon(
 
 AddDungeon(
 	{
+		["name"] = "The Deadmines",
+		["foreverOnly"] = true,
+		["entrance"] = "path",
+		["instanceMap"] = 36,
+		["minLevel"] = 17,
+		["maxLevel"] = 26,
+	},
+	{
+		[1436] = {0.426, 0.72},
+	}
+)
+
+AddDungeon(
+	{
 		["name"] = "Wailing Caverns",
 		["instanceMap"] = 43,
 		["minLevel"] = 15,
@@ -881,6 +895,20 @@ AddDungeon(
 
 AddDungeon(
 	{
+		["name"] = "Excavation Site: Wetlands",
+		["foreverOnly"] = true,
+		["entrance"] = "path",
+		["instance"] = 2998,
+		["minLevel"] = 26,
+		["maxLevel"] = 33,
+	},
+	{
+		[1437] = {0.528, 0.66},
+	}
+)
+
+AddDungeon(
+	{
 		["name"] = "The Stockade",
 		["instanceMap"] = 34,
 		["lfg"] = 11,
@@ -926,6 +954,20 @@ AddDungeon(
 			0.398,
 			["forever"] = {0.193, 0.388},
 		},
+	}
+)
+
+AddDungeon(
+	{
+		["name"] = "Gnomeregan",
+		["foreverOnly"] = true,
+		["entrance"] = "path",
+		["instanceMap"] = 90,
+		["minLevel"] = 29,
+		["maxLevel"] = 38,
+	},
+	{
+		[1426] = {0.24, 0.397},
 	}
 )
 
