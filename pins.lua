@@ -734,20 +734,31 @@ local function AddDungeon(info, positions)
 		end
 
 		entry.kind = "dungeon"
+		entry.x = pos[1]
+		entry.y = pos[2]
+		if pos.forever ~= nil and MapUtils:IsForever() then
+			for key, value in pairs(pos.forever) do
+				if key == 1 then
+					entry.x = value
+				elseif key == 2 then
+					entry.y = value
+				elseif value == false then
+					entry[key] = nil
+				else
+					entry[key] = value
+				end
+			end
+		end
+
 		entry.name = MapUtils:TransName(entry.name)
 		if entry.contains ~= nil then
+			local contains = entry.contains
 			entry.contains = {}
-			for i, instance in ipairs(info.contains) do
+			for i, instance in ipairs(contains) do
 				entry.contains[i] = MapUtils:TransName(instance)
 			end
 		end
 
-		entry.x = pos[1]
-		entry.y = pos[2]
-		if pos.forever ~= nil and MapUtils:IsForever() then
-			entry.x, entry.y = pos.forever[1], pos.forever[2]
-			if pos.forever.name ~= nil then entry.name = MapUtils:TransName(pos.forever.name) end
-		end
 		dungeons[mapID] = dungeons[mapID] or {}
 		tinsert(dungeons[mapID], entry)
 	end
@@ -851,7 +862,25 @@ AddDungeon(
 		["maxLevel"] = 24,
 	},
 	{
-		[1413] = {0.46, 0.364},
+		[1413] = {
+			0.46,
+			0.364,
+			["forever"] = {0.4771, 0.3495},
+		},
+	}
+)
+
+AddDungeon(
+	{
+		["name"] = "Wailing Caverns",
+		["foreverOnly"] = true,
+		["entrance"] = "path",
+		["instanceMap"] = 43,
+		["minLevel"] = 15,
+		["maxLevel"] = 24,
+	},
+	{
+		[1413] = {0.4593, 0.36},
 	}
 )
 
@@ -946,6 +975,20 @@ AddDungeon(
 
 AddDungeon(
 	{
+		["name"] = "Blackfathom Deeps",
+		["foreverOnly"] = true,
+		["entrance"] = "path",
+		["instanceMap"] = 48,
+		["minLevel"] = 24,
+		["maxLevel"] = 32,
+	},
+	{
+		[1440] = {0.139, 0.135},
+	}
+)
+
+AddDungeon(
+	{
 		["name"] = "Gnomeregan",
 		["instanceMap"] = 90,
 		["minLevel"] = 29,
@@ -994,7 +1037,54 @@ AddDungeon(
 		["maxLevel"] = 46,
 	},
 	{
-		[1420] = {0.826, 0.338},
+		[1420] = {
+			0.826,
+			0.338,
+			["forever"] = {
+				0.848,
+				0.304,
+				["name"] = "Scarlet Monastery - Graveyard",
+			},
+		},
+	}
+)
+
+AddDungeon(
+	{
+		["name"] = "Scarlet Monastery - Library",
+		["foreverOnly"] = true,
+		["instanceMap"] = 189,
+		["minLevel"] = 30,
+		["maxLevel"] = 46,
+	},
+	{
+		[1420] = {0.853, 0.322},
+	}
+)
+
+AddDungeon(
+	{
+		["name"] = "Scarlet Monastery - Armory",
+		["foreverOnly"] = true,
+		["instanceMap"] = 189,
+		["minLevel"] = 30,
+		["maxLevel"] = 46,
+	},
+	{
+		[1420] = {0.856, 0.317},
+	}
+)
+
+AddDungeon(
+	{
+		["name"] = "Scarlet Monastery - Cathedral",
+		["foreverOnly"] = true,
+		["instanceMap"] = 189,
+		["minLevel"] = 30,
+		["maxLevel"] = 46,
+	},
+	{
+		[1420] = {0.853, 0.305},
 	}
 )
 
@@ -1072,7 +1162,20 @@ AddDungeon(
 		["maxLevel"] = 60,
 	},
 	{
-		[1447] = {0.386, 0.332},
+		[1447] = {0.356, 0.249},
+	}
+)
+
+AddDungeon(
+	{
+		["name"] = "Blackmaw Hold",
+		["foreverOnly"] = true,
+		["entrance"] = "path",
+		["minLevel"] = 55,
+		["maxLevel"] = 60,
+	},
+	{
+		[1447] = {0.384, 0.326},
 	}
 )
 
@@ -1158,7 +1261,25 @@ AddDungeon(
 		["maxLevel"] = 60,
 	},
 	{
-		[1435] = {0.699, 0.536},
+		[1435] = {
+			0.699,
+			0.536,
+			["forever"] = {0.773, 0.362},
+		},
+	}
+)
+
+AddDungeon(
+	{
+		["name"] = "Temple of Atal'Hakkar",
+		["foreverOnly"] = true,
+		["entrance"] = "path",
+		["instanceMap"] = 109,
+		["minLevel"] = 50,
+		["maxLevel"] = 60,
+	},
+	{
+		[1435] = {0.701, 0.521},
 	}
 )
 
@@ -1227,7 +1348,11 @@ AddDungeon(
 		["maxLevel"] = 60,
 	},
 	{
-		[1422] = {0.697, 0.732},
+		[1422] = {
+			0.697,
+			0.732,
+			["forever"] = {0.692, 0.733},
+		},
 	}
 )
 
@@ -1303,8 +1428,28 @@ AddDungeon(
 		[1451] = {
 			0.286,
 			0.924,
-			["forever"] = {0.29, 0.929},
+			["forever"] = {
+				0.29,
+				0.935,
+				["name"] = "Ruins of Ahn'Qiraj",
+				["instanceMap"] = 509,
+				["contains"] = false,
+			},
 		},
+	}
+)
+
+AddDungeon(
+	{
+		["name"] = "Temple of Ahn'Qiraj",
+		["foreverOnly"] = true,
+		["instanceMap"] = 531,
+		["entrance"] = "raid",
+		["minLevel"] = 60,
+		["maxLevel"] = 60,
+	},
+	{
+		[1451] = {0.258, 0.908},
 	}
 )
 
@@ -3044,14 +3189,21 @@ function MapUtils:GetAzerothPinSources(mapID)
 	return sources
 end
 
+function PinCache.GetDedupeName(entry)
+	local name = entry.name
+	if name == nil then return false end
+	if entry.kind == "dungeon" and entry.entrance == "path" then return name .. "|path" end
+
+	return name
+end
+
 function PinCache.CollectOneMapSpacePins(space, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn)
 	local entries = {}
 	if not (piersOn or dungeonsOn or libraryBooksOn or flightsOn or meetingStonesOn or crossingsOn or spiritHealersOn) then return entries end
 	local seen = {}
 	local function GetBucket(entry, create)
-		local kind, name = entry.kind, entry.name
+		local kind, name = entry.kind, PinCache.GetDedupeName(entry)
 		if kind == nil then kind = false end
-		if name == nil then name = false end
 		local byKind = seen[kind]
 		if byKind == nil then
 			if not create then return nil end
@@ -3128,8 +3280,7 @@ function PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hos
 		for _, entry in ipairs(own) do
 			local kind = entry.kind
 			if kind ~= nil then
-				local name = entry.name
-				if name == nil then name = false end
+				local name = PinCache.GetDedupeName(entry)
 				local byName = ownByKind[kind]
 				if byName == nil then
 					byName = {}
@@ -3151,7 +3302,7 @@ function PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hos
 	local function IsInOwn(entry, u, v)
 		if ownByKind == nil or entry.kind == nil then return false end
 		local byName = ownByKind[entry.kind]
-		local bucket = byName and byName[entry.name == nil and false or entry.name]
+		local bucket = byName and byName[PinCache.GetDedupeName(entry)]
 		if bucket == nil then return false end
 		for index = 1, #bucket, 2 do
 			if math.abs(bucket[index] - u) < 0.004 and math.abs(bucket[index + 1] - v) < 0.004 then return true end
