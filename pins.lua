@@ -1051,6 +1051,20 @@ AddDungeon(
 
 AddDungeon(
 	{
+		["name"] = "Scarlet Monastery",
+		["foreverOnly"] = true,
+		["entrance"] = "path",
+		["instanceMap"] = 189,
+		["minLevel"] = 30,
+		["maxLevel"] = 46,
+	},
+	{
+		[1420] = {0.828, 0.328},
+	}
+)
+
+AddDungeon(
+	{
 		["name"] = "Scarlet Monastery - Library",
 		["foreverOnly"] = true,
 		["instanceMap"] = 189,
@@ -1108,7 +1122,25 @@ AddDungeon(
 		["maxLevel"] = 51,
 	},
 	{
-		[1418] = {0.446, 0.121},
+		[1418] = {
+			0.446,
+			0.121,
+			["forever"] = {0.352, 0.102},
+		},
+	}
+)
+
+AddDungeon(
+	{
+		["name"] = "Uldaman",
+		["foreverOnly"] = true,
+		["entrance"] = "path",
+		["instanceMap"] = 70,
+		["minLevel"] = 41,
+		["maxLevel"] = 51,
+	},
+	{
+		[1418] = {0.437, 0.121},
 	}
 )
 

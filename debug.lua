@@ -742,6 +742,14 @@ function PinEdit.PrimeSources()
 	end
 end
 
+function PinEdit.SameField(field, kind, value, original)
+	if value == original then return true end
+	if field == "entrance" and kind == "dungeon" then return (value == "dungeon" and original == nil) or (value == nil and original == "dungeon") end
+	if field == "name" and value ~= nil and MapUtils.TransName ~= nil then return MapUtils:TransName(value) == original end
+
+	return false
+end
+
 function PinEdit.IsDifferent(key, edit)
 	local tracked = PinEdit.tracked[key]
 	if tracked == nil then return false end
@@ -754,7 +762,7 @@ function PinEdit.IsDifferent(key, edit)
 	if edit.dest ~= nil and edit.dest ~= entry.origDest then return true end
 	for _, field in ipairs({"name", "instance", "target", "faction", "entrance"}) do
 		local original = "orig" .. field:sub(1, 1):upper() .. field:sub(2)
-		if edit[field] ~= nil and edit[field] ~= entry[original] then return true end
+		if edit[field] ~= nil and not PinEdit.SameField(field, PinEdit.GetKind(entry), edit[field], entry[original]) then return true end
 	end
 	return false
 end
@@ -769,9 +777,9 @@ function PinEdit.IsNew(record)
 			if kind == "pier" and record.dest ~= entry.origDest then same = false end
 			for _, field in ipairs({"instance", "target", "faction", "entrance"}) do
 				local original = "orig" .. field:sub(1, 1):upper() .. field:sub(2)
-				if record[field] ~= nil and record[field] ~= entry[original] then same = false end
+				if record[field] ~= nil and not PinEdit.SameField(field, kind, record[field], entry[original]) then same = false end
 			end
-			if record.name ~= nil and record.name ~= kind and record.name ~= entry.origName and not (kind == "spirithealer" and entry.origName == nil and record.name == MapUtils:Trans("LID_SPIRITHEALER")) then same = false end
+			if record.name ~= nil and record.name ~= kind and not PinEdit.SameField("name", kind, record.name, entry.origName) and not (kind == "spirithealer" and entry.origName == nil and record.name == MapUtils:Trans("LID_SPIRITHEALER")) then same = false end
 			if same then return false end
 		end
 	end
