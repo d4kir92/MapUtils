@@ -2923,7 +2923,7 @@ local function UpdatePinLevel(pin, isWaypoint)
 	if pin.entry ~= nil and pin.entry.kind == "flight" then level = level + 1 end
 	if isWaypoint then
 		local waypointLevel = GetWaypointPinLevel()
-		if waypointLevel ~= nil and waypointLevel >= level then level = waypointLevel + 1 end
+		if waypointLevel ~= nil and waypointLevel + 1 >= level then level = waypointLevel + 2 end
 	end
 
 	if pin:GetFrameLevel() ~= level then pin:SetFrameLevel(level) end

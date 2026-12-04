@@ -1064,7 +1064,7 @@ function QG.UpdateStyle(pin, trackedKey)
 	local level = pin.baseLevel or pin:GetFrameLevel()
 	if tracked then
 		local waypointLevel = QG.GetWaypointLevel()
-		if waypointLevel ~= nil and waypointLevel >= level then level = waypointLevel + 1 end
+		if waypointLevel ~= nil and waypointLevel + 1 >= level then level = waypointLevel + 2 end
 	end
 
 	if pin:GetFrameLevel() ~= level then pin:SetFrameLevel(level) end
