@@ -221,6 +221,8 @@ function PinEdit.GetAddEntry(record)
 		PinEdit.addEntries[record] = entry
 	end
 	entry.kind = record.kind or "crossing"
+	entry.pinMapID = type(record.map) == "number" and record.map or nil
+	if entry.x ~= record.x or entry.y ~= record.y then entry.worldPos = nil end
 	entry.x, entry.y = record.x, record.y
 	entry.up = record.up == true
 	entry.destMapID = record.dest

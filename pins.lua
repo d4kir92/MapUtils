@@ -726,6 +726,7 @@ end
 local dungeons = {}
 local function AddDungeon(info, positions)
 	if info.foreverOnly and not MapUtils:IsForever() then return end
+	if info.notForever and MapUtils:IsForever() then return end
 	if info.tbc and (MapUtils:IsForever() or MapUtils:GetFlavor() == "era") then return end
 	for mapID, pos in pairs(positions) do
 		local entry = {}
@@ -734,6 +735,7 @@ local function AddDungeon(info, positions)
 		end
 
 		entry.kind = "dungeon"
+		entry.pinMapID = mapID
 		entry.x = pos[1]
 		entry.y = pos[2]
 		if pos.forever ~= nil and MapUtils:IsForever() then
@@ -1450,6 +1452,7 @@ AddDungeon(
 AddDungeon(
 	{
 		["name"] = "Ahn'Qiraj",
+		["notForever"] = true,
 		["instanceMap"] = {509, 531},
 		["entrance"] = "raid",
 		["contains"] = {"Ruins of Ahn'Qiraj", "Temple of Ahn'Qiraj"},
@@ -1457,17 +1460,21 @@ AddDungeon(
 		["maxLevel"] = 60,
 	},
 	{
-		[1451] = {
-			0.286,
-			0.924,
-			["forever"] = {
-				0.29,
-				0.935,
-				["name"] = "Ruins of Ahn'Qiraj",
-				["instanceMap"] = 509,
-				["contains"] = false,
-			},
-		},
+		[1451] = {0.286, 0.924},
+	}
+)
+
+AddDungeon(
+	{
+		["name"] = "Ruins of Ahn'Qiraj",
+		["foreverOnly"] = true,
+		["instanceMap"] = 509,
+		["entrance"] = "raid",
+		["minLevel"] = 60,
+		["maxLevel"] = 60,
+	},
+	{
+		[1414] = {0.42277, 0.86515},
 	}
 )
 
@@ -1481,7 +1488,7 @@ AddDungeon(
 		["maxLevel"] = 60,
 	},
 	{
-		[1451] = {0.258, 0.908},
+		[1414] = {0.40928, 0.85722},
 	}
 )
 
@@ -3202,6 +3209,43 @@ local function BuildList(mapID, piersOn, dungeonsOn, flightsOn, meetingStonesOn,
 end
 
 MapUtils.BuildPinList = BuildList
+PinCache.parentRects = {}
+PinCache.parentMargin = 0.1
+function PinCache.GetParentPins(mapID, dungeonsOn, clamp)
+	if not dungeonsOn or mapID == nil or Enum == nil or Enum.UIMapType == nil then return nil end
+	local parent = PinCache.parentRects[mapID]
+	if parent == nil then
+		parent = false
+		local info = C_Map.GetMapInfo(mapID)
+		local parentID = info ~= nil and info.mapType == Enum.UIMapType.Zone and info.parentMapID or nil
+		if parentID ~= nil and parentID ~= 0 then
+			local left, right, top, bottom = C_Map.GetMapRectOnMap(mapID, parentID)
+			if left ~= nil and right > left and bottom > top then parent = {parentID, left, right - left, top, bottom - top} end
+		end
+
+		PinCache.parentRects[mapID] = parent
+	end
+
+	if not parent then return nil end
+	local items = nil
+	local margin = PinCache.parentMargin
+	for _, entry in ipairs(BuildList(parent[1], false, true, false, false, false, false, false, nil, false) or {}) do
+		if entry.kind == "dungeon" then
+			local x, y = (entry.x - parent[2]) / parent[3], (entry.y - parent[4]) / parent[5]
+			if x >= -margin and x <= 1 + margin and y >= -margin and y <= 1 + margin then
+				if clamp then x, y = math.min(math.max(x, 0.01), 0.99), math.min(math.max(y, 0.01), 0.99) end
+				items = items or {}
+				tinsert(items, {entry = entry, mapID = parent[1], x = x, y = y})
+			end
+		end
+	end
+
+	return items
+end
+
+function PinCache.IsOneMapZone(mapID)
+	return MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap() and MapUtils.IsZoneDetailMap ~= nil and MapUtils:IsZoneDetailMap(mapID) == true
+end
 MapUtils.GetEntryWorldPos = GetEntryWorldPos
 MapUtils.OneMapPinCache = {}
 MapUtils.OneMapStaticPinCache = {}
@@ -3600,6 +3644,12 @@ local function UpdateWorldPins()
 			tinsert(list, {entry = item.entry, mapID = item.mapID, x = item.x, y = item.y})
 		end
 
+		if not PinCache.IsOneMapZone(mapID) then
+			for _, item in ipairs(PinCache.GetParentPins(mapID, dungeonsOn, true) or {}) do
+				tinsert(list, item)
+			end
+		end
+
 		PinCache.worldEntries = list
 	end
 
@@ -3818,6 +3868,10 @@ local function GetMinimapList(mapID, piersOn, dungeonsOn, flightsOn, meetingSton
 	minimapSpiritHealers = spiritHealersOn
 	minimapConvergences = convergencesOn
 	minimapList = BuildList(mapID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, false, spiritHealersOn, convergencesOn, nil, libraryBooksOn)
+	for _, item in ipairs(PinCache.GetParentPins(mapID, dungeonsOn, false) or {}) do
+		minimapList = minimapList or {}
+		tinsert(minimapList, item.entry)
+	end
 
 	return minimapList
 end
@@ -3892,7 +3946,7 @@ local function UpdateMinimapPins()
 			LayoutPinIcon(pin, minimapSize * GetEntryIconScale(entry), 0, 0)
 		end
 
-		local pos = GetEntryWorldPos(mapID, entry)
+		local pos = GetEntryWorldPos(entry.pinMapID or mapID, entry)
 		if pos == nil then
 			pin:Hide()
 		else
