@@ -2708,6 +2708,32 @@ function SmoothZoom.OnCatcherMouseUp(container, button)
 	if button == "MiddleButton" and MapUtils.OnCustomMarkerMouseUp ~= nil then MapUtils:OnCustomMarkerMouseUp(container, button) end
 end
 
+function SmoothZoom.GetWaypointProvider()
+	if SmoothZoom.waypointProviderChecked then return SmoothZoom.waypointProvider end
+	if frame == nil or frame.dataProviders == nil then return nil end
+	SmoothZoom.waypointProviderChecked = true
+	for provider in pairs(frame.dataProviders) do
+		if provider.GetPinTemplate ~= nil and provider:GetPinTemplate() == "WaypointLocationPinTemplate" then
+			SmoothZoom.waypointProvider = provider
+			break
+		end
+	end
+
+	return SmoothZoom.waypointProvider
+end
+
+function SmoothZoom.ShouldPassThroughWaypoint(container)
+	if SmoothZoom.drag ~= nil or SmoothZoom.rightDown ~= nil then return false end
+	local provider = SmoothZoom.GetWaypointProvider()
+	if not IsControlKeyDown() and not (provider ~= nil and provider.toggleActive == true) then return false end
+	if container == nil or container.Child == nil or container.GetCanvasScale == nil then return false end
+	local childScale = container.Child:GetScale()
+	local blizzScale = container:GetCanvasScale()
+	if childScale == nil or blizzScale == nil or blizzScale <= 0 then return false end
+
+	return math.abs(childScale - blizzScale) <= 0.001
+end
+
 function SmoothZoom.SyncCatcher(container)
 	if not SmoothZoom.IsTaintFree() then return end
 	local want = MapUtils:IsOneMap() and not SmoothZoom.IsGamepad()
@@ -2726,6 +2752,7 @@ function SmoothZoom.SyncCatcher(container)
 		catcher:SetPoint("TOPLEFT", parent, "TOPLEFT", -4000, 4000)
 		catcher:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 4000, -4000)
 		catcher:EnableMouse(true)
+		SmoothZoom.catcherMouse = true
 		catcher:EnableMouseWheel(true)
 		catcher:SetScript("OnMouseWheel", function(_, delta)
 			MapLevelZoom.OnMouseWheel(container, delta)
@@ -2761,6 +2788,12 @@ function SmoothZoom.SyncCatcher(container)
 	local childLevel = container.Child and container.Child:GetFrameLevel() or container:GetFrameLevel()
 	local targetLevel = childLevel + 1
 	if catcher:GetFrameLevel() ~= targetLevel then catcher:SetFrameLevel(targetLevel) end
+	local wantMouse = not SmoothZoom.ShouldPassThroughWaypoint(container)
+	if SmoothZoom.catcherMouse ~= wantMouse then
+		SmoothZoom.catcherMouse = wantMouse
+		catcher:EnableMouse(wantMouse)
+	end
+
 	if not catcher:IsShown() then catcher:Show() end
 end
 
