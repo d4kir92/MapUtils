@@ -1104,6 +1104,13 @@ function MapUtils:PrintTaintReport()
 	end
 
 	Check("UIPanelWindows.WorldMapFrame", UIPanelWindows and UIPanelWindows["WorldMapFrame"])
+	if GamepadMode ~= nil then Check("GamepadMode.FrameControlsManager", GamepadMode.FrameControlsManager) end
+	if GamepadSharedUtility ~= nil then
+		local ibm = GamepadSharedUtility.InputBindingManager
+		Check("GamepadSharedUtility.InputBindingManager", ibm)
+		if ibm ~= nil then Check("InputBindingManager.bindingSetStack", ibm.bindingSetStack) end
+	end
+	Check("UISpecialFrames", UISpecialFrames)
 	local lines = {}
 	for line, count in pairs(counts) do
 		tinsert(lines, count > 1 and format("%s x%d", line, count) or line)

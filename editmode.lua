@@ -564,7 +564,7 @@ function EditMode.CreateChoiceRow(panel, labelKey, choice)
 	row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	row.label:SetPoint("LEFT", row, "LEFT", 0, 0)
 	row.label:SetText(MapUtils:Trans(labelKey))
-	if DoesTemplateExist ~= nil and DoesTemplateExist(EditMode.dropdownTemplate) then
+	if not MapUtils:IsGamepadUI() and DoesTemplateExist ~= nil and DoesTemplateExist(EditMode.dropdownTemplate) then
 		row.dropdown = true
 		row.button = CreateFrame("DropdownButton", nil, row, EditMode.dropdownTemplate)
 		row.button:SetWidth(EditMode.dropdownWidth)

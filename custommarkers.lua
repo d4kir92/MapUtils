@@ -401,7 +401,7 @@ function CM.CreateDialog()
 	dialog:RegisterForDrag("LeftButton")
 	dialog:SetScript("OnDragStart", dialog.StartMoving)
 	dialog:SetScript("OnDragStop", dialog.StopMovingOrSizing)
-	tinsert(UISpecialFrames, "MapUtilsCustomMarkerDialog")
+	if not MapUtils:IsGamepadUI() and UISpecialFrames and not tContains(UISpecialFrames, "MapUtilsCustomMarkerDialog") then tinsert(UISpecialFrames, "MapUtilsCustomMarkerDialog") end
 	dialog.title = dialog.TitleText
 	if dialog.title == nil then
 		dialog.title = dialog:CreateFontString(nil, "OVERLAY", "GameFontNormal")

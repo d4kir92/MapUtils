@@ -99,7 +99,8 @@ local function CreateWindow()
 		ReloadUI()
 	end)
 
-	if UISpecialFrames and not tContains(UISpecialFrames, "MapUtilsImportExport") then tinsert(UISpecialFrames, "MapUtilsImportExport") end
+	if win.CloseButton ~= nil then win.CloseButton:SetScript("OnClick", function() win:Hide() end) end
+	if not MapUtils:IsGamepadUI() and UISpecialFrames and not tContains(UISpecialFrames, "MapUtilsImportExport") then tinsert(UISpecialFrames, "MapUtilsImportExport") end
 	win:Hide()
 
 	return win

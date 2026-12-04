@@ -178,7 +178,21 @@ function MapMenu.Show(owner)
 	MapUtils:ShowEntryMenu(owner, MapMenu.GetEntries())
 end
 
+function MapMenu.PrepareCustomEntries(entries)
+	for _, entry in ipairs(entries) do
+		if entry.dual and entry.getText == nil then entry.getText = MapMenu.GetDualText end
+		if entry.children ~= nil then MapMenu.PrepareCustomEntries(entry.children) end
+	end
+end
+
 function MapUtils:ShowEntryMenu(owner, entries)
+	if MapUtils:IsGamepadUI() then
+		MapMenu.PrepareCustomEntries(entries)
+		MapUtils:ShowCustomContextMenu(owner, entries)
+
+		return
+	end
+
 	if MenuUtil ~= nil and MenuUtil.CreateContextMenu ~= nil then
 		MenuUtil.CreateContextMenu(owner, function(_, root)
 			for _, entry in ipairs(entries) do
