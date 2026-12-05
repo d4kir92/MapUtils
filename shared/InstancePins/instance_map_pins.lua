@@ -49,6 +49,19 @@ Addon.INSTANCEMAPPINS = {
         {"level", 0.680, 0.130, 900001, true},
         {"boss", 0.669, 0.553, 263886}, -- Primeval Elemental
     },
+    [900005] = {
+        {"boss", 0.084, 0.405, 253201}, -- Titanosaur
+        {"boss", 0.139, 0.630, 261974}, -- Cinder
+        {"boss", 0.511, 0.301, 272561}, -- Vitrix
+        {"boss", 0.646, 0.387, 253218}, -- Izha'Rel / Tor'Rel
+        {"boss", 0.846, 0.603, 262127}, -- Direhorn Matriarch
+        {"boss", 0.629, 0.736, 261812}, -- Thunderhoof
+        {"boss", 0.426, 0.703, 262081}, -- Bolt
+        {"boss", 0.374, 0.625, 261813}, -- Venomridge
+        {"boss", 0.108, 0.141, 262297}, -- Snowtalon
+        {"boss", 0.734, 0.591, 261809}, -- Nanaya
+        {"entrance", 0.239, 0.694},
+    },
     [220005] = {
         {"marker", 0.400, 0.500, "Interface\\AddOns\\AzerothCompendium\\media\\serpentstatue", label = "3", tip = "Southwest"},
         {"marker", 0.430, 0.300, "Interface\\AddOns\\AzerothCompendium\\media\\serpentstatue", label = "5", tip = "Northwest"},
