@@ -1985,7 +1985,8 @@ function InstProbe.RecSample(reg, now)
 	if rec == nil or #rec >= 12000 then return end
 	local p, kf = reg.pos or {}, reg.kf
 	local s = kf.s or {0, 0, 0, 0, 0}
-	rec[#rec + 1] = format("%.3f F %.3f %.2f %s %s %s %s %s %s %s %d %s %s %s %.3f %.3f %.3f %.3f", now - (diag.recT0 or now), InstProbe.RecNum(GetCameraZoom), InstProbe.RecNum(GetUnitSpeed, "player"), InstProbe.RecFlag(IsFalling), InstProbe.RecFlag(IsSwimming), InstProbe.RecFlag(IsIndoors), InstProbe.RecFlag(IsMouselooking), InstProbe.RecFlag(IsMouseButtonDown, "LeftButton"), InstProbe.RecFlag(IsMouseButtonDown, "RightButton"), p.moving and "1" or "0", p.phase or -1, kf.on and "1" or "0", kf.confirmed and "1" or "0", kf.camOn and "1" or "0", s[1] or 0, s[2] or 0, s[3] or 0, kf.rms or -1)
+	local dr = kf.dr or {0, 0, 0}
+	rec[#rec + 1] = format("%.3f F %.3f %.2f %s %s %s %s %s %s %s %d %s %s %s %.3f %.3f %.3f %.3f %.2f %.2f %.2f", now - (diag.recT0 or now), InstProbe.RecNum(GetCameraZoom), InstProbe.RecNum(GetUnitSpeed, "player"), InstProbe.RecFlag(IsFalling), InstProbe.RecFlag(IsSwimming), InstProbe.RecFlag(IsIndoors), InstProbe.RecFlag(IsMouselooking), InstProbe.RecFlag(IsMouseButtonDown, "LeftButton"), InstProbe.RecFlag(IsMouseButtonDown, "RightButton"), p.moving and "1" or "0", p.phase or -1, kf.on and "1" or "0", kf.confirmed and "1" or "0", kf.camOn and "1" or "0", s[1] or 0, s[2] or 0, s[3] or 0, kf.rms or -1, dr[1] or 0, dr[2] or 0, kf.drTime or 0)
 end
 
 function InstProbe.RecUpdate(_, elapsed)
@@ -2044,7 +2045,7 @@ function InstProbe.StartRecord()
 	Add("CVars: " .. table.concat(cv, " "))
 	Add("Legend: R t key u v zoom waitFrames stale | C t key u v (clamped) | I t key (invalid) | U t tRef keys (solve input) | D t key (dropped)")
 	Add("Legend: S t n mode rms camX camY camZ yaw pitch wyaw zoom rawX rawY rawZ | P t reason x y z vx vy | V t visible pool | K t fScale fov | M t moving | W t wake | L t log")
-	Add("Legend: F t zoom speed falling swim indoors mouselook lmb rmb moving phase on confirmed camOn x y z rms")
+	Add("Legend: F t zoom speed falling swim indoors mouselook lmb rmb moving phase on confirmed camOn x y z rms drX drY drTime | O t rms yaw pitch wyaw (orientation only)")
 	diag.recAnchors = {}
 	diag.recT0 = GetTime()
 	diag.rec = {}
