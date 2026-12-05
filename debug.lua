@@ -1966,15 +1966,18 @@ function InstMon.BuildReport()
 	local phaseNames = {[0] = "idle", [1] = "acquiring", [2] = "tracking", [3] = "nap"}
 	local obsParts = {}
 	if type(kf.obs) == "table" then
-		for id, r in pairs(kf.obs) do
-			obsParts[#obsParts + 1] = format("%d(%.2fs)", id, now - (r.t or now))
+		for _, r in pairs(kf.obs) do
+			local a = r.a
+			local tag = a ~= nil and ((a.kind == 0 and "P" or "T") .. tostring(a.id)) or "?"
+			obsParts[#obsParts + 1] = format("%s(%.2fs)", tag, now - (r.t or now))
 		end
 		table.sort(obsParts)
 	end
 	local rotParts = {}
 	if type(kf.anchors) == "table" then
 		for i = 1, math.min(8, #kf.anchors) do
-			rotParts[#rotParts + 1] = tostring(kf.anchors[i].id)
+			local a = kf.anchors[i]
+			rotParts[#rotParts + 1] = (a.kind == 0 and "P" or "T") .. tostring(a.id)
 		end
 	end
 	local leaseParts = {}

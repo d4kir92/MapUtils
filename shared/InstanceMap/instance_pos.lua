@@ -1,6 +1,7 @@
 local addonName, D4 = ...
-local VERSION = 11
+local VERSION = 12
 local ENABLED = true
+local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
 local TRACK = Enum and Enum.SuperTrackingType or {}
 local ARROW_SIZE = 24
@@ -551,42 +552,69 @@ function core.BuildPool()
 	else
 		wipe(pool)
 	end
-	local nodes = reg.data ~= nil and reg.data.nodes or nil
-	if nodes == nil then return end
-	local ids = core.ids
-	if core.idsFor ~= nodes then
-		wipe(ids)
-		for id in pairs(nodes) do ids[#ids + 1] = id end
-		table.sort(ids)
-		core.idsFor = nodes
-	end
+	if reg.data == nil then return end
 	local own = core.FactionBit()
 	local cx, cy = core.Center(POS.instID)
-	local buckets = {{}, {}, {}, {}, {}, {}, {}, {}}
-	for i = 1, #ids do
-		local id = ids[i]
-		local node = nodes[id]
-		local nf = node[4] or 3
-		if not ST.refused[id] and (nf == 3 or nf == own) then
-			local ang = math.atan2(node[2] - cy, node[1] - cx)
-			local b = math.floor(((ang + math.pi) / (2 * math.pi)) * 8) % 8 + 1
-			local list = buckets[b]
-			list[#list + 1] = {
-				["id"] = id,
-				["x"] = node[1],
-				["y"] = node[2],
-				["z"] = node[3],
-				["az"] = ang,
-				["misses"] = 0,
-			}
+	local buckets = {}
+	for i = 1, 16 do buckets[i] = {} end
+	local function AddAnchor(kind, id, x, y, z)
+		local key = kind * 100000 + id
+		if ST.refused[key] then return end
+		local ang = math.atan2(y - cy, x - cx)
+		local b = math.floor(((ang + math.pi) / (2 * math.pi)) * 16) % 16 + 1
+		local list = buckets[b]
+		list[#list + 1] = {
+			["key"] = key,
+			["kind"] = kind,
+			["id"] = id,
+			["x"] = x,
+			["y"] = y,
+			["z"] = z,
+			["az"] = ang,
+			["misses"] = 0,
+		}
+	end
+	local nodes = reg.data.nodes
+	if type(nodes) == "table" then
+		local ids = core.ids
+		if core.idsFor ~= nodes then
+			wipe(ids)
+			for id in pairs(nodes) do ids[#ids + 1] = id end
+			table.sort(ids)
+			core.idsFor = nodes
+		end
+		for i = 1, #ids do
+			local id = ids[i]
+			local node = nodes[id]
+			local nf = node[4] or 3
+			if nf == 3 or nf == own then AddAnchor(TAXI_PIN, id, node[1], node[2], node[3]) end
 		end
 	end
-	local order = {1, 5, 3, 7, 2, 6, 4, 8}
+	local pois = reg.data.pois
+	if type(pois) == "table" then
+		local pids = core.poiIds
+		if pids == nil then
+			pids = {}
+			core.poiIds = pids
+		end
+		if core.poiIdsFor ~= pois then
+			wipe(pids)
+			for id in pairs(pois) do pids[#pids + 1] = id end
+			table.sort(pids)
+			core.poiIdsFor = pois
+		end
+		for i = 1, #pids do
+			local id = pids[i]
+			local p = pois[id]
+			AddAnchor(AREAPOI_PIN, id, p[1], p[2], p[3])
+		end
+	end
+	local order = {1, 9, 5, 13, 3, 11, 7, 15, 2, 10, 6, 14, 4, 12, 8, 16}
 	local idx = 1
 	local added = true
 	while added do
 		added = false
-		for oi = 1, 8 do
+		for oi = 1, 16 do
 			local b = buckets[order[oi]]
 			if b[idx] ~= nil then
 				pool[#pool + 1] = b[idx]
@@ -662,10 +690,10 @@ function core.ChooseVisible(now)
 	local seen = {}
 	for i = 1, #vis do
 		list[#list + 1] = vis[i].a
-		seen[vis[i].a.id] = true
+		seen[vis[i].a.key] = true
 	end
 	for i = 1, #pool do
-		if not seen[pool[i].id] then list[#list + 1] = pool[i] end
+		if not seen[pool[i].key] then list[#list + 1] = pool[i] end
 	end
 end
 
@@ -763,14 +791,14 @@ function core.PinState(a)
 	end
 	if st.GetSuperTrackedMapPin ~= nil then
 		local ok, kind, id = pcall(st.GetSuperTrackedMapPin)
-		if ok and id ~= nil and (kind ~= TAXI_PIN or id ~= a.id) then return "refused" end
+		if ok and id ~= nil and (kind ~= a.kind or id ~= a.id) then return "refused" end
 	end
 	return "ok"
 end
 
 function core.Refuse(a, now)
-	ST.refused[a.id] = true
-	if ST.obs ~= nil then ST.obs[a.id] = nil end
+	ST.refused[a.key] = true
+	if ST.obs ~= nil then ST.obs[a.key] = nil end
 	core.BuildPool()
 	core.ChooseVisible(now)
 	if #ST.pool < KF.bootMin then
@@ -793,15 +821,15 @@ function core.Hop(now)
 	local a = anchors[ST.cur]
 	local bu, bv, bcl = core.ReadScreen()
 	ST.beforeU, ST.beforeV, ST.beforeClamped = bu, bv, bcl
-	ST.used[a.id] = true
+	ST.used[a.key] = true
 	ST.hopAt = now
 	ST.waitFrames = 0
 	DIAG.hops = DIAG.hops + 1
-	DIAG.lastPinID = a.id
-	if not pcall(C_SuperTrack.SetSuperTrackedMapPin, TAXI_PIN, a.id) then
+	DIAG.lastPinID = (a.kind == AREAPOI_PIN and "P" or "T") .. tostring(a.id)
+	if not pcall(C_SuperTrack.SetSuperTrackedMapPin, a.kind, a.id) then
 		POS.blockedUntil = now + 2
 		DIAG.lastReason = "set_pin_err"
-		DiagLog("HOP ERR pin=" .. tostring(a.id))
+		DiagLog("HOP ERR pin=" .. DIAG.lastPinID)
 		return false
 	end
 	local state = core.PinState(a)
@@ -872,17 +900,17 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 	local spd = core.GetPlayerSpeedSafe()
 	local dx, dy, dz = px - s[1], py - s[2], pz - s[3]
 	local dist = math.sqrt(dx * dx + dy * dy)
-	local maxStep = math.max(18, (spd + 8) * dt)
+	local maxStep = math.max(50, (spd + 15) * dt)
 	local isTeleport = false
 	if ST.confirmed and dist > maxStep then
 		DIAG.jumpsRejected = DIAG.jumpsRejected + 1
-		local cleanTeleport = rms <= 0.5 and (n >= 4 or rms <= 0.15)
+		local cleanTeleport = (n >= 5 and rms <= 1.0) or (n >= 4 and rms <= 0.5) or rms <= 0.15
 		if not cleanTeleport then
 			DIAG.lastReason = format("jump_noisy(%.0fyd,rms=%.2f)", dist, rms)
 			DiagLog(format("REJECT JUMP noisy n=%d dist=%.1fyd max=%.1fyd rms=%.2fpx", n, dist, maxStep, rms))
 			return false
 		end
-		local coherent = ST.jumpX ~= nil and (now - (ST.jumpT or 0)) < 1.5 and math.sqrt((px - ST.jumpX) ^ 2 + (py - ST.jumpY) ^ 2) < 20
+		local coherent = ST.jumpX ~= nil and (now - (ST.jumpT or 0)) < 1.5 and math.sqrt((px - ST.jumpX) ^ 2 + (py - ST.jumpY) ^ 2) < 25
 		if coherent then
 			ST.jumpStrikes = (ST.jumpStrikes or 0) + 1
 		else
@@ -902,7 +930,7 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 		ST.jumpStrikes = 0
 		ST.jumpX, ST.jumpY = nil, nil
 	end
-	local fastSpin = not isTeleport and (math.abs(wyaw or 0) > 0.8 or rms > 0.45)
+	local fastSpin = not isTeleport and (math.abs(wyaw or 0) > 0.9 or (rms > 0.65 and math.abs(wyaw or 0) > 0.25))
 	ST.camYaw, ST.camPitch = yaw, pitch
 	ST.camWyaw = wyaw or 0
 	ST.camT = now
@@ -1013,24 +1041,29 @@ function core.Solve(now)
 				["wz"] = 1.0,
 			}
 		elseif ST.confirmed and dtCam < 1.0 then
-			local spd = core.GetPlayerSpeedSafe()
-			if POS.moving or math.abs(ST.camWyaw or 0) > 0.12 then
-				local sig = math.max(1.0, 0.8 + (spd + 2) * dtCam * 1.5)
-				local inv2 = 1 / (sig * sig)
+			if n >= 5 then
 				prior = {
 					["x"] = predX,
 					["y"] = predY,
 					["z"] = predZ,
-					["wxy"] = 0.25 * inv2,
-					["wz"] = 1.0 * inv2,
+					["wxy"] = 0.002,
+					["wz"] = 0.01,
+				}
+			elseif n == 4 then
+				prior = {
+					["x"] = predX,
+					["y"] = predY,
+					["z"] = predZ,
+					["wxy"] = 0.02,
+					["wz"] = 0.08,
 				}
 			else
 				prior = {
 					["x"] = predX,
 					["y"] = predY,
 					["z"] = predZ,
-					["wxy"] = 0.01,
-					["wz"] = 0.05,
+					["wxy"] = 0.08,
+					["wz"] = 0.25,
 				}
 			end
 		end
@@ -1117,7 +1150,7 @@ function core.Solve(now)
 			end
 		end
 		if bx ~= nil and bestRms <= limit then
-			ST.obs[list[dropIdx].a.id] = nil
+			ST.obs[list[dropIdx].a.key] = nil
 			cx, cy, cz, yaw, pitch, rms, wyaw = bx, by, bz, byaw, bpitch, bestRms, bwyaw
 			n = n - 1
 		end
@@ -1235,10 +1268,10 @@ function core.Step(now)
 			DIAG.readsOk = DIAG.readsOk + 1
 			ST.clampedStreak = 0
 			local firstHit = not ST.camOn and next(ST.obs) == nil
-			local r = ST.obs[a.id]
+			local r = ST.obs[a.key]
 			if r == nil then
 				r = {}
-				ST.obs[a.id] = r
+				ST.obs[a.key] = r
 			end
 			r.a, r.u, r.v, r.t = a, u, v, now
 			ST.burstCount = (ST.burstCount or 0) + 1
@@ -1256,12 +1289,12 @@ function core.Step(now)
 				ST.napZoom = core.GetCameraZoomSafe()
 				ST.napNext = now + KF.napPing
 				DIAG.lastReason = "nap"
-				DiagLog("ENTER NAP pin=" .. tostring(a.id))
+				DiagLog("ENTER NAP pin=" .. tostring(DIAG.lastPinID))
 				return
 			end
 		else
 			DIAG.readsClamped = DIAG.readsClamped + 1
-			ST.obs[a.id] = nil
+			ST.obs[a.key] = nil
 			ST.clampedStreak = (ST.clampedStreak or 0) + 1
 			if ST.clampedStreak >= 6 then DIAG.lastReason = format("clamped_streak(%d)", ST.clampedStreak) end
 			if ST.camOn then
@@ -1351,7 +1384,7 @@ core.trackers = {
 		["kind"] = TRACK.MapPin or 6,
 		["get"] = function(st)
 			local kind, id = st.GetSuperTrackedMapPin()
-			if kind == TAXI_PIN and ST.used[id] then return nil end
+			if kind ~= nil and id ~= nil and ST.used[kind * 100000 + id] then return nil end
 			return kind, id
 		end,
 		["set"] = function(st, a, b) st.SetSuperTrackedMapPin(a, b) end,
@@ -1390,7 +1423,7 @@ function core.Restore()
 	if st == nil then return end
 	if st.GetSuperTrackedMapPin ~= nil and st.ClearSuperTrackedMapPin ~= nil then
 		local ok, kind, id = pcall(st.GetSuperTrackedMapPin)
-		if ok and kind == TAXI_PIN and ST.used[id] then pcall(st.ClearSuperTrackedMapPin) end
+		if ok and kind ~= nil and id ~= nil and ST.used[kind * 100000 + id] then pcall(st.ClearSuperTrackedMapPin) end
 	end
 	local saved = ST.saved
 	ST.saved = nil
