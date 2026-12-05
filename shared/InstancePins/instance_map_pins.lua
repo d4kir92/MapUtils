@@ -388,6 +388,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.271, 0.751, 10811},
         {"boss", 0.188, 0.837, 10813},
         {"boss", 0.558, 0.684, 11143}, -- Postmaster Malown
+        {"boss", 0.127, 0.483, 11120}, -- Crimson Hammersmith
     },
     [220] = { -- The Temple of Atal'Hakkar
         {"entrance", 0.499, 0.107},
@@ -436,7 +437,6 @@ Addon.INSTANCEMAPPINS = {
         {"entrance", 0.390, 0.652},
         {"level", 0.125, 0.080, 307},
         {"boss", 0.200, 0.080, 14861}, -- Blood Steward of Kirtonos
-        {"boss", 0.350, 0.080, 10503}, -- Jandice Barov
         {"boss", 0.500, 0.080, 14516}, -- Death Knight Darkreaver
     },
     [232] = { -- Molten Core
@@ -653,6 +653,7 @@ Addon.INSTANCEMAPPINS = {
     [308] = { -- Scholomance - The Upper Study
         {"level", 0.125, 0.080, 309},
         {"boss", 0.315, 0.650, 11622}, -- Rattlegore
+        {"boss", 0.543, 0.146, 10503}, -- Jandice Barov
         {"boss", 0.722, 0.220, 10901}, -- Lorekeeper Polkelt
         {"boss", 0.727, 0.700, 10505}, -- Instructor Malicia
         {"boss", 0.885, 0.460, 11261}, -- Doctor Theolen Krastinov <The Butcher>
