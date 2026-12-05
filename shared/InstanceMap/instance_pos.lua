@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 13
+local VERSION = 14
 local ENABLED = true
 local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
@@ -32,7 +32,7 @@ local KF = {
 	["arrowDelay"] = 0.5,
 	["headingSpeed"] = 1.2,
 	["headingMaxAge"] = 2.5,
-	["extrapolate"] = 0.20,
+	["extrapolate"] = 0.12,
 }
 local reg = _G["D4_InstancePos"]
 if reg == nil then
@@ -123,6 +123,8 @@ if reg.kf == nil then
 		["last"] = {},
 		["still"] = 0,
 		["napNext"] = 0,
+		["trail"] = {},
+		["headingT"] = 0,
 		["saved"] = nil,
 		["lastError"] = nil,
 	}
@@ -625,23 +627,48 @@ function core.BuildPool()
 	end
 end
 
+function core.SameAnchorSet(a, b)
+	if a == nil or b == nil or #a ~= #b or #a == 0 then return false end
+	for i = 1, #a do
+		local k = a[i].key
+		local found = false
+		for j = 1, #b do
+			if b[j].key == k then
+				found = true
+				break
+			end
+		end
+		if not found then return false end
+	end
+	return true
+end
+
 function core.ChooseVisible(now)
 	local pool = ST.pool
 	if pool == nil or #pool == 0 then core.BuildPool() end
 	pool = ST.pool
+	local prevAnchors = ST.anchors
 	local list = {}
-	ST.anchors = list
-	ST.cur = 0
 	ST.selectT = now or GetTime()
+	ST.selectYaw = ST.camYaw
+	ST.selectPitch = ST.camPitch
 	ST.needReselect = false
-	if pool == nil or #pool == 0 then return end
+	if pool == nil or #pool == 0 then
+		ST.anchors = list
+		ST.cur = 0
+		return
+	end
 	if not ST.camOn then
 		for i = 1, #pool do list[i] = pool[i] end
+		ST.anchors = list
+		ST.cur = 0
 		return
 	end
 	local cx0, cy0, f, w, h = core.CameraMetrics()
 	if cx0 == nil then
 		for i = 1, #pool do list[i] = pool[i] end
+		ST.anchors = list
+		ST.cur = 0
 		return
 	end
 	local vis = core.visList
@@ -685,6 +712,9 @@ function core.ChooseVisible(now)
 				list[#list + 1] = vis[i].a
 			end
 		end
+		if core.SameAnchorSet(prevAnchors, list) then return end
+		ST.anchors = list
+		ST.cur = 0
 		return
 	end
 	local seen = {}
@@ -695,6 +725,8 @@ function core.ChooseVisible(now)
 	for i = 1, #pool do
 		if not seen[pool[i].key] then list[#list + 1] = pool[i] end
 	end
+	ST.anchors = list
+	ST.cur = 0
 end
 
 function core.PrioritizeNear(targetA)
@@ -724,6 +756,72 @@ function core.Std()
 	return math.max(0.2, (ST.rms or 0) * 1.5)
 end
 
+function core.UpdateHeading(now)
+	local trail = ST.trail
+	if trail == nil then
+		trail = {}
+		ST.trail = trail
+	end
+	if not POS.moving then
+		if #trail > 0 then wipe(trail) end
+		return
+	end
+	local s = ST.s
+	local n = #trail
+	if n == 0 or now - trail[n][1] >= 0.015 then
+		trail[n + 1] = {now, s[1], s[2]}
+		n = n + 1
+	else
+		trail[n][1], trail[n][2], trail[n][3] = now, s[1], s[2]
+	end
+	while #trail > 1 and (now - trail[1][1] > 0.70 or #trail > 32) do
+		table.remove(trail, 1)
+	end
+	n = #trail
+	if n < 2 then return end
+	local f = POS.fix
+	local ref = nil
+	local refDx, refDy, refDist, refDt = 0, 0, 0, 0
+	for i = n - 1, 1, -1 do
+		local p = trail[i]
+		local dx = s[1] - p[2]
+		local dy = s[2] - p[3]
+		local dist = math.sqrt(dx * dx + dy * dy)
+		local dt = now - p[1]
+		if dist >= 1.8 or (dt >= 0.30 and dist >= 0.9) then
+			ref, refDx, refDy, refDist, refDt = p, dx, dy, dist, dt
+			break
+		end
+	end
+	local needSeed = f.heading == nil or (f.headingTime or 0) < (POS.motionSince or 0) or (now - (f.headingTime or 0)) > 1.0
+	if ref == nil and needSeed then
+		local p = trail[1]
+		local dx = s[1] - p[2]
+		local dy = s[2] - p[3]
+		local dist = math.sqrt(dx * dx + dy * dy)
+		local dt = now - p[1]
+		if dist >= 0.7 and dt >= 0.08 then
+			ref, refDx, refDy, refDist, refDt = p, dx, dy, dist, dt
+		end
+	end
+	if ref == nil or refDt <= 0.001 then return end
+	if (refDist / refDt) < KF.headingSpeed then return end
+	local raw = math.atan2(refDy, refDx)
+	local hDt = math.max(0.001, math.min(0.5, now - (ST.headingT or now)))
+	ST.headingT = now
+	if needSeed then
+		f.heading = raw
+	else
+		local diff = math.atan2(math.sin(raw - f.heading), math.cos(raw - f.heading))
+		local ad = math.abs(diff)
+		local blend = math.min(1, math.max(0, (ad - 0.15) / 0.40))
+		local tau = 0.30 * (1 - blend) + 0.07 * blend
+		local a = hDt / (tau + hDt)
+		f.heading = math.atan2(math.sin(f.heading + a * diff), math.cos(f.heading + a * diff))
+	end
+	f.headingTime = now
+end
+
 function core.Publish(now)
 	local f, s = POS.fix, ST.s
 	f.valid = ST.on
@@ -733,10 +831,7 @@ function core.Publish(now)
 	f.time = ST.seen
 	f.residual = ST.rms or 0
 	f.count = ST.ok
-	if POS.moving and math.sqrt(s[4] * s[4] + s[5] * s[5]) >= KF.headingSpeed then
-		f.heading = math.atan2(s[5], s[4])
-		f.headingTime = now
-	end
+	core.UpdateHeading(now)
 	if ST.confirmed and POS.instID ~= nil then
 		local last = ST.last[POS.instID]
 		if last == nil then
@@ -760,6 +855,9 @@ function core.Restart(now)
 	wipe(ST.obs)
 	ST.boot = ST.boot or {}
 	wipe(ST.boot)
+	ST.trail = ST.trail or {}
+	wipe(ST.trail)
+	ST.headingT = 0
 	POS.phase = 1
 	POS.fix.valid = false
 	POS.fix.confirmed = false
@@ -884,6 +982,8 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 		ST.rejects = 0
 		ST.jumpStrikes = 0
 		ST.jumpX, ST.jumpY, ST.jumpT = nil, nil, 0
+		if ST.trail ~= nil then wipe(ST.trail) end
+		ST.headingT = 0
 		ST.confirmed = (n >= 5 and rms <= KF.confirmPx) or (not POS.moving and n >= 4 and rms <= KF.confirmPx)
 		POS.phase = 2
 		DIAG.solvesOk = DIAG.solvesOk + 1
@@ -904,7 +1004,7 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 	local isTeleport = false
 	if ST.confirmed and dist > maxStep then
 		DIAG.jumpsRejected = DIAG.jumpsRejected + 1
-		local cleanTeleport = (n >= 5 and rms <= 1.0) or (n >= 4 and rms <= 0.5) or rms <= 0.15
+		local cleanTeleport = (n >= 5 and rms <= 1.0) or (n >= 4 and rms <= 0.5)
 		if not cleanTeleport then
 			DIAG.lastReason = format("jump_noisy(%.0fyd,rms=%.2f)", dist, rms)
 			DiagLog(format("REJECT JUMP noisy n=%d dist=%.1fyd max=%.1fyd rms=%.2fpx", n, dist, maxStep, rms))
@@ -950,8 +1050,9 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 				vx = vx * KF.vcap / sp2
 				vy = vy * KF.vcap / sp2
 			end
-			s[4] = s[4] * 0.70 + vx * 0.30
-			s[5] = s[5] * 0.70 + vy * 0.30
+			local aVel = math.min(0.40, dt / (0.35 + dt))
+			s[4] = s[4] + aVel * (vx - s[4])
+			s[5] = s[5] + aVel * (vy - s[5])
 		else
 			s[4], s[5] = 0, 0
 		end
@@ -963,8 +1064,11 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 		ST.camX, ST.camY, ST.camZ = cx, cy, cz
 		if isTeleport then
 			s[1], s[2], s[3], s[4], s[5] = px, py, pz, 0, 0
+			if ST.trail ~= nil then wipe(ST.trail) end
+			ST.headingT = 0
 		elseif POS.moving then
-			local alpha = dist > 15 and 0.65 or 0.40
+			local tauPos = dist > 15 and 0.03 or 0.06
+			local alpha = math.min(0.85, dt / (tauPos + dt))
 			local stepCap = math.max(3.5, (spd + 5) * dt * 1.5)
 			local scale = (alpha * dist > stepCap and dist > 0.01) and (stepCap / dist) or alpha
 			local nx = s[1] + scale * dx
@@ -978,10 +1082,12 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 				vy = vy * KF.vcap / sp2
 			end
 			s[1], s[2], s[3] = nx, ny, nz
-			s[4] = s[4] * 0.45 + vx * 0.55
-			s[5] = s[5] * 0.45 + vy * 0.55
+			local aVel = math.min(0.60, dt / (0.25 + dt))
+			s[4] = s[4] + aVel * (vx - s[4])
+			s[5] = s[5] + aVel * (vy - s[5])
 		else
-			local alpha = dist > 2.5 and 0.50 or 0.25
+			local tauPos = dist > 2.5 and 0.04 or 0.12
+			local alpha = math.min(0.65, dt / (tauPos + dt))
 			s[1] = s[1] + alpha * dx
 			s[2] = s[2] + alpha * dy
 			s[3] = s[3] + alpha * dz
@@ -1009,9 +1115,14 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 	DIAG.lastN = n
 	DIAG.lastRms = rms
 	DIAG.lastDist = dist
-	DiagLog(format("SOLVE %s n=%d rms=%.2fpx pos=(%.1f,%.1f,%.1f) d=%.1fyd yaw=%.1f wy=%.2f mov=%s", fastSpin and "SPIN" or (isTeleport and "TP" or "OK"), n, rms, s[1], s[2], s[3], dist, math.deg(yaw), wyaw or 0, tostring(POS.moving)))
-	if not wasCamOn or ST.needReselect or now - (ST.selectT or 0) > 0.35 then core.ChooseVisible(now) end
 	core.Publish(now)
+	local hdgStr = POS.fix.heading ~= nil and format("%.1f", math.deg(POS.fix.heading)) or "-"
+	DiagLog(format("SOLVE %s n=%d rms=%.2fpx pos=(%.1f,%.1f,%.1f) d=%.1fyd yaw=%.1f wy=%.2f hdg=%s mov=%s", fastSpin and "SPIN" or (isTeleport and "TP" or "OK"), n, rms, s[1], s[2], s[3], dist, math.deg(yaw), wyaw or 0, hdgStr, tostring(POS.moving)))
+	local yawDiff = math.abs(math.atan2(math.sin(yaw - (ST.selectYaw or yaw)), math.cos(yaw - (ST.selectYaw or yaw))))
+	local pitchDiff = math.abs(pitch - (ST.selectPitch or pitch))
+	local selectAge = now - (ST.selectT or 0)
+	local wantReselect = not wasCamOn or ST.needReselect or ((ST.anchors == nil or #ST.anchors < KF.rotation) and selectAge > 0.35) or ((yawDiff > 0.12 or pitchDiff > 0.10) and selectAge > 0.20) or selectAge > 2.0
+	if wantReselect then core.ChooseVisible(now) end
 	return true
 end
 
@@ -1392,6 +1503,8 @@ function core.Stopped(now)
 	POS.motionSince = now
 	ST.still = now
 	ST.s[4], ST.s[5] = 0, 0
+	if ST.trail ~= nil then wipe(ST.trail) end
+	ST.headingT = 0
 end
 
 core.trackers = {
@@ -1603,6 +1716,8 @@ function impl.Stop()
 	ST.camOn = false
 	ST.napAnchor = nil
 	ST.waiting = false
+	if ST.trail ~= nil then wipe(ST.trail) end
+	ST.headingT = 0
 	POS.fix.valid = false
 	POS.fix.confirmed = false
 	POS.fix.headingTime = 0
@@ -2668,7 +2783,7 @@ local function ApplyPortraitPin(pin, row)
 	pin.crown:SetShown(row.leader == true)
 	local wantPointer = row.moving == true and row.facing ~= nil and not isDead and not isGhost
 	if wantPointer then
-		if pin._d4Rot == nil or math.abs(row.facing - pin._d4Rot) > 0.005 then
+		if pin._d4Rot == nil or math.abs(math.atan2(math.sin(row.facing - pin._d4Rot), math.cos(row.facing - pin._d4Rot))) > 0.01 then
 			pin._d4Rot = row.facing
 			pin.pointer:SetRotation(row.facing)
 		end

@@ -1986,11 +1986,12 @@ function InstMon.BuildReport()
 	local fps = frameMs > 0.1 and (1000 / frameMs) or 0
 	local zoom = GetCameraZoom ~= nil and InstProbe.Call(GetCameraZoom) or "nil"
 	local s = kf.s or {0, 0, 0, 0, 0}
+	local hdgStr = pos.fix and pos.fix.heading ~= nil and format("%.1f", math.deg(pos.fix.heading)) or "-"
 	local lines = {
 		"=== InstancePos Live Monitor (v" .. tostring(reg.version) .. ") ===",
 		"MAP ARROW: " .. visState,
 		format("Inst: %s | Phase: %s | Leases: [%s] | Moving: %s | Zoom: %s | FPS: %.0f (%.1fms)", tostring(pos.instID), phaseNames[pos.phase] or tostring(pos.phase), table.concat(leaseParts, ","), tostring(pos.moving), zoom, fps, frameMs),
-		format("Pos: (%.1f, %.1f, %.1f) | Vel: (%.1f, %.1f) | Age: %.2fs | RMS: %.2fpx", s[1] or 0, s[2] or 0, s[3] or 0, s[4] or 0, s[5] or 0, age, kf.rms or -1),
+		format("Pos: (%.1f, %.1f, %.1f) | Vel: (%.1f, %.1f) | Hdg: %s | Age: %.2fs | RMS: %.2fpx", s[1] or 0, s[2] or 0, s[3] or 0, s[4] or 0, s[5] or 0, hdgStr, age, kf.rms or -1),
 		format("Cam: on=%s yaw=%.1f pitch=%.1f wyaw=%.2f | ok=%d rej=%d jumps=%d clStreak=%d", tostring(kf.camOn), math.deg(kf.camYaw or 0), math.deg(kf.camPitch or 0), kf.camWyaw or 0, kf.ok or 0, kf.rejects or 0, kf.jumpStrikes or 0, kf.clampedStreak or 0),
 		format("Obs (%d): [%s]", #obsParts, table.concat(obsParts, ", ")),
 		format("Pool: %d | Rotation (%d): [%s]", kf.pool and #kf.pool or 0, kf.anchors and #kf.anchors or 0, table.concat(rotParts, ",")),
