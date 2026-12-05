@@ -273,7 +273,7 @@ end
 local function PlaceTile(zone, fileID, x, y, pixelWidth, pixelHeight, fileWidth, fileHeight, drawLayer, tint)
 	local texture = AcquireTexture(zone)
 	texture:SetDrawLayer(drawLayer, 0)
-	texture:SetTexture(fileID, nil, nil, "TRILINEAR")
+	texture:SetTexture(MapUtils:ResolveArtTexture(fileID))
 	texture:SetTexCoord(0, pixelWidth / fileWidth, 0, pixelHeight / fileHeight)
 	texture:SetSize(pixelWidth * zone.scaleX, pixelHeight * zone.scaleY)
 	texture:ClearAllPoints()
@@ -981,7 +981,7 @@ local function PreloadMap(mapID)
 			local texture = preload.frame:CreateTexture(nil, "BACKGROUND")
 			texture:SetSize(1, 1)
 			texture:SetPoint("TOPLEFT")
-			texture:SetTexture(fileID, nil, nil, "TRILINEAR")
+			texture:SetTexture(MapUtils:ResolveArtTexture(fileID))
 			texture:SetAlpha(0.01)
 		end
 	end
@@ -1089,7 +1089,7 @@ local function DrawTileLayer(pool, mapID, offsetX, offsetY, scale, drawLayer, ma
 					pool[index] = texture
 				end
 
-				texture:SetTexture(fileID, nil, nil, "TRILINEAR")
+				texture:SetTexture(MapUtils:ResolveArtTexture(fileID))
 				texture:SetTexCoord(0, pixelWidth / fileWidth, 0, pixelHeight / fileHeight)
 				texture:SetSize(pixelWidth * scale, pixelHeight * scaleY)
 				texture:ClearAllPoints()
@@ -2230,7 +2230,8 @@ function MinimapLayer.PlaceInteriorTile(spec, wanted, key, continentID, mask, fi
 			local desaturation = 1 - (1 - MinimapLayer.desaturation) * fogTint[4]
 			texture:SetDesaturation(fogTint[5] and 1 or desaturation)
 			texture:SetVertexColor(fogTint[1] * MinimapLayer.tint[1], fogTint[2] * MinimapLayer.tint[2], fogTint[3] * MinimapLayer.tint[3], 1)
-			texture:SetTexture(fileID, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE", "LINEAR")
+			local file, filter = MapUtils:ResolveTexture(fileID, "interior", "LINEAR")
+			texture:SetTexture(file, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE", filter)
 			local ulx, uly = EvalUV(left, top)
 			local llx, lly = EvalUV(left, bottom)
 			local urx, ury = EvalUV(right, top)
@@ -2263,7 +2264,8 @@ function MinimapLayer.PlaceInteriorTile(spec, wanted, key, continentID, mask, fi
 			texture:SetDrawLayer("ARTWORK", zBucket)
 			texture:SetDesaturation(MinimapLayer.desaturation)
 			texture:SetVertexColor(unpack(MinimapLayer.tint))
-			texture:SetTexture(fileID, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE", "LINEAR")
+			local file, filter = MapUtils:ResolveTexture(fileID, "interior", "LINEAR")
+			texture:SetTexture(file, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE", filter)
 			local ulx, uly = EvalUV(l, t)
 			local llx, lly = EvalUV(l, b)
 			local urx, ury = EvalUV(r, t)
@@ -2715,7 +2717,8 @@ function MinimapLayer.Place(wanted, key, continentID, mask, transform, northX, w
 			texture:SetTexture(MinimapLayer.lodPath .. name, nil, nil, "LINEAR")
 			texture:SetTexCoord(x / group, (x + 1) / group, y / group, (y + 1) / group)
 		else
-			texture:SetTexture(source, "CLAMP", "CLAMP", "LINEAR")
+			local file, filter = MapUtils:ResolveTexture(source, "minimap", "LINEAR")
+			texture:SetTexture(file, "CLAMP", "CLAMP", filter)
 			texture:SetTexCoord(0, 1, 0, 1)
 		end
 		texture:ClearAllPoints()
@@ -2755,7 +2758,8 @@ function MinimapLayer.Place(wanted, key, continentID, mask, transform, northX, w
 			texture:SetDrawLayer("ARTWORK", 0)
 			texture:SetDesaturation(MinimapLayer.desaturation)
 			texture:SetVertexColor(unpack(MinimapLayer.tint))
-			texture:SetTexture(source, "CLAMP", "CLAMP", "LINEAR")
+			local file, filter = MapUtils:ResolveTexture(source, "minimap", "LINEAR")
+			texture:SetTexture(file, "CLAMP", "CLAMP", filter)
 			texture:SetTexCoord((l - left) / width, (r - left) / width, (t - top) / height, (b - top) / height)
 			texture:ClearAllPoints()
 			texture:SetPoint("TOPLEFT", container, "TOPLEFT", l * container.refWidth, -t * container.refHeight)
@@ -2891,7 +2895,7 @@ function base.DrawExtraTiles(continentID, index, art, entry, transform)
 						base.extra[key] = texture
 					end
 
-					texture:SetTexture(fileID, nil, nil, "TRILINEAR")
+					texture:SetTexture(MapUtils:ResolveArtTexture(fileID))
 					texture:SetTexCoord(0, pixelWidth / fileWidth, 0, pixelHeight / fileHeight)
 					texture:SetSize(pixelWidth * scaleX, pixelHeight * scaleY)
 					texture:ClearAllPoints()
