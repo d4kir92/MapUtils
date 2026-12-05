@@ -207,6 +207,8 @@ local function HidePlanArrow()
 	IM.arrowPx = nil
 	IM.arrowPy = nil
 	IM.arrowRot = nil
+	IM.dotMap = nil
+	IM.dotInst = nil
 end
 
 local function PlacePlanArrow(mapData)
@@ -569,6 +571,48 @@ local function HideVisuals()
 	IM.drag = nil
 end
 
+-- returns true when the player dot moved on the plan
+local function UpdatePlayerDot(mapData, instID)
+	local wx, wy, _, facing, _, showArrow = MapUtils:GetLiveInstancePosition("MapUtils_Minimap", instID, true)
+	if wx == nil then
+		if IM.arrow ~= nil and IM.arrow:IsShown() then IM.arrow:Hide() end
+		IM.arrowPx = nil
+		IM.arrowPy = nil
+		return false
+	end
+	local px = (mapData.wy - wy) * mapData.ps
+	local py = (mapData.wx - wx) * mapData.ps
+	if px < -48 or px > mapData.w + 48 or py < -48 or py > mapData.h + 48 then
+		if IM.arrow ~= nil and IM.arrow:IsShown() then IM.arrow:Hide() end
+		IM.arrowPx = nil
+		IM.arrowPy = nil
+		return false
+	end
+	local a = EnsurePlanArrow(IM.plan)
+	local moved = IM.arrowPx == nil or math.abs(px - IM.arrowPx) > 0.05 or math.abs(py - IM.arrowPy) > 0.05
+	IM.arrowPx = px
+	IM.arrowPy = py
+	if MapUtils.SetInstancePosArrowState ~= nil then
+		MapUtils:SetInstancePosArrowState(a, facing, showArrow)
+	elseif facing ~= nil and (IM.arrowRot == nil or math.abs(facing - IM.arrowRot) > 0.005) then
+		IM.arrowRot = facing
+		a.tex:SetRotation(facing)
+	end
+	return moved
+end
+
+-- per-frame dot update between the throttled refreshes, so the dot glides instead of stepping
+local function UpdatePlayerDotFrame()
+	local mapData = IM.dotMap
+	if mapData == nil or IM.plan == nil or not IM.plan:IsShown() or IM.baseW <= 0 or mapData.w == nil or mapData.w <= 0 then return end
+	if UpdatePlayerDot(mapData, IM.dotInst) and IM.arrow ~= nil and IM.arrowPx ~= nil then
+		local tileScale = (IM.baseW * IM.zoom) / mapData.w
+		IM.arrow:ClearAllPoints()
+		IM.arrow:SetPoint("CENTER", IM.plan.canvas, "TOPLEFT", IM.arrowPx * tileScale, -IM.arrowPy * tileScale)
+	end
+	if IM.arrow ~= nil and IM.arrowPx ~= nil and not IM.arrow:IsShown() then IM.arrow:Show() end
+end
+
 local function UpdatePlanArrow(mapData, instID)
 	local playerEnabled = MapUtils:GetConfig("INSTANCEPLAYERPOS", true) ~= false
 	local groupEnabled = MapUtils:GetConfig("INSTANCEGROUPPOS", true) ~= false
@@ -593,35 +637,14 @@ local function UpdatePlanArrow(mapData, instID)
 		IM.arrowPx = nil
 		IM.arrowPy = nil
 		IM.arrowRot = nil
+		IM.dotMap = nil
+		IM.dotInst = nil
 		return
 	end
-	local wx, wy, _, facing, _, showArrow = MapUtils:GetLiveInstancePosition("MapUtils_Minimap", instID, true)
-	if wx == nil then
-		if IM.arrow ~= nil and IM.arrow:IsShown() then IM.arrow:Hide() end
-		IM.arrowPx = nil
-		IM.arrowPy = nil
-		return
-	end
-	local px = (mapData.wy - wy) * mapData.ps
-	local py = (mapData.wx - wx) * mapData.ps
-	if px < -48 or px > mapData.w + 48 or py < -48 or py > mapData.h + 48 then
-		if IM.arrow ~= nil and IM.arrow:IsShown() then IM.arrow:Hide() end
-		IM.arrowPx = nil
-		IM.arrowPy = nil
-		return
-	end
-	local a = EnsurePlanArrow(IM.plan)
-	local moved = IM.arrowPx == nil or math.abs(px - IM.arrowPx) > 0.05 or math.abs(py - IM.arrowPy) > 0.05
-	IM.arrowPx = px
-	IM.arrowPy = py
-	if MapUtils.SetInstancePosArrowState ~= nil then
-		MapUtils:SetInstancePosArrowState(a, facing, showArrow)
-	elseif facing ~= nil and (IM.arrowRot == nil or math.abs(facing - IM.arrowRot) > 0.005) then
-		IM.arrowRot = facing
-		a.tex:SetRotation(facing)
-	end
-	if moved then PlacePlanArrow(mapData) end
-	if not a:IsShown() then a:Show() end
+	IM.dotMap = mapData
+	IM.dotInst = instID
+	if UpdatePlayerDot(mapData, instID) then PlacePlanArrow(mapData) end
+	if IM.arrow ~= nil and IM.arrowPx ~= nil and not IM.arrow:IsShown() then IM.arrow:Show() end
 end
 
 Refresh = function()
@@ -722,7 +745,10 @@ local function InstallWatcher()
 	f.elapsed = 0
 	f:SetScript("OnUpdate", function(self, elapsed)
 		self.elapsed = self.elapsed + elapsed
-		if self.elapsed < WATCH_INTERVAL then return end
+		if self.elapsed < WATCH_INTERVAL then
+			if IM.dotMap ~= nil then UpdatePlayerDotFrame() end
+			return
+		end
 		self.elapsed = 0
 		Refresh()
 	end)

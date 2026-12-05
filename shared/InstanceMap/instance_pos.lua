@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 21
+local VERSION = 22
 local ENABLED = true
 local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
@@ -60,6 +60,10 @@ local KF = {
 	["weakGate"] = 8.0,
 	["weakStrikes"] = 6,
 	["junkCov"] = 400,
+	["camSwing"] = 1.0,
+	["dispTau"] = 0.12,
+	["dispSnap"] = 12,
+	["faceTau"] = 0.06,
 }
 local reg = _G["D4_InstancePos"]
 if reg == nil then
@@ -471,6 +475,18 @@ function core.SolveN(A, g, n, out)
 		out[i] = v
 	end
 	return true
+end
+
+function core.CVarNumber(name, default)
+	local raw = nil
+	if C_CVar ~= nil and C_CVar.GetCVar ~= nil then
+		local ok, v = pcall(C_CVar.GetCVar, name)
+		if ok then raw = v end
+	elseif GetCVar ~= nil then
+		local ok, v = pcall(GetCVar, name)
+		if ok then raw = v end
+	end
+	return tonumber(raw) or default
 end
 
 function core.GetCameraFov()
@@ -1384,6 +1400,85 @@ function core.RightButtonDown()
 	return ok and not IsSecret(down) and down == true
 end
 
+function core.LeftButtonDown()
+	if IsMouseButtonDown == nil then return false end
+	local ok, down = pcall(IsMouseButtonDown, "LeftButton")
+	return ok and not IsSecret(down) and down == true
+end
+
+function core.Mouselooking()
+	if IsMouselooking == nil then return false end
+	local ok, on = pcall(IsMouselooking)
+	return ok and not IsSecret(on) and on == true
+end
+
+-- character facing (GetPlayerFacing is nil in instances): the right button or mouselook turns the
+-- character with the camera; a left-button drag orbits the camera alone; with no button the camera
+-- keeps its offset to the character, so keyboard turning shows up as a camera yaw change
+function core.UpdateFacing(now)
+	local last = ST.faceT or now
+	ST.faceT = now
+	local lmb = core.LeftButtonDown()
+	local rmb = core.RightButtonDown()
+	-- mouselook is on for any camera drag in the world and off for clicks on the UI
+	local turns = rmb
+	if IsMouselooking ~= nil then turns = core.Mouselooking() and (rmb or not lmb) end
+	if lmb and not turns and ST.headYaw ~= nil then ST.headT = now end
+	local oriAge = now - (ST.camT or 0)
+	if ST.camYaw == nil or oriAge >= KF.oriFresh then return end
+	local cam = ST.camYaw + (ST.camWyaw or 0) * math.min(oriAge, 0.12)
+	if turns then
+		ST.headYaw, ST.headT, ST.camOff = cam, now, 0
+	elseif lmb then
+		if ST.headYaw ~= nil then ST.camOff = math.atan2(math.sin(cam - ST.headYaw), math.cos(cam - ST.headYaw)) end
+	elseif ST.camOff ~= nil then
+		-- camera styles other than "never adjust" swing the camera back behind a moving character
+		if ST.camSwing and POS.moving then ST.camOff = ST.camOff * math.exp(-math.max(0, math.min(0.5, now - last)) / KF.camSwing) end
+		ST.headYaw, ST.headT = cam - ST.camOff, now
+	end
+end
+
+function core.Facing(now)
+	if ST.headYaw == nil or now - (ST.headT or 0) > KF.headingMaxAge then return nil end
+	return ST.headYaw
+end
+
+-- map display: the dot follows the estimate with a short exponential glide (predicted along the
+-- velocity, so a running dot does not trail behind); jumps above dispSnap are taken at once
+function core.SmoothDisplay(now, x, y, z, face)
+	local d = ST.disp
+	if d == nil then
+		d = {}
+		ST.disp = d
+	end
+	local dt = now - (d.t or 0)
+	if d.x == nil or dt > 0.5 or dt < 0 or d.inst ~= POS.instID then
+		d.x, d.y, d.z, d.f, d.t, d.inst = x, y, z, face, now, POS.instID
+		return x, y, z, face
+	end
+	if dt == 0 then return d.x, d.y, d.z, d.f end
+	local vx, vy = 0, 0
+	if POS.moving and (ST.drTime or 0) > 0 then
+		if now - (ST.drVT or 0) < 0.25 then vx, vy = ST.drVx or 0, ST.drVy or 0 end
+	elseif POS.moving then
+		vx, vy = ST.s[4] or 0, ST.s[5] or 0
+		local vm = math.sqrt(vx * vx + vy * vy)
+		if vm > 15 then vx, vy = vx * 15 / vm, vy * 15 / vm end
+	end
+	local ex, ey, ez = d.x + vx * dt - x, d.y + vy * dt - y, (d.z or z) - z
+	if ex * ex + ey * ey > KF.dispSnap * KF.dispSnap then ex, ey, ez = 0, 0, 0 end
+	local k = math.exp(-dt / KF.dispTau)
+	d.x, d.y, d.z = x + ex * k, y + ey * k, z + ez * k
+	if face == nil or d.f == nil then
+		d.f = face
+	else
+		local df = math.atan2(math.sin(d.f - face), math.cos(d.f - face))
+		d.f = face + df * math.exp(-dt / KF.faceTau)
+	end
+	d.t = now
+	return d.x, d.y, d.z, d.f
+end
+
 function core.DeadReckon(now)
 	local dr = ST.dr
 	if dr == nil then
@@ -1395,8 +1490,8 @@ function core.DeadReckon(now)
 	local oriAge = now - (ST.camT or 0)
 	local rmb = core.RightButtonDown()
 	-- the character faces the camera while the right button is held; a left-button camera turn
-	-- leaves the character heading alone, so remember the last right-button heading for later
-	if rmb and ST.camYaw ~= nil and oriAge < KF.oriFresh then ST.headYaw, ST.headT = ST.camYaw + (ST.camWyaw or 0) * math.min(oriAge, 0.3), now end
+	-- leaves the character heading alone (see core.UpdateFacing)
+	core.UpdateFacing(now)
 	if not ST.on or not ST.confirmed or not POS.moving then return end
 	local blind = now - (ST.t or now)
 	if blind <= KF.drAfter then return end
@@ -1423,6 +1518,7 @@ function core.DeadReckon(now)
 		end
 	end
 	if dirX == nil then return end
+	ST.drVx, ST.drVy, ST.drVT = dirX * spd, dirY * spd, now
 	dr[1] = dr[1] + dirX * spd * step
 	dr[2] = dr[2] + dirY * spd * step
 	ST.drTime = (ST.drTime or 0) + step
@@ -2582,6 +2678,9 @@ function impl.Start(instID)
 		end
 	end
 	POS.motionSince = now
+	-- the camera sits behind the character after a loading screen
+	ST.headYaw, ST.headT, ST.camOff, ST.disp = nil, 0, 0, nil
+	ST.camSwing = core.CVarNumber("cameraSmoothStyle", 0) ~= 0
 	core.Restart(now)
 	core.ChooseVisible(now)
 	ST.prev = nil
@@ -2607,6 +2706,7 @@ function impl.Stop()
 	if ST.trail ~= nil then wipe(ST.trail) end
 	ST.headingT = 0
 	ST.lastZoom = nil
+	ST.headYaw, ST.headT, ST.camOff, ST.disp = nil, 0, nil, nil
 	POS.fix.valid = false
 	POS.fix.confirmed = false
 	POS.fix.headingTime = 0
@@ -2704,12 +2804,18 @@ function impl.GetLive(ownerKey, instID, enabled)
 		local f = GetPlayerFacing()
 		if not IsSecret(f) and type(f) == "number" then liveFacing = f end
 	end
-	local facing = liveFacing
+	local camFacing = nil
+	if usedTrilateration and liveFacing == nil then
+		core.UpdateFacing(now)
+		camFacing = core.Facing(now)
+	end
+	local facing = liveFacing or camFacing
 	if facing == nil then facing = heading end
+	if usedTrilateration then wx, wy, wz, facing = core.SmoothDisplay(now, wx, wy, wz or 0, facing) end
 	local movedLongEnough = POS.moving == true and (POS.moveStart or 0) > 0 and (now - POS.moveStart) >= KF.arrowDelay
 	local showArrow = false
 	if movedLongEnough and facing ~= nil then
-		if liveFacing ~= nil then
+		if liveFacing ~= nil or camFacing ~= nil then
 			showArrow = true
 		elseif usedTrilateration then
 			local ht = POS.fix.headingTime or 0
