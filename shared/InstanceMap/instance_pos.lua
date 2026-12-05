@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 12
+local VERSION = 13
 local ENABLED = true
 local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
@@ -677,7 +677,7 @@ function core.ChooseVisible(now)
 		TakeExtreme(function(a, b) return a.u > b.u end)
 		TakeExtreme(function(a, b) return a.v < b.v end)
 		TakeExtreme(function(a, b) return a.v > b.v end)
-		TakeExtreme(function(a, b) return a.df > b.df end)
+		TakeExtreme(function(a, b) return a.df < b.df end)
 		for i = 1, #vis do
 			if #list >= KF.rotation then break end
 			if not vis[i].taken then
@@ -930,18 +930,32 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 		ST.jumpStrikes = 0
 		ST.jumpX, ST.jumpY = nil, nil
 	end
-	local fastSpin = not isTeleport and (math.abs(wyaw or 0) > 0.9 or (rms > 0.65 and math.abs(wyaw or 0) > 0.25))
+	local fastSpin = not isTeleport and (math.abs(wyaw or 0) > 2.2 or (rms > 0.60 and math.abs(wyaw or 0) > 0.40))
 	ST.camYaw, ST.camPitch = yaw, pitch
 	ST.camWyaw = wyaw or 0
 	ST.camT = now
 	ST.camOn = true
 	if fastSpin and ST.confirmed then
-		local cap = math.max(2.0, (spd + 2) * dt)
+		local cap = math.max(2.5, (spd + 3) * dt)
 		local stepD = dist > cap and (cap / dist) or 1.0
-		local alpha = 0.25 * stepD
-		s[1] = s[1] + alpha * dx
-		s[2] = s[2] + alpha * dy
-		s[3] = s[3] + alpha * dz
+		local alpha = 0.30 * stepD
+		local nx = s[1] + alpha * dx
+		local ny = s[2] + alpha * dy
+		local nz = s[3] + alpha * dz
+		if POS.moving then
+			local vx = (nx - s[1]) / dt
+			local vy = (ny - s[2]) / dt
+			local sp2 = math.sqrt(vx * vx + vy * vy)
+			if sp2 > KF.vcap then
+				vx = vx * KF.vcap / sp2
+				vy = vy * KF.vcap / sp2
+			end
+			s[4] = s[4] * 0.70 + vx * 0.30
+			s[5] = s[5] * 0.70 + vy * 0.30
+		else
+			s[4], s[5] = 0, 0
+		end
+		s[1], s[2], s[3] = nx, ny, nz
 		ST.camX = s[1] - zoom * cp * cya
 		ST.camY = s[2] - zoom * cp * sya
 		ST.camZ = s[3] - zoom * sp
@@ -1014,6 +1028,32 @@ function core.Solve(now)
 			list[n] = r
 			if r.t > tRef then tRef = r.t end
 		end
+	end
+	if n > KF.rotation then
+		for i = 2, n do
+			local cur = list[i]
+			local j = i - 1
+			while j >= 1 and list[j].t < cur.t do
+				list[j + 1] = list[j]
+				j = j - 1
+			end
+			list[j + 1] = cur
+		end
+		for i = KF.rotation + 1, n do
+			ST.obs[list[i].a.key] = nil
+			list[i] = nil
+		end
+		n = KF.rotation
+	end
+	if n >= 5 and ST.camOn then
+		local k = 0
+		for i = 1, n do
+			if tRef - list[i].t <= 0.095 then
+				k = k + 1
+				list[k] = list[i]
+			end
+		end
+		if k >= 5 then n = k end
 	end
 	if n < 2 or (n < KF.bootMin and not ST.camOn) then
 		DIAG.lastReason = "too_few_obs(n=" .. tostring(n) .. ")"
