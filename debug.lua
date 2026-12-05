@@ -1924,3 +1924,195 @@ end
 function MapUtils:ShowInstancePosProbe()
 	InstProbe.Start(false)
 end
+
+local InstMon = {
+	["win"] = nil,
+	["paused"] = false,
+	["elapsed"] = 0,
+}
+
+function InstMon.GetDiag()
+	local reg = _G["D4_InstancePos"]
+	if type(reg) ~= "table" then return nil, nil, nil, nil end
+	local kf = reg.kf
+	local diag = type(kf) == "table" and kf.diag or nil
+	return reg, reg.pos, kf, diag
+end
+
+function InstMon.BuildReport()
+	local reg, pos, kf, diag = InstMon.GetDiag()
+	if reg == nil or pos == nil or kf == nil then return "D4_InstancePos not loaded." end
+	local now = GetTime()
+	local age = kf.seen and kf.seen > 0 and (now - kf.seen) or 999
+	local blocked = math.max(0, (pos.blockedUntil or 0) - now)
+	local lastReason = diag and diag.lastReason or "?"
+	local visState
+	if not pos.active then
+		visState = "HIDDEN: inactive (open dungeon map to activate)"
+	elseif blocked > 0 then
+		visState = format("BLOCKED (%.1fs): %s", blocked, lastReason)
+	elseif not kf.on then
+		visState = "HIDDEN: no fix yet (" .. lastReason .. ")"
+	elseif not kf.confirmed then
+		visState = format("HIDDEN: unconfirmed ok=%d (%s)", kf.ok or 0, lastReason)
+	elseif (kf.rejects or 0) >= 8 then
+		visState = format("HIDDEN: rejects=%d >= 8 (%s)", kf.rejects or 0, lastReason)
+	elseif age > 5.0 then
+		visState = format("HIDDEN: age=%.1fs > 5.0s (%s)", age, lastReason)
+	else
+		visState = format("SHOWN (age=%.2fs, rms=%.2fpx)", age, kf.rms or 0)
+	end
+
+	local phaseNames = {[0] = "idle", [1] = "acquiring", [2] = "tracking", [3] = "nap"}
+	local obsParts = {}
+	if type(kf.obs) == "table" then
+		for id, r in pairs(kf.obs) do
+			obsParts[#obsParts + 1] = format("%d(%.2fs)", id, now - (r.t or now))
+		end
+		table.sort(obsParts)
+	end
+	local rotParts = {}
+	if type(kf.anchors) == "table" then
+		for i = 1, math.min(8, #kf.anchors) do
+			rotParts[#rotParts + 1] = tostring(kf.anchors[i].id)
+		end
+	end
+	local leaseParts = {}
+	for k in pairs(reg.leases or {}) do leaseParts[#leaseParts + 1] = tostring(k) end
+	local frameMs = diag and diag.lastFrameMs or 0
+	local fps = frameMs > 0.1 and (1000 / frameMs) or 0
+	local zoom = GetCameraZoom ~= nil and InstProbe.Call(GetCameraZoom) or "nil"
+	local s = kf.s or {0, 0, 0, 0, 0}
+	local lines = {
+		"=== InstancePos Live Monitor (v" .. tostring(reg.version) .. ") ===",
+		"MAP ARROW: " .. visState,
+		format("Inst: %s | Phase: %s | Leases: [%s] | Moving: %s | Zoom: %s | FPS: %.0f (%.1fms)", tostring(pos.instID), phaseNames[pos.phase] or tostring(pos.phase), table.concat(leaseParts, ","), tostring(pos.moving), zoom, fps, frameMs),
+		format("Pos: (%.1f, %.1f, %.1f) | Vel: (%.1f, %.1f) | Age: %.2fs | RMS: %.2fpx", s[1] or 0, s[2] or 0, s[3] or 0, s[4] or 0, s[5] or 0, age, kf.rms or -1),
+		format("Cam: on=%s yaw=%.1f pitch=%.1f wyaw=%.2f | ok=%d rej=%d jumps=%d clStreak=%d", tostring(kf.camOn), math.deg(kf.camYaw or 0), math.deg(kf.camPitch or 0), kf.camWyaw or 0, kf.ok or 0, kf.rejects or 0, kf.jumpStrikes or 0, kf.clampedStreak or 0),
+		format("Obs (%d): [%s]", #obsParts, table.concat(obsParts, ", ")),
+		format("Pool: %d | Rotation (%d): [%s]", kf.pool and #kf.pool or 0, kf.anchors and #kf.anchors or 0, table.concat(rotParts, ",")),
+	}
+	if diag ~= nil then
+		tinsert(lines, format("Last: reason=%s | n=%d mode=%d rms=%.2fpx step=%.1fyd | pin=%s", tostring(diag.lastReason), diag.lastN or 0, diag.lastMode or 0, diag.lastRms or 0, diag.lastDist or 0, tostring(diag.lastPinID)))
+		tinsert(lines, format("Reads: hops=%d ok=%d clamped=%d invalid=%d stale=%d blocked=%d", diag.hops or 0, diag.readsOk or 0, diag.readsClamped or 0, diag.readsInvalid or 0, diag.readsStale or 0, diag.readsBlocked or 0))
+		tinsert(lines, format("Solves: ok=%d fail=%d jumpRej=%d outranked=%d refused=%d rescans=%d", diag.solvesOk or 0, diag.solvesFail or 0, diag.jumpsRejected or 0, diag.outranked or 0, diag.refused or 0, diag.rescans or 0))
+		if kf.lastError ~= nil then tinsert(lines, "LastError: " .. tostring(kf.lastError)) end
+		tinsert(lines, "")
+		tinsert(lines, "--- Event Log (" .. tostring(#diag.log) .. ") ---")
+		for i = 1, #diag.log do
+			tinsert(lines, diag.log[i])
+		end
+	end
+	return table.concat(lines, "\n"), visState
+end
+
+function InstMon.Refresh()
+	local win = InstMon.win
+	if win == nil or not win:IsShown() or InstMon.paused then return end
+	local text, visState = InstMon.BuildReport()
+	if win.Status ~= nil then win.Status:SetText(visState or "") end
+	if win.EditBox:HasFocus() ~= true then win.EditBox:SetText(text) end
+end
+
+function InstMon.EnsureWindow()
+	if InstMon.win ~= nil then return InstMon.win end
+	local win = CreateFrame("Frame", "MapUtilsInstMonWindow", UIParent, "BasicFrameTemplateWithInset")
+	win:SetSize(520, 520)
+	win:SetPoint("RIGHT", UIParent, "RIGHT", -24, 0)
+	win:SetFrameStrata("FULLSCREEN_DIALOG")
+	win:SetToplevel(true)
+	win:SetMovable(true)
+	win:EnableMouse(true)
+	win:RegisterForDrag("LeftButton")
+	win:SetScript("OnDragStart", win.StartMoving)
+	win:SetScript("OnDragStop", win.StopMovingOrSizing)
+	if win.TitleText ~= nil then win.TitleText:SetText("MapUtils InstancePos Live Monitor") end
+
+	local pauseBtn = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+	pauseBtn:SetSize(82, 22)
+	pauseBtn:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -28)
+	pauseBtn:SetText("Pause")
+	pauseBtn:SetScript("OnClick", function()
+		InstMon.paused = not InstMon.paused
+		pauseBtn:SetText(InstMon.paused and "Resume" or "Pause")
+		if not InstMon.paused then InstMon.Refresh() end
+	end)
+	win.PauseBtn = pauseBtn
+
+	local clearBtn = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+	clearBtn:SetSize(78, 22)
+	clearBtn:SetPoint("LEFT", pauseBtn, "RIGHT", 6, 0)
+	clearBtn:SetText("Clear")
+	clearBtn:SetScript("OnClick", function()
+		local _, _, _, diag = InstMon.GetDiag()
+		if diag ~= nil then
+			wipe(diag.log)
+			diag.hops, diag.readsOk, diag.readsClamped, diag.readsInvalid, diag.readsStale, diag.readsBlocked = 0, 0, 0, 0, 0, 0
+			diag.solvesOk, diag.solvesFail, diag.jumpsRejected, diag.outranked, diag.refused, diag.rescans = 0, 0, 0, 0, 0, 0
+		end
+		InstMon.Refresh()
+	end)
+
+	local copyBtn = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+	copyBtn:SetSize(92, 22)
+	copyBtn:SetPoint("LEFT", clearBtn, "RIGHT", 6, 0)
+	copyBtn:SetText("Select All")
+	copyBtn:SetScript("OnClick", function()
+		InstMon.paused = true
+		pauseBtn:SetText("Resume")
+		local text = InstMon.BuildReport()
+		win.EditBox:SetText(text)
+		win.EditBox:SetFocus()
+		win.EditBox:HighlightText()
+	end)
+
+	local status = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	status:SetPoint("TOPLEFT", pauseBtn, "BOTTOMLEFT", 2, -4)
+	status:SetPoint("RIGHT", win, "RIGHT", -16, 0)
+	status:SetJustifyH("LEFT")
+	status:SetText("Waiting...")
+	win.Status = status
+
+	win.SF = CreateFrame("ScrollFrame", "MapUtilsInstMonScroll", win, "UIPanelScrollFrameTemplate")
+	win.SF:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -70)
+	win.SF:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -34, 14)
+	win.EditBox = CreateFrame("EditBox", "MapUtilsInstMonEditBox", win.SF)
+	win.EditBox:SetMultiLine(true)
+	win.EditBox:SetAutoFocus(false)
+	win.EditBox:SetMaxLetters(0)
+	win.EditBox:SetFontObject(ChatFontNormal)
+	win.EditBox:SetSize(460, 420)
+	win.EditBox:SetScript("OnEscapePressed", function(sel) sel:ClearFocus() end)
+	win.SF:SetScrollChild(win.EditBox)
+	win.SF:SetScript("OnMouseDown", function() win.EditBox:SetFocus() end)
+
+	win:SetScript("OnUpdate", function(_, elapsed)
+		InstMon.elapsed = InstMon.elapsed + elapsed
+		if InstMon.elapsed < 0.15 then return end
+		InstMon.elapsed = 0
+		InstMon.Refresh()
+	end)
+	win:SetScript("OnShow", function()
+		local _, _, _, diag = InstMon.GetDiag()
+		if diag ~= nil then diag.logEnabled = true end
+		InstMon.paused = false
+		pauseBtn:SetText("Pause")
+		InstMon.Refresh()
+	end)
+	win:SetScript("OnHide", function()
+		local _, _, _, diag = InstMon.GetDiag()
+		if diag ~= nil then diag.logEnabled = false end
+	end)
+
+	InstMon.win = win
+	return win
+end
+
+function MapUtils:ToggleInstancePosMonitor()
+	local win = InstMon.EnsureWindow()
+	if win:IsShown() then
+		win:Hide()
+	else
+		win:Show()
+	end
+end

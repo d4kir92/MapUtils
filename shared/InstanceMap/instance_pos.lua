@@ -1,10 +1,10 @@
 local addonName, D4 = ...
-local VERSION = 9
+local VERSION = 11
 local ENABLED = true
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
 local TRACK = Enum and Enum.SuperTrackingType or {}
 local ARROW_SIZE = 24
-local POS_MAX_AGE = 3.0
+local POS_MAX_AGE = 5.0
 local GROUP_PREFIX = "D4InstPos"
 local GROUP_LEASE = "_D4GroupShare"
 local TEX_POINTER = "Interface\\AddOns\\" .. addonName .. "\\shared\\InstanceMap\\player_pointer.blp"
@@ -12,20 +12,20 @@ local KF = {
 	["vcap"] = 40,
 	["rotation"] = 6,
 	["bootMin"] = 3,
-	["obsAge"] = 0.25,
-	["bootAge"] = 0.60,
-	["maxPxRms"] = 2.5,
-	["confirmPx"] = 1.0,
+	["obsAge"] = 0.14,
+	["bootAge"] = 0.40,
+	["maxPxRms"] = 1.8,
+	["confirmPx"] = 0.8,
 	["confirmAfter"] = 2,
 	["maxJump"] = 80,
 	["jumpStrikes"] = 3,
-	["loseAfter"] = 6,
+	["loseAfter"] = 8,
 	["refuseAfter"] = 3,
 	["silentAfter"] = 10,
 	["napAfter"] = 1.0,
 	["napPing"] = 0.20,
 	["napShiftPx"] = 1.5,
-	["doubt"] = 3,
+	["doubt"] = 8,
 	["tickActive"] = 0,
 	["tickNap"] = 0.15,
 	["arrowDelay"] = 0.5,
@@ -127,16 +127,52 @@ if reg.kf == nil then
 	}
 end
 local ST = reg.kf
+if ST.diag == nil then
+	ST.diag = {
+		["logEnabled"] = false,
+		["log"] = {},
+		["lastReason"] = "init",
+		["lastN"] = 0,
+		["lastMode"] = 0,
+		["lastRms"] = 0,
+		["lastDist"] = 0,
+		["lastFrameMs"] = 0,
+		["hops"] = 0,
+		["readsOk"] = 0,
+		["readsClamped"] = 0,
+		["readsInvalid"] = 0,
+		["readsStale"] = 0,
+		["readsBlocked"] = 0,
+		["solvesOk"] = 0,
+		["solvesFail"] = 0,
+		["jumpsRejected"] = 0,
+		["outranked"] = 0,
+		["refused"] = 0,
+		["rescans"] = 0,
+		["lastPinID"] = nil,
+		["lastPinActual"] = nil,
+		["lastTopType"] = nil,
+	}
+end
+local DIAG = ST.diag
+
+local function DiagLog(msg)
+	if not DIAG.logEnabled then return end
+	local log = DIAG.log
+	local t = GetTime()
+	log[#log + 1] = format("[%.2f] %s", t % 1000, msg)
+	if #log > 120 then table.remove(log, 1) end
+end
 local core = {
 	["A"] = {},
 	["M"] = {},
 	["aug"] = {},
-	["g"] = {0, 0, 0, 0, 0, 0},
-	["ju"] = {0, 0, 0, 0, 0, 0},
-	["jv"] = {0, 0, 0, 0, 0, 0},
-	["p"] = {0, 0, 0, 0, 0, 0},
-	["pTry"] = {0, 0, 0, 0, 0, 0},
-	["dp"] = {0, 0, 0, 0, 0, 0},
+	["g"] = {0, 0, 0, 0, 0, 0, 0},
+	["ju"] = {0, 0, 0, 0, 0, 0, 0},
+	["jv"] = {0, 0, 0, 0, 0, 0, 0},
+	["p"] = {0, 0, 0, 0, 0, 0, 0},
+	["pTry"] = {0, 0, 0, 0, 0, 0, 0},
+	["dp"] = {0, 0, 0, 0, 0, 0, 0},
 	["obsList"] = {},
 	["visList"] = {},
 	["ids"] = {},
@@ -146,11 +182,11 @@ local core = {
 		["InRange"] = 1.0,
 	},
 }
-for i = 1, 36 do
+for i = 1, 49 do
 	core.A[i] = 0
 	core.M[i] = 0
 end
-for i = 1, 42 do core.aug[i] = 0 end
+for i = 1, 56 do core.aug[i] = 0 end
 local impl = {}
 
 local function IsSecret(v)
@@ -280,14 +316,17 @@ function core.ProjectPoint(cx, cy, cz, yaw, pitch, cx0, cy0, f, x, y, z)
 end
 
 function core.EvalCost(list, n, p, cx0, cy0, fUse, tRef, mode, prior)
-	local cx, cy, cz, yaw0, pitch = p[1], p[2], p[3], p[4], p[5]
-	local wyaw = mode == 1 and p[6] or 0
-	local cp, sp = math.cos(pitch), math.sin(pitch)
+	local cx, cy, cz, yaw0, pitch0 = p[1], p[2], p[3], p[4], p[5]
+	local wyaw = (mode == 1 or mode == 3) and p[6] or 0
+	local wpitch = mode == 3 and p[7] or 0
 	local cost = 0
 	for i = 1, n do
 		local r = list[i]
 		local a = r.a
-		local yaw = wyaw ~= 0 and (yaw0 + wyaw * (r.t - tRef)) or yaw0
+		local dt = r.t - tRef
+		local yaw = wyaw ~= 0 and (yaw0 + wyaw * dt) or yaw0
+		local pitch = wpitch ~= 0 and (pitch0 + wpitch * dt) or pitch0
+		local cp, sp = math.cos(pitch), math.sin(pitch)
 		local cya, sya = math.cos(yaw), math.sin(yaw)
 		local fx, fy, fz = cp * cya, cp * sya, sp
 		local rx, ry = sya, -cya
@@ -309,19 +348,21 @@ function core.EvalCost(list, n, p, cx0, cy0, fUse, tRef, mode, prior)
 end
 
 function core.AccumNormal(list, n, p, cx0, cy0, fUse, tRef, mode, prior)
-	local dim = mode == 0 and 5 or 6
+	local dim = mode == 3 and 7 or ((mode == 1 or mode == 2) and 6 or 5)
 	local A, g, ju, jv = core.A, core.g, core.ju, core.jv
 	for i = 1, dim * dim do A[i] = 0 end
 	for i = 1, dim do g[i] = 0 end
-	local cx, cy, cz, yaw0, pitch = p[1], p[2], p[3], p[4], p[5]
-	local wyaw = mode == 1 and p[6] or 0
-	local cp, sp = math.cos(pitch), math.sin(pitch)
+	local cx, cy, cz, yaw0, pitch0 = p[1], p[2], p[3], p[4], p[5]
+	local wyaw = (mode == 1 or mode == 3) and p[6] or 0
+	local wpitch = mode == 3 and p[7] or 0
 	local cost = 0
 	for i = 1, n do
 		local r = list[i]
 		local a = r.a
 		local dt = r.t - tRef
 		local yaw = wyaw ~= 0 and (yaw0 + wyaw * dt) or yaw0
+		local pitch = wpitch ~= 0 and (pitch0 + wpitch * dt) or pitch0
+		local cp, sp = math.cos(pitch), math.sin(pitch)
 		local cya, sya = math.cos(yaw), math.sin(yaw)
 		local fx, fy, fz = cp * cya, cp * sya, sp
 		local rx, ry = sya, -cya
@@ -348,9 +389,13 @@ function core.AccumNormal(list, n, p, cx0, cy0, fUse, tRef, mode, prior)
 		jv[3] = (-fUse * uz + sv * fz) * inv
 		jv[4] = (fUse * sp * dr + sv * cp * dr) * inv
 		jv[5] = (-fUse * df - sv * du) * inv
-		if mode == 1 then
+		if mode == 1 or mode == 3 then
 			ju[6] = ju[4] * dt
 			jv[6] = jv[4] * dt
+			if mode == 3 then
+				ju[7] = ju[5] * dt
+				jv[7] = jv[5] * dt
+			end
 		elseif mode == 2 then
 			ju[6] = dr * inv
 			jv[6] = du * inv
@@ -384,11 +429,12 @@ function core.AccumNormal(list, n, p, cx0, cy0, fUse, tRef, mode, prior)
 	return cost
 end
 
-function core.FitPnP(list, n, cx, cy, cz, yaw, pitch, cx0, cy0, fInit, tRef, mode, p6Init, prior)
-	local dim = mode == 0 and 5 or 6
+function core.FitPnP(list, n, cx, cy, cz, yaw, pitch, cx0, cy0, fInit, tRef, mode, p6Init, prior, p7Init)
+	local dim = mode == 3 and 7 or ((mode == 1 or mode == 2) and 6 or 5)
 	local p, pTry, dp, A, M, g = core.p, core.pTry, core.dp, core.A, core.M, core.g
 	p[1], p[2], p[3], p[4], p[5] = cx, cy, cz, yaw, pitch
-	p[6] = mode == 2 and fInit or (mode == 1 and (p6Init or 0) or 0)
+	p[6] = mode == 2 and fInit or ((mode == 1 or mode == 3) and (p6Init or 0) or 0)
+	p[7] = mode == 3 and (p7Init or 0) or 0
 	local fCur = mode == 2 and p[6] or fInit
 	local cost = core.AccumNormal(list, n, p, cx0, cy0, fCur, tRef, mode, prior)
 	if cost == nil then return nil end
@@ -403,9 +449,10 @@ function core.FitPnP(list, n, cx, cy, cz, yaw, pitch, cx0, cy0, fInit, tRef, mod
 			end
 			if core.SolveN(M, g, dim, dp) then
 				for d = 1, dim do pTry[d] = p[d] + dp[d] end
-				if dim == 5 then pTry[6] = 0 end
+				if dim < 6 then pTry[6] = 0 end
+				if dim < 7 then pTry[7] = 0 end
 				local fTry = mode == 2 and pTry[6] or fInit
-				local okRange = math.abs(pTry[5]) < 1.54 and fTry > 100 and fTry < 10000 and (mode ~= 1 or math.abs(pTry[6]) < 12)
+				local okRange = math.abs(pTry[5]) < 1.54 and fTry > 100 and fTry < 10000 and (mode ~= 1 or math.abs(pTry[6]) < 12) and (mode ~= 3 or (math.abs(pTry[6]) < 12 and math.abs(pTry[7]) < 6))
 				local nc = okRange and core.EvalCost(list, n, pTry, cx0, cy0, fTry, tRef, mode, prior) or nil
 				if nc ~= nil and nc < cost then
 					local stepMag = dp[1] * dp[1] + dp[2] * dp[2] + dp[3] * dp[3] + 1e4 * (dp[4] * dp[4] + dp[5] * dp[5])
@@ -428,7 +475,7 @@ function core.FitPnP(list, n, cx, cy, cz, yaw, pitch, cx0, cy0, fInit, tRef, mod
 	local pixCost = core.EvalCost(list, n, p, cx0, cy0, fCur, tRef, mode, nil)
 	if pixCost == nil then return nil end
 	local rms = math.sqrt(pixCost / (2 * n))
-	return p[1], p[2], p[3], p[4], p[5], rms, p[6]
+	return p[1], p[2], p[3], p[4], p[5], rms, p[6], p[7]
 end
 
 function core.FactionBit()
@@ -458,6 +505,42 @@ function core.Center(instID)
 	end
 	if n == 0 then return 0, 0, 0 end
 	return sx / n, sy / n, 0
+end
+
+function core.GetPlayerSpeedSafe()
+	if GetUnitSpeed ~= nil then
+		local ok, s = pcall(GetUnitSpeed, "player")
+		if ok and not IsSecret(s) and type(s) == "number" and s == s and s >= 0 then return s end
+	end
+	return POS.moving and 7 or 0
+end
+
+function core.InInstanceBounds(instID, x, y)
+	if instID == nil then return true end
+	if ST.instBoxID ~= instID then
+		ST.instBoxID = instID
+		local minX, maxX, minY, maxY = 1e18, -1e18, 1e18, -1e18
+		local found = false
+		local sources = {reg.calib ~= nil and reg.calib.art or nil, reg.data ~= nil and reg.data.art or nil}
+		for i = 1, 2 do
+			local art = sources[i]
+			if art ~= nil then
+				for _, b in pairs(art) do
+					if type(b) == "table" and b[1] == instID and type(b[5]) == "number" then
+						minX = math.min(minX, b[2], b[3])
+						maxX = math.max(maxX, b[2], b[3])
+						minY = math.min(minY, b[4], b[5])
+						maxY = math.max(maxY, b[4], b[5])
+						found = true
+					end
+				end
+			end
+		end
+		ST.instBox = found and {minX - 250, maxX + 250, minY - 250, maxY + 250} or false
+	end
+	local box = ST.instBox
+	if not box then return true end
+	return x >= box[1] and x <= box[2] and y >= box[3] and y <= box[4]
 end
 
 function core.BuildPool()
@@ -713,15 +796,29 @@ function core.Hop(now)
 	ST.used[a.id] = true
 	ST.hopAt = now
 	ST.waitFrames = 0
+	DIAG.hops = DIAG.hops + 1
+	DIAG.lastPinID = a.id
 	if not pcall(C_SuperTrack.SetSuperTrackedMapPin, TAXI_PIN, a.id) then
 		POS.blockedUntil = now + 2
+		DIAG.lastReason = "set_pin_err"
+		DiagLog("HOP ERR pin=" .. tostring(a.id))
 		return false
 	end
 	local state = core.PinState(a)
 	if state == "outranked" then
 		POS.blockedUntil = now + 1.5
+		DIAG.outranked = DIAG.outranked + 1
+		local okT, top = pcall(C_SuperTrack.GetHighestPrioritySuperTrackingType)
+		DIAG.lastTopType = okT and top or nil
+		DIAG.lastReason = "outranked(top=" .. tostring(DIAG.lastTopType) .. ")"
+		DiagLog("HOP OUTRANKED pin=" .. tostring(a.id) .. " top=" .. tostring(DIAG.lastTopType))
 		return false
 	elseif state == "refused" then
+		DIAG.refused = DIAG.refused + 1
+		local okP, _, pid = pcall(C_SuperTrack.GetSuperTrackedMapPin)
+		DIAG.lastPinActual = okP and pid or nil
+		DIAG.lastReason = "refused(want=" .. tostring(a.id) .. ",got=" .. tostring(DIAG.lastPinActual) .. ")"
+		DiagLog("HOP REFUSED want=" .. tostring(a.id) .. " got=" .. tostring(DIAG.lastPinActual))
 		core.Refuse(a, now)
 		return false
 	end
@@ -736,6 +833,12 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 	local px = cx + zoom * cp * cya
 	local py = cy + zoom * cp * sya
 	local pz = cz + zoom * sp
+	if not core.InInstanceBounds(POS.instID, px, py) then
+		DIAG.jumpsRejected = DIAG.jumpsRejected + 1
+		DIAG.lastReason = format("out_of_bounds(%.0f,%.0f)", px, py)
+		DiagLog(format("REJECT OOB n=%d rms=%.2fpx pos=(%.1f,%.1f,%.1f)", n, rms, px, py, pz))
+		return false
+	end
 	local wasCamOn = ST.camOn
 	local s = ST.s
 	if not ST.on then
@@ -752,57 +855,119 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 		ST.ok = 1
 		ST.rejects = 0
 		ST.jumpStrikes = 0
-		ST.confirmed = (n >= 4 and rms <= KF.confirmPx)
+		ST.jumpX, ST.jumpY, ST.jumpT = nil, nil, 0
+		ST.confirmed = (n >= 5 and rms <= KF.confirmPx) or (not POS.moving and n >= 4 and rms <= KF.confirmPx)
 		POS.phase = 2
+		DIAG.solvesOk = DIAG.solvesOk + 1
+		DIAG.lastReason = "ok_first"
+		DIAG.lastN = n
+		DIAG.lastRms = rms
+		DIAG.lastDist = 0
+		DiagLog(format("FIRST FIX n=%d rms=%.2fpx pos=(%.1f,%.1f,%.1f) yaw=%.1f pitch=%.1f conf=%s", n, rms, px, py, pz, math.deg(yaw), math.deg(pitch), tostring(ST.confirmed)))
 		core.ChooseVisible(now)
 		core.Publish(now)
 		return true
 	end
 	local dt = math.max(now - ST.t, 0.001)
+	local spd = core.GetPlayerSpeedSafe()
 	local dx, dy, dz = px - s[1], py - s[2], pz - s[3]
 	local dist = math.sqrt(dx * dx + dy * dy)
-	local maxStep = math.max(35, 30 * dt)
-	if ST.confirmed and dt < 3.0 and dist > maxStep then
-		if n < 4 then return false end
-		ST.jumpStrikes = (ST.jumpStrikes or 0) + 1
-		if ST.jumpStrikes < KF.jumpStrikes then return false end
+	local maxStep = math.max(18, (spd + 8) * dt)
+	local isTeleport = false
+	if ST.confirmed and dist > maxStep then
+		DIAG.jumpsRejected = DIAG.jumpsRejected + 1
+		local cleanTeleport = rms <= 0.5 and (n >= 4 or rms <= 0.15)
+		if not cleanTeleport then
+			DIAG.lastReason = format("jump_noisy(%.0fyd,rms=%.2f)", dist, rms)
+			DiagLog(format("REJECT JUMP noisy n=%d dist=%.1fyd max=%.1fyd rms=%.2fpx", n, dist, maxStep, rms))
+			return false
+		end
+		local coherent = ST.jumpX ~= nil and (now - (ST.jumpT or 0)) < 1.5 and math.sqrt((px - ST.jumpX) ^ 2 + (py - ST.jumpY) ^ 2) < 20
+		if coherent then
+			ST.jumpStrikes = (ST.jumpStrikes or 0) + 1
+		else
+			ST.jumpStrikes = 1
+			ST.jumpX, ST.jumpY = px, py
+		end
+		ST.jumpT = now
+		if ST.jumpStrikes < KF.jumpStrikes then
+			DIAG.lastReason = format("jump_strike%d(%.0fyd)", ST.jumpStrikes, dist)
+			DiagLog(format("REJECT JUMP strike=%d/%d n=%d dist=%.1fyd max=%.1fyd rms=%.2fpx", ST.jumpStrikes, KF.jumpStrikes, n, dist, maxStep, rms))
+			return false
+		end
 		ST.jumpStrikes = 0
+		ST.jumpX, ST.jumpY = nil, nil
+		isTeleport = true
 	else
 		ST.jumpStrikes = 0
+		ST.jumpX, ST.jumpY = nil, nil
 	end
-	ST.camX, ST.camY, ST.camZ = cx, cy, cz
+	local fastSpin = not isTeleport and (math.abs(wyaw or 0) > 0.8 or rms > 0.45)
 	ST.camYaw, ST.camPitch = yaw, pitch
 	ST.camWyaw = wyaw or 0
 	ST.camT = now
 	ST.camOn = true
-	if POS.moving then
-		local alpha = dist > 20 and 1.0 or 0.70
-		local nx = s[1] + alpha * dx
-		local ny = s[2] + alpha * dy
-		local nz = s[3] + alpha * dz
-		local vx = (nx - s[1]) / dt
-		local vy = (ny - s[2]) / dt
-		local sp2 = math.sqrt(vx * vx + vy * vy)
-		if sp2 > KF.vcap then
-			vx = vx * KF.vcap / sp2
-			vy = vy * KF.vcap / sp2
-		end
-		s[1], s[2], s[3] = nx, ny, nz
-		s[4] = s[4] * 0.35 + vx * 0.65
-		s[5] = s[5] * 0.35 + vy * 0.65
-	else
-		local alpha = dist > 35 and 1.0 or (dist > 3.0 and 0.7 or 0.25)
+	if fastSpin and ST.confirmed then
+		local cap = math.max(2.0, (spd + 2) * dt)
+		local stepD = dist > cap and (cap / dist) or 1.0
+		local alpha = 0.25 * stepD
 		s[1] = s[1] + alpha * dx
 		s[2] = s[2] + alpha * dy
 		s[3] = s[3] + alpha * dz
-		s[4], s[5] = 0, 0
+		ST.camX = s[1] - zoom * cp * cya
+		ST.camY = s[2] - zoom * cp * sya
+		ST.camZ = s[3] - zoom * sp
+	else
+		ST.camX, ST.camY, ST.camZ = cx, cy, cz
+		if isTeleport then
+			s[1], s[2], s[3], s[4], s[5] = px, py, pz, 0, 0
+		elseif POS.moving then
+			local alpha = dist > 15 and 0.65 or 0.40
+			local stepCap = math.max(3.5, (spd + 5) * dt * 1.5)
+			local scale = (alpha * dist > stepCap and dist > 0.01) and (stepCap / dist) or alpha
+			local nx = s[1] + scale * dx
+			local ny = s[2] + scale * dy
+			local nz = s[3] + scale * dz
+			local vx = (nx - s[1]) / dt
+			local vy = (ny - s[2]) / dt
+			local sp2 = math.sqrt(vx * vx + vy * vy)
+			if sp2 > KF.vcap then
+				vx = vx * KF.vcap / sp2
+				vy = vy * KF.vcap / sp2
+			end
+			s[1], s[2], s[3] = nx, ny, nz
+			s[4] = s[4] * 0.45 + vx * 0.55
+			s[5] = s[5] * 0.45 + vy * 0.55
+		else
+			local alpha = dist > 2.5 and 0.50 or 0.25
+			s[1] = s[1] + alpha * dx
+			s[2] = s[2] + alpha * dy
+			s[3] = s[3] + alpha * dz
+			s[4], s[5] = 0, 0
+		end
+	end
+	if not ST.confirmed then
+		if dist > 20 then
+			s[1], s[2], s[3], s[4], s[5] = px, py, pz, 0, 0
+			ST.camX, ST.camY, ST.camZ = cx, cy, cz
+			ST.ok = 1
+		elseif not fastSpin then
+			ST.ok = ST.ok + 1
+			if ST.ok >= KF.confirmAfter or (n >= 5 and rms <= KF.confirmPx) then ST.confirmed = true end
+		end
+	else
+		ST.ok = ST.ok + 1
 	end
 	ST.t = now
 	ST.seen = now
 	ST.rms = rms
-	ST.ok = ST.ok + 1
 	ST.rejects = 0
-	if not ST.confirmed and (ST.ok >= KF.confirmAfter or (n >= 4 and rms <= KF.confirmPx)) then ST.confirmed = true end
+	DIAG.solvesOk = DIAG.solvesOk + 1
+	DIAG.lastReason = fastSpin and "ok_spin_damped" or (isTeleport and "ok_teleport" or "ok")
+	DIAG.lastN = n
+	DIAG.lastRms = rms
+	DIAG.lastDist = dist
+	DiagLog(format("SOLVE %s n=%d rms=%.2fpx pos=(%.1f,%.1f,%.1f) d=%.1fyd yaw=%.1f wy=%.2f mov=%s", fastSpin and "SPIN" or (isTeleport and "TP" or "OK"), n, rms, s[1], s[2], s[3], dist, math.deg(yaw), wyaw or 0, tostring(POS.moving)))
 	if not wasCamOn or ST.needReselect or now - (ST.selectT or 0) > 0.35 then core.ChooseVisible(now) end
 	core.Publish(now)
 	return true
@@ -822,9 +987,14 @@ function core.Solve(now)
 			if r.t > tRef then tRef = r.t end
 		end
 	end
-	if n < 2 then return false end
-	if n < KF.bootMin and not ST.camOn then return false end
-	local solveMode = (n >= 4 and (POS.moving or math.abs(ST.camWyaw or 0) > 0.05)) and 1 or 0
+	if n < 2 or (n < KF.bootMin and not ST.camOn) then
+		DIAG.lastReason = "too_few_obs(n=" .. tostring(n) .. ")"
+		DIAG.lastN = n
+		return false
+	end
+	local rotating = POS.moving or math.abs(ST.camWyaw or 0) > 0.05
+	local solveMode = (rotating and n >= 5) and 3 or ((rotating and n >= 4) and 1 or 0)
+	DIAG.lastMode = solveMode
 	local limit = n >= 4 and KF.maxPxRms or 1.2
 	local cx, cy, cz, yaw, pitch, rms, wyaw
 	if ST.camOn and now - (ST.camT or 0) < 3.0 then
@@ -843,13 +1013,26 @@ function core.Solve(now)
 				["wz"] = 1.0,
 			}
 		elseif ST.confirmed and dtCam < 1.0 then
-			prior = {
-				["x"] = predX,
-				["y"] = predY,
-				["z"] = predZ,
-				["wxy"] = 0.003,
-				["wz"] = 0.01,
-			}
+			local spd = core.GetPlayerSpeedSafe()
+			if POS.moving or math.abs(ST.camWyaw or 0) > 0.12 then
+				local sig = math.max(1.0, 0.8 + (spd + 2) * dtCam * 1.5)
+				local inv2 = 1 / (sig * sig)
+				prior = {
+					["x"] = predX,
+					["y"] = predY,
+					["z"] = predZ,
+					["wxy"] = 0.25 * inv2,
+					["wz"] = 1.0 * inv2,
+				}
+			else
+				prior = {
+					["x"] = predX,
+					["y"] = predY,
+					["z"] = predZ,
+					["wxy"] = 0.01,
+					["wz"] = 0.05,
+				}
+			end
 		end
 		cx, cy, cz, yaw, pitch, rms, wyaw = core.FitPnP(list, n, predX, predY, predZ, yawPred, ST.camPitch, cx0, cy0, f, tRef, solveMode, ST.camWyaw or 0, prior)
 	end
@@ -857,10 +1040,11 @@ function core.Solve(now)
 		local x0, y0, z0 = ST.camOn and ST.camX or core.Center(POS.instID), ST.camOn and ST.camY or select(2, core.Center(POS.instID)), ST.camOn and ST.camZ or select(3, core.Center(POS.instID))
 		if cx ~= nil then x0, y0, z0 = cx, cy, cz end
 		local yInit, pInit = yaw or ST.camYaw or 0, pitch or ST.camPitch or -0.2
-		local tx, ty, tz, tyaw, tpitch, trms, tw = core.FitPnP(list, n, x0, y0, z0, yInit, pInit, cx0, cy0, f, tRef, 1, 0, nil)
+		local tryMode = n >= 5 and 3 or 1
+		local tx, ty, tz, tyaw, tpitch, trms, tw = core.FitPnP(list, n, x0, y0, z0, yInit, pInit, cx0, cy0, f, tRef, tryMode, 0, nil)
 		if tx ~= nil and trms < (rms or 1e18) then
 			cx, cy, cz, yaw, pitch, rms, wyaw = tx, ty, tz, tyaw, tpitch, trms, tw
-			solveMode = 1
+			solveMode = tryMode
 		end
 	end
 	if cx == nil or rms > limit then
@@ -940,14 +1124,22 @@ function core.Solve(now)
 	end
 	if cx == nil or rms > limit then
 		ST.rejects = ST.rejects + 1
+		DIAG.solvesFail = DIAG.solvesFail + 1
+		DIAG.lastN = n
+		DIAG.lastRms = rms or -1
+		DIAG.lastReason = cx == nil and format("fit_nil(n=%d)", n) or format("high_rms(%.1fpx>%.1f,n=%d)", rms, limit, n)
+		DiagLog(format("SOLVE FAIL %s mode=%d rej=%d/%d mov=%s", DIAG.lastReason, solveMode, ST.rejects, KF.loseAfter, tostring(POS.moving)))
 		if ST.rejects >= KF.loseAfter then
+			ST.rejects = 0
 			ST.camOn = false
 			wipe(ST.obs)
+			DIAG.rescans = DIAG.rescans + 1
+			DiagLog("RESCAN due to rejects=" .. tostring(KF.loseAfter))
 			core.ChooseVisible(now)
 		end
 		return false
 	end
-	return core.AcceptPose(cx, cy, cz, yaw, pitch, solveMode == 1 and wyaw or 0, rms, n, now)
+	return core.AcceptPose(cx, cy, cz, yaw, pitch, (solveMode == 1 or solveMode == 3) and wyaw or 0, rms, n, now)
 end
 
 function core.Wake(now)
@@ -998,19 +1190,28 @@ function core.Step(now)
 		end
 		local u, v, clamped, blocked = core.ReadScreen()
 		if blocked then
+			DIAG.readsBlocked = DIAG.readsBlocked + 1
+			DIAG.lastReason = "read_blocked"
+			DiagLog("READ BLOCKED pin=" .. tostring(a.id))
 			POS.blockedUntil = now + 2
 			ST.waiting = false
 			return
 		end
 		if not clamped and u == nil then
 			if ST.waitFrames < 3 and (now - ST.hopAt) < 0.12 then return end
+			DIAG.readsInvalid = DIAG.readsInvalid + 1
 			ST.waiting = false
 			ST.silent = ST.silent + 1
 			local state = core.PinState(a)
 			if state == "outranked" then
+				DIAG.outranked = DIAG.outranked + 1
+				DIAG.lastReason = "read_outranked"
+				DiagLog("READ OUTRANKED pin=" .. tostring(a.id))
 				POS.blockedUntil = now + 1.5
 				return
 			end
+			DIAG.lastReason = "invalid_screen(pin=" .. tostring(a.id) .. ")"
+			DiagLog(format("READ INVALID pin=%s state=%s wf=%d dt=%.0fms", tostring(a.id), tostring(state), ST.waitFrames, (now - ST.hopAt) * 1000))
 			a.misses = (a.misses or 0) + 1
 			if state == "refused" or a.misses >= KF.refuseAfter then core.Refuse(a, now) end
 			if ST.silent >= KF.silentAfter then
@@ -1020,11 +1221,18 @@ function core.Step(now)
 			core.Hop(now)
 			return
 		end
-		if not clamped and ST.beforeU ~= nil and math.abs(u - ST.beforeU) < 0.005 and math.abs(v - ST.beforeV) < 0.005 and ST.waitFrames < 2 then return end
+		local sameAsBefore = not clamped and ST.beforeU ~= nil and math.abs(u - ST.beforeU) < 0.005 and math.abs(v - ST.beforeV) < 0.005
+		if sameAsBefore and ST.waitFrames < 2 then return end
+		if sameAsBefore then
+			DIAG.readsStale = DIAG.readsStale + 1
+			DIAG.lastReason = format("stale_read(pin=%s,wf=%d,dt=%.0fms)", tostring(a.id), ST.waitFrames, (now - ST.hopAt) * 1000)
+			DiagLog(format("READ STALE pin=%s prev=%s wf=%d dt=%.0fms uv=(%.1f,%.1f)", tostring(a.id), tostring(ST.prev and ST.prev.id), ST.waitFrames, (now - ST.hopAt) * 1000, u, v))
+		end
 		ST.waiting = false
 		ST.silent = 0
 		a.misses = 0
 		if not clamped then
+			DIAG.readsOk = DIAG.readsOk + 1
 			ST.clampedStreak = 0
 			local firstHit = not ST.camOn and next(ST.obs) == nil
 			local r = ST.obs[a.id]
@@ -1035,7 +1243,7 @@ function core.Step(now)
 			r.a, r.u, r.v, r.t = a, u, v, now
 			ST.burstCount = (ST.burstCount or 0) + 1
 			if firstHit then core.PrioritizeNear(a) end
-			local trigger = ST.camOn and math.min(#ST.anchors, 4) or 4
+			local trigger = ST.camOn and math.min(#ST.anchors, 5) or 4
 			if ST.burstCount >= trigger or (not ST.camOn and ST.burstCount == 3) then
 				if ST.burstCount >= trigger then ST.burstCount = 0 end
 				core.Solve(now)
@@ -1047,16 +1255,22 @@ function core.Step(now)
 				ST.napV = v
 				ST.napZoom = core.GetCameraZoomSafe()
 				ST.napNext = now + KF.napPing
+				DIAG.lastReason = "nap"
+				DiagLog("ENTER NAP pin=" .. tostring(a.id))
 				return
 			end
 		else
+			DIAG.readsClamped = DIAG.readsClamped + 1
 			ST.obs[a.id] = nil
 			ST.clampedStreak = (ST.clampedStreak or 0) + 1
+			if ST.clampedStreak >= 6 then DIAG.lastReason = format("clamped_streak(%d)", ST.clampedStreak) end
 			if ST.camOn then
 				ST.needReselect = true
 				if ST.clampedStreak >= 4 then
 					ST.camOn = false
 					ST.clampedStreak = 0
+					DIAG.rescans = DIAG.rescans + 1
+					DiagLog("RESCAN clampedStreak=4")
 					core.ChooseVisible(now)
 				elseif ST.clampedStreak == 2 then
 					local dtCam = now - (ST.camT or now)
@@ -1072,6 +1286,7 @@ function core.Step(now)
 end
 
 function core.Tick(_, elapsed)
+	DIAG.lastFrameMs = elapsed * 1000
 	POS.elapsed = (POS.elapsed or 0) + elapsed
 	local tick = (POS.phase == 3 and POS.stopAt == 0) and KF.tickNap or KF.tickActive
 	if tick > 0 and POS.elapsed < tick then return end
