@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 14
+local VERSION = 15
 local ENABLED = true
 local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
@@ -125,6 +125,7 @@ if reg.kf == nil then
 		["napNext"] = 0,
 		["trail"] = {},
 		["headingT"] = 0,
+		["lastZoom"] = nil,
 		["saved"] = nil,
 		["lastError"] = nil,
 	}
@@ -643,6 +644,83 @@ function core.SameAnchorSet(a, b)
 	return true
 end
 
+function core.BuildRescanList(pool)
+	local list = {}
+	if pool == nil or #pool == 0 then return list end
+	if ST.camYaw == nil then
+		for i = 1, #pool do list[i] = pool[i] end
+		return list
+	end
+	local rx, ry, rz
+	if ST.on then
+		rx, ry, rz = ST.s[1], ST.s[2], ST.s[3]
+	else
+		rx, ry, rz = core.Center(POS.instID)
+	end
+	local camYaw = ST.camYaw
+	local fwd, secBest, rest = {}, {}, {}
+	for i = 1, #pool do
+		local a = pool[i]
+		local dx, dy, dz = a.x - rx, a.y - ry, a.z - rz
+		local dh = math.sqrt(dx * dx + dy * dy)
+		local el = dz / math.max(1, dh)
+		local az = math.atan2(dy, dx)
+		local da = math.abs(math.atan2(math.sin(az - camYaw), math.cos(az - camYaw)))
+		local sec = math.floor(((az + math.pi) / (2 * math.pi)) * 16) % 16 + 1
+		local curBest = secBest[sec]
+		if curBest == nil or el < curBest.el then
+			secBest[sec] = {["a"] = a, ["el"] = el}
+		end
+		if da <= 1.40 then
+			fwd[#fwd + 1] = {["a"] = a, ["el"] = el, ["da"] = da}
+		else
+			rest[#rest + 1] = a
+		end
+	end
+	table.sort(fwd, function(a, b)
+		if math.abs(a.el - b.el) > 0.015 then return a.el < b.el end
+		return a.da < b.da
+	end)
+	local secList = {}
+	local order = {1, 9, 5, 13, 3, 11, 7, 15, 2, 10, 6, 14, 4, 12, 8, 16}
+	for i = 1, 16 do
+		local item = secBest[order[i]]
+		if item ~= nil then secList[#secList + 1] = item.a end
+	end
+	local seen = {}
+	local fi, si = 1, 1
+	while fi <= #fwd or si <= #secList do
+		local added = 0
+		while fi <= #fwd and added < 3 do
+			local a = fwd[fi].a
+			fi = fi + 1
+			if not seen[a.key] then
+				seen[a.key] = true
+				list[#list + 1] = a
+				added = added + 1
+			end
+		end
+		local sAdded = 0
+		while si <= #secList and sAdded < 2 do
+			local a = secList[si]
+			si = si + 1
+			if not seen[a.key] then
+				seen[a.key] = true
+				list[#list + 1] = a
+				sAdded = sAdded + 1
+			end
+		end
+	end
+	for i = 1, #rest do
+		local a = rest[i]
+		if not seen[a.key] then
+			seen[a.key] = true
+			list[#list + 1] = a
+		end
+	end
+	return list
+end
+
 function core.ChooseVisible(now)
 	local pool = ST.pool
 	if pool == nil or #pool == 0 then core.BuildPool() end
@@ -659,15 +737,13 @@ function core.ChooseVisible(now)
 		return
 	end
 	if not ST.camOn then
-		for i = 1, #pool do list[i] = pool[i] end
-		ST.anchors = list
+		ST.anchors = core.BuildRescanList(pool)
 		ST.cur = 0
 		return
 	end
 	local cx0, cy0, f, w, h = core.CameraMetrics()
 	if cx0 == nil then
-		for i = 1, #pool do list[i] = pool[i] end
-		ST.anchors = list
+		ST.anchors = core.BuildRescanList(pool)
 		ST.cur = 0
 		return
 	end
@@ -688,23 +764,31 @@ function core.ChooseVisible(now)
 		end
 	end
 	if #vis >= KF.bootMin then
-		local function TakeExtreme(cmp)
+		local topSafe = h * 0.90
+		local function TakeExtreme(cmp, pred)
 			local best = nil
 			for i = 1, #vis do
 				local c = vis[i]
-				if not c.taken and (best == nil or cmp(c, best)) then best = c end
+				if not c.taken and (pred == nil or pred(c)) and (best == nil or cmp(c, best)) then best = c end
+			end
+			if best == nil and pred ~= nil then
+				for i = 1, #vis do
+					local c = vis[i]
+					if not c.taken and (best == nil or cmp(c, best)) then best = c end
+				end
 			end
 			if best ~= nil then
 				best.taken = true
 				list[#list + 1] = best.a
 			end
 		end
+		local function BelowTop(c) return c.v < topSafe end
 		TakeExtreme(function(a, b) return a.df < b.df end)
-		TakeExtreme(function(a, b) return a.u < b.u end)
-		TakeExtreme(function(a, b) return a.u > b.u end)
 		TakeExtreme(function(a, b) return a.v < b.v end)
-		TakeExtreme(function(a, b) return a.v > b.v end)
-		TakeExtreme(function(a, b) return a.df < b.df end)
+		TakeExtreme(function(a, b) return a.u < b.u end, BelowTop)
+		TakeExtreme(function(a, b) return a.u > b.u end, BelowTop)
+		TakeExtreme(function(a, b) return a.v < b.v end)
+		TakeExtreme(function(a, b) return a.v > b.v end, BelowTop)
 		for i = 1, #vis do
 			if #list >= KF.rotation then break end
 			if not vis[i].taken then
@@ -722,8 +806,9 @@ function core.ChooseVisible(now)
 		list[#list + 1] = vis[i].a
 		seen[vis[i].a.key] = true
 	end
-	for i = 1, #pool do
-		if not seen[pool[i].key] then list[#list + 1] = pool[i] end
+	local fallback = core.BuildRescanList(pool)
+	for i = 1, #fallback do
+		if not seen[fallback[i].key] then list[#list + 1] = fallback[i] end
 	end
 	ST.anchors = list
 	ST.cur = 0
@@ -731,21 +816,39 @@ end
 
 function core.PrioritizeNear(targetA)
 	if ST.camOn or ST.pool == nil or #ST.pool == 0 then return end
-	local cx, cy = core.Center(POS.instID)
+	local cx, cy, cz
+	if ST.on then
+		cx, cy, cz = ST.s[1], ST.s[2], ST.s[3]
+	else
+		cx, cy, cz = core.Center(POS.instID)
+	end
 	local baseAz = math.atan2(targetA.y - cy, targetA.x - cx)
 	local near, far = {}, {}
 	for i = 1, #ST.pool do
 		local a = ST.pool[i]
-		local d = math.abs(math.atan2(math.sin(a.az - baseAz), math.cos(a.az - baseAz)))
-		if d <= 1.35 then
-			near[#near + 1] = a
-		else
-			far[#far + 1] = a
+		if a.key ~= targetA.key then
+			local dx, dy, dz = a.x - cx, a.y - cy, a.z - cz
+			local az = math.atan2(dy, dx)
+			local d = math.abs(math.atan2(math.sin(az - baseAz), math.cos(az - baseAz)))
+			if d <= 1.35 then
+				local dh = math.sqrt(dx * dx + dy * dy)
+				near[#near + 1] = {["a"] = a, ["el"] = dz / math.max(1, dh), ["d"] = d}
+			else
+				far[#far + 1] = a
+			end
 		end
 	end
-	if #near < KF.bootMin then return end
+	if #near < KF.bootMin - 1 then return end
+	table.sort(near, function(a, b)
+		if math.abs(a.el - b.el) > 0.015 then return a.el < b.el end
+		return a.d < b.d
+	end)
 	local list = {}
-	for i = 1, #near do list[#list + 1] = near[i] end
+	for i = 1, #near do
+		list[#list + 1] = near[i].a
+		if i == 6 then list[#list + 1] = targetA end
+	end
+	if #near < 6 then list[#list + 1] = targetA end
 	for i = 1, #far do list[#list + 1] = far[i] end
 	ST.anchors = list
 	ST.cur = 0
@@ -766,6 +869,7 @@ function core.UpdateHeading(now)
 		if #trail > 0 then wipe(trail) end
 		return
 	end
+	if (ST.rms or 0) > 0.70 then return end
 	local s = ST.s
 	local n = #trail
 	if n == 0 or now - trail[n][1] >= 0.015 then
@@ -858,6 +962,7 @@ function core.Restart(now)
 	ST.trail = ST.trail or {}
 	wipe(ST.trail)
 	ST.headingT = 0
+	ST.lastZoom = nil
 	POS.phase = 1
 	POS.fix.valid = false
 	POS.fix.confirmed = false
@@ -1031,11 +1136,13 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 		ST.jumpX, ST.jumpY = nil, nil
 	end
 	local fastSpin = not isTeleport and (math.abs(wyaw or 0) > 2.2 or (rms > 0.60 and math.abs(wyaw or 0) > 0.40))
+	local noisyStep = not isTeleport and wasCamOn and rms > 0.55 and dist > 2.0
+	local damped = fastSpin or noisyStep
 	ST.camYaw, ST.camPitch = yaw, pitch
 	ST.camWyaw = wyaw or 0
 	ST.camT = now
 	ST.camOn = true
-	if fastSpin and ST.confirmed then
+	if damped and ST.confirmed then
 		local cap = math.max(2.5, (spd + 3) * dt)
 		local stepD = dist > cap and (cap / dist) or 1.0
 		local alpha = 0.30 * stepD
@@ -1111,13 +1218,13 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 	ST.rms = rms
 	ST.rejects = 0
 	DIAG.solvesOk = DIAG.solvesOk + 1
-	DIAG.lastReason = fastSpin and "ok_spin_damped" or (isTeleport and "ok_teleport" or "ok")
+	DIAG.lastReason = damped and "ok_spin_damped" or (isTeleport and "ok_teleport" or "ok")
 	DIAG.lastN = n
 	DIAG.lastRms = rms
 	DIAG.lastDist = dist
 	core.Publish(now)
 	local hdgStr = POS.fix.heading ~= nil and format("%.1f", math.deg(POS.fix.heading)) or "-"
-	DiagLog(format("SOLVE %s n=%d rms=%.2fpx pos=(%.1f,%.1f,%.1f) d=%.1fyd yaw=%.1f wy=%.2f hdg=%s mov=%s", fastSpin and "SPIN" or (isTeleport and "TP" or "OK"), n, rms, s[1], s[2], s[3], dist, math.deg(yaw), wyaw or 0, hdgStr, tostring(POS.moving)))
+	DiagLog(format("SOLVE %s n=%d rms=%.2fpx pos=(%.1f,%.1f,%.1f) d=%.1fyd yaw=%.1f wy=%.2f hdg=%s mov=%s", damped and "SPIN" or (isTeleport and "TP" or "OK"), n, rms, s[1], s[2], s[3], dist, math.deg(yaw), wyaw or 0, hdgStr, tostring(POS.moving)))
 	local yawDiff = math.abs(math.atan2(math.sin(yaw - (ST.selectYaw or yaw)), math.cos(yaw - (ST.selectYaw or yaw))))
 	local pitchDiff = math.abs(pitch - (ST.selectPitch or pitch))
 	local selectAge = now - (ST.selectT or 0)
@@ -1129,7 +1236,7 @@ end
 function core.Solve(now)
 	local cx0, cy0, f, _, h, fov = core.CameraMetrics()
 	if cx0 == nil then return false end
-	local maxAge = ST.camOn and KF.obsAge or KF.bootAge
+	local maxAge = ST.camOn and KF.obsAge or (POS.moving and 0.18 or KF.bootAge)
 	local list, n, tRef = core.obsList, 0, 0
 	for id, r in pairs(ST.obs) do
 		if now - r.t > maxAge then
@@ -1156,7 +1263,7 @@ function core.Solve(now)
 		end
 		n = KF.rotation
 	end
-	if n >= 5 and ST.camOn then
+	if n >= 5 and (ST.camOn or POS.moving) then
 		local k = 0
 		for i = 1, n do
 			if tRef - list[i].t <= 0.095 then
@@ -1418,6 +1525,12 @@ function core.Step(now)
 		if not clamped then
 			DIAG.readsOk = DIAG.readsOk + 1
 			ST.clampedStreak = 0
+			local curZoom = core.GetCameraZoomSafe()
+			if ST.lastZoom ~= nil and math.abs(curZoom - ST.lastZoom) > 1.2 then
+				wipe(ST.obs)
+				ST.burstCount = 0
+			end
+			ST.lastZoom = curZoom
 			local firstHit = not ST.camOn and next(ST.obs) == nil
 			local r = ST.obs[a.key]
 			if r == nil then
@@ -1462,6 +1575,9 @@ function core.Step(now)
 					ST.camT = now
 					core.ChooseVisible(now)
 				end
+			elseif ST.on and ST.camYaw ~= nil and ST.clampedStreak >= 48 then
+				ST.clampedStreak = 0
+				ST.cur = 0
 			end
 		end
 	end
@@ -1718,6 +1834,7 @@ function impl.Stop()
 	ST.waiting = false
 	if ST.trail ~= nil then wipe(ST.trail) end
 	ST.headingT = 0
+	ST.lastZoom = nil
 	POS.fix.valid = false
 	POS.fix.confirmed = false
 	POS.fix.headingTime = 0
