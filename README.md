@@ -20,8 +20,7 @@ MapUtils extends the World of Warcraft world map, zone map, and minimap with dun
 
 - Dungeon and raid maps on the world map, with a floor selector for multi-level instances and only the current wing's floors.
 - Boss, quest, quest item, entrance, and floor transition pins on dungeon maps, with optional gold and silver dragon frames for elite and rare bosses.
-- Your own position and the positions of group members inside dungeons and raids, shared with group members who also use MapUtils, AzerothCompendium, or GuildHelper.
-- A group list on the dungeon map with a follow mode, and a minimap view inside the dungeon map.
+- A minimap view inside the dungeon map.
 
 ### Map icons
 
@@ -96,7 +95,7 @@ Settings are saved account-wide.
 
 ## Compatibility
 
-MapUtils steps aside where other addons already handle a feature: MoveAny and similar addons move and scale the map, Leatrix Maps reveals unexplored areas, and Questie shows quest givers. AzerothCompendium and GuildHelper share dungeon map settings and group positions with MapUtils.
+MapUtils steps aside where other addons already handle a feature: MoveAny and similar addons move and scale the map, Leatrix Maps reveals unexplored areas, and Questie shows quest givers. AzerothCompendium shares dungeon map settings with MapUtils.
 
 ## Localization
 

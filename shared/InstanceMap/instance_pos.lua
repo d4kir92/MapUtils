@@ -1,5 +1,6 @@
 local addonName, D4 = ...
-local VERSION = 6
+local VERSION = 7
+local ENABLED = false
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
 local TRACK = Enum and Enum.SuperTrackingType or {}
 local ARROW_SIZE = 24
@@ -1041,7 +1042,7 @@ local function EnsureFrames()
 end
 
 function impl.IsAvailable()
-	return C_SuperTrack ~= nil and C_SuperTrack.SetSuperTrackedMapPin ~= nil and C_Navigation ~= nil and C_Navigation.GetDistance ~= nil and reg.data ~= nil
+	return ENABLED and C_SuperTrack ~= nil and C_SuperTrack.SetSuperTrackedMapPin ~= nil and C_Navigation ~= nil and C_Navigation.GetDistance ~= nil and reg.data ~= nil
 end
 
 function impl.Start(instID)
@@ -1152,7 +1153,7 @@ end
 
 function impl.GetLive(ownerKey, instID, enabled)
 	local curInst = GetCurrentInstanceID()
-	if curInst == nil or instID == nil or curInst ~= instID or enabled == false then
+	if not ENABLED or curInst == nil or instID == nil or curInst ~= instID or enabled == false then
 		impl.Release(ownerKey)
 		return nil
 	end
@@ -1711,7 +1712,7 @@ function grp.CollectDirect(instID, out)
 end
 
 function impl.CollectGroupMembers(instID, out)
-	if instID == nil or grp.GetChannel() == nil then return 0 end
+	if not ENABLED or instID == nil or grp.GetChannel() == nil then return 0 end
 	local now = GetTime()
 	wipe(grpSeen)
 	local n = grp.CollectDirect(instID, out)
@@ -1758,6 +1759,7 @@ function impl.CollectGroupMembers(instID, out)
 end
 
 function impl.NotifyGroupWatch(instID)
+	if not ENABLED then return end
 	grp.EnsureEventFrame()
 	grp.NotifyWatch(instID)
 end
@@ -2481,6 +2483,10 @@ local function CreateGroupListRow(list)
 end
 
 local function UpdateGroupList(list, force)
+	if not ENABLED then
+		list:Hide()
+		return
+	end
 	local now = GetTime()
 	if not force and list.updatedAt ~= nil and now - list.updatedAt < 0.5 then return end
 	list.updatedAt = now
