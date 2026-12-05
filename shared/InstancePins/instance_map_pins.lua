@@ -35,11 +35,13 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.448, 0.363, 247209}, -- Elder Shaman Bloodmane
         {"level", 0.850, 0.302, 900004003, true},
         {"level", 0.655, 0.675, 900004005},
+        {"questend", 0.440, 0.430, 92066}, -- The Twin Bears
     },
     [900004005] = {
         {"boss", 0.559, 0.348, 247207}, -- Blackmaw Behemoth
         {"level", 0.363, 0.765, 900004004, true},
         {"level", 0.652, 0.330, 900004006},
+        {"questend", 0.480, 0.500, 92066}, -- The Twin Bears
     },
     [900004006] = {
         {"boss", 0.638, 0.587, 247234}, -- Varrox Bleakhoof
