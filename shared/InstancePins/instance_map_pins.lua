@@ -402,6 +402,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.240, 0.457, 8443},
     },
     [242] = { -- Blackrock Depths - Detention Block
+        {"boss", 0.489, 0.582, 16059}, -- Theldren
         {"entrance", 0.333, 0.791},
         {"level", 0.655, 0.294, 243, true},
         {"boss", 0.494, 0.567, 9025},
@@ -418,10 +419,7 @@ Addon.INSTANCEMAPPINS = {
         {"entrance", 0.050, 0.080},
         {"level", 0.125, 0.080, 251},
         {"boss", 0.275, 0.190, 9219}, -- Spirestone Butcher
-        {"boss", 0.350, 0.190, 9218}, -- Spirestone Battle Lord
-        {"boss", 0.425, 0.190, 9217}, -- Spirestone Lord Magus
         {"boss", 0.500, 0.190, 9596}, -- Bannok Grimaxe
-        {"boss", 0.575, 0.190, 10376}, -- Crystal Fang
         {"boss", 0.050, 0.300, 9718}, -- Ghok Bashguud
         {"boss", 0.125, 0.300, 9816}, -- Pyroguard Emberseer
         {"boss", 0.200, 0.300, 10264}, -- Solakar Flamewreath
@@ -548,6 +546,8 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.242, 0.784, 12201},
     },
     [243] = { -- Blackrock Depths - Shadowforge City
+        {"boss", 0.537, 0.684, 9443}, -- Dark Keeper Pelver
+        {"boss", 0.594, 0.659, 9476}, -- Watchman Doomgrip
         {"level", 0.595, 0.547, 242},
         {"boss", 0.607, 0.673, 9041},
         {"boss", 0.369, 0.650, 8983},
@@ -563,11 +563,14 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.505, 0.354, 8923},
     },
     [251] = { -- Blackrock Spire - Skitterweb Tunnels
+        {"boss", 0.544, 0.750, 10376}, -- Crystal Fang
         {"level", 0.125, 0.080, 252},
         {"boss", 0.553, 0.693, 9236}, -- Shadow Hunter Vosh'gajin
         {"boss", 0.621, 0.741, 10596}, -- Mother Smolderweb
     },
     [252] = { -- Blackrock Spire - Hordemar City
+        {"boss", 0.392, 0.610, 9218}, -- Spirestone Battle Lord
+        {"boss", 0.398, 0.618, 9217}, -- Spirestone Lord Magus
         {"level", 0.125, 0.080, 253},
         {"boss", 0.387, 0.590, 9196}, -- Highlord Omokk
     },
@@ -612,6 +615,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.319, 0.259, 11501},
     },
     [236] = { -- Dire Maul - Capital Gardens
+        {"boss", 0.389, 0.809, 14308}, -- Ferra
         {"entrance", 0.935, 0.721},
         {"entrance", 0.936, 0.510},
         {"level", 0.270, 0.190, 237},
@@ -638,6 +642,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.437, 0.477, 11490},
     },
     [240] = { -- Dire Maul - The Shrine of Eldretharr
+        {"boss", 0.576, 0.699, 14349}, -- Pimgib
         {"entrance", 0.281, 0.555},
         {"level", 0.633, 0.844, 239, true},
         {"boss", 0.554, 0.269, 11492},
