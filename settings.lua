@@ -1016,6 +1016,8 @@ local function HandleSlash(args)
 		MapUtils:PrintInstancePositionStatus()
 	elseif (sub == "insttest" or sub == "instprobe") and MapUtils.ShowInstancePosProbe ~= nil then
 		MapUtils:ShowInstancePosProbe()
+	elseif sub == "instrec" and MapUtils.ToggleInstancePosRecord ~= nil then
+		MapUtils:ToggleInstancePosRecord()
 	elseif (sub == "instmon" or sub == "instdebug") and MapUtils.ToggleInstancePosMonitor ~= nil then
 		MapUtils:ToggleInstancePosMonitor()
 	elseif sub == "instcal" and MapUtils.ToggleInstanceCalibration ~= nil then

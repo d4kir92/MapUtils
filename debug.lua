@@ -1142,6 +1142,25 @@ function MapUtils:PrintTaintReport()
 	self:ShowCopyWindow("MapUtils taint report", table.concat(header, "\n"))
 end
 
+function MapUtils:MakeReadOnlyEditBox(eb)
+	eb:SetScript("OnTextChanged", function(sel, userInput)
+		if userInput and sel.roText ~= nil and sel:GetText() ~= sel.roText then
+			sel:SetText(sel.roText)
+			sel:ClearFocus()
+		end
+	end)
+	eb:SetScript("OnKeyDown", function(sel, key)
+		if key == "C" and IsControlKeyDown() then
+			C_Timer.After(0, function() sel:ClearFocus() end)
+		end
+	end)
+end
+
+function MapUtils:SetReadOnlyText(eb, text)
+	eb.roText = text
+	eb:SetText(text)
+end
+
 function MapUtils:ShowCopyWindow(title, text)
 	local win = MapUtils.copyWindow
 	if win == nil then
@@ -1165,13 +1184,14 @@ function MapUtils:ShowCopyWindow(title, text)
 		win.EditBox:SetFontObject(ChatFontNormal)
 		win.EditBox:SetSize(500, 370)
 		win.EditBox:SetScript("OnEscapePressed", function(sel) sel:ClearFocus() end)
+		MapUtils:MakeReadOnlyEditBox(win.EditBox)
 		win.SF:SetScrollChild(win.EditBox)
 		win.SF:SetScript("OnMouseDown", function() win.EditBox:SetFocus() end)
 		MapUtils.copyWindow = win
 	end
 
 	if win.TitleText ~= nil then win.TitleText:SetText(title) end
-	win.EditBox:SetText(text)
+	MapUtils:SetReadOnlyText(win.EditBox, text)
 	win:Show()
 	win.EditBox:SetFocus()
 	win.EditBox:HighlightText()
@@ -1760,7 +1780,7 @@ function InstProbe.UpdateWindow(statusText, selectAll)
 	if win == nil then return end
 	if statusText ~= nil and win.Status ~= nil then win.Status:SetText(statusText) end
 	local body = table.concat(InstProbe.lines, "\n")
-	win.EditBox:SetText(body)
+	MapUtils:SetReadOnlyText(win.EditBox, body)
 	if selectAll then
 		win.EditBox:SetFocus()
 		win.EditBox:HighlightText()
@@ -1858,8 +1878,14 @@ function InstProbe.EnsureWindow()
 		win.EditBox:HighlightText()
 	end)
 
+	local recBtn = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+	recBtn:SetSize(96, 22)
+	recBtn:SetPoint("LEFT", selBtn, "RIGHT", 6, 0)
+	recBtn:SetText("Record 20s")
+	recBtn:SetScript("OnClick", function() InstProbe.ToggleRecord() end)
+
 	local status = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	status:SetPoint("LEFT", selBtn, "RIGHT", 10, 0)
+	status:SetPoint("LEFT", recBtn, "RIGHT", 10, 0)
 	status:SetPoint("RIGHT", win, "RIGHT", -16, 0)
 	status:SetJustifyH("LEFT")
 	status:SetText("Ready")
@@ -1875,6 +1901,7 @@ function InstProbe.EnsureWindow()
 	win.EditBox:SetFontObject(ChatFontNormal)
 	win.EditBox:SetSize(620, 420)
 	win.EditBox:SetScript("OnEscapePressed", function(sel) sel:ClearFocus() end)
+	MapUtils:MakeReadOnlyEditBox(win.EditBox)
 	win.SF:SetScrollChild(win.EditBox)
 	win.SF:SetScript("OnMouseDown", function() win.EditBox:SetFocus() end)
 
@@ -1891,6 +1918,7 @@ function InstProbe.EnsureWindow()
 end
 
 function InstProbe.Start(append)
+	if InstProbe.recording then InstProbe.StopRecord("aborted by probe") end
 	local win = InstProbe.EnsureWindow()
 	win:Show()
 	if InstProbe.running then
@@ -1923,6 +1951,166 @@ end
 
 function MapUtils:ShowInstancePosProbe()
 	InstProbe.Start(false)
+end
+
+InstProbe.recDuration = 20
+
+function InstProbe.RecCVar(name)
+	local ok, v = pcall(function()
+		if C_CVar ~= nil and C_CVar.GetCVar ~= nil then return C_CVar.GetCVar(name) end
+		if GetCVar ~= nil then return GetCVar(name) end
+		return nil
+	end)
+	if not ok or InstProbe.IsSecret(v) then return "?" end
+	return tostring(v)
+end
+
+function InstProbe.RecFlag(fn, ...)
+	if type(fn) ~= "function" then return "?" end
+	local ok, v = pcall(fn, ...)
+	if not ok or InstProbe.IsSecret(v) then return "?" end
+	return v and "1" or "0"
+end
+
+function InstProbe.RecNum(fn, ...)
+	if type(fn) ~= "function" then return -1 end
+	local ok, v = pcall(fn, ...)
+	if not ok or InstProbe.IsSecret(v) or type(v) ~= "number" or v ~= v then return -1 end
+	return v
+end
+
+function InstProbe.RecSample(reg, now)
+	local diag = reg.kf.diag
+	local rec = diag.rec
+	if rec == nil or #rec >= 12000 then return end
+	local p, kf = reg.pos or {}, reg.kf
+	local s = kf.s or {0, 0, 0, 0, 0}
+	rec[#rec + 1] = format("%.3f F %.3f %.2f %s %s %s %s %s %s %s %d %s %s %s %.3f %.3f %.3f %.3f", now - (diag.recT0 or now), InstProbe.RecNum(GetCameraZoom), InstProbe.RecNum(GetUnitSpeed, "player"), InstProbe.RecFlag(IsFalling), InstProbe.RecFlag(IsSwimming), InstProbe.RecFlag(IsIndoors), InstProbe.RecFlag(IsMouselooking), InstProbe.RecFlag(IsMouseButtonDown, "LeftButton"), InstProbe.RecFlag(IsMouseButtonDown, "RightButton"), p.moving and "1" or "0", p.phase or -1, kf.on and "1" or "0", kf.confirmed and "1" or "0", kf.camOn and "1" or "0", s[1] or 0, s[2] or 0, s[3] or 0, kf.rms or -1)
+end
+
+function InstProbe.RecUpdate(_, elapsed)
+	if not InstProbe.recording then return end
+	local reg = _G["D4_InstancePos"]
+	local now = GetTime()
+	if type(reg) ~= "table" or reg.kf == nil or reg.kf.diag == nil or reg.kf.diag.rec == nil then
+		InstProbe.StopRecord("recorder lost")
+		return
+	end
+	if now >= (InstProbe.recEnd or 0) then
+		InstProbe.StopRecord("done")
+		return
+	end
+	InstProbe.recNextF = (InstProbe.recNextF or 0) - elapsed
+	if InstProbe.recNextF <= 0 then
+		InstProbe.recNextF = 0.05
+		InstProbe.RecSample(reg, now)
+	end
+end
+
+function InstProbe.StartRecord()
+	local win = InstProbe.EnsureWindow()
+	if InstProbe.running then
+		InstProbe.running = false
+		if InstProbe.driver ~= nil then InstProbe.driver:Hide() end
+		InstProbe.RestoreState()
+	end
+	local reg = _G["D4_InstancePos"]
+	wipe(InstProbe.lines)
+	if type(reg) ~= "table" or reg.kf == nil or reg.kf.diag == nil or reg.impl == nil then
+		InstProbe.Add("InstancePos not loaded")
+		win:Show()
+		InstProbe.UpdateWindow("Record failed", false)
+		return
+	end
+	local diag = reg.kf.diag
+	local okI, instID = pcall(function() return select(8, GetInstanceInfo()) end)
+	if not okI or InstProbe.IsSecret(instID) or type(instID) ~= "number" then instID = nil end
+	InstProbe.recLeased = false
+	if not (reg.pos ~= nil and reg.pos.active) and instID ~= nil and reg.impl.Request ~= nil then
+		pcall(reg.impl.Request, "_MapUtilsRecord", instID)
+		InstProbe.recLeased = true
+	end
+	local Add = InstProbe.Add
+	local Call = InstProbe.Call
+	Add("=== MapUtils Instance Position Recording ===")
+	Add(format("Time: %s | Addon: %s | Build: %s", date("%Y-%m-%d %H:%M:%S"), tostring(MapUtils:GetAddonVersion()), Call(GetBuildInfo)))
+	Add("GetInstanceInfo: " .. Call(GetInstanceInfo))
+	Add(format("InstancePos: ver=%s active=%s phase=%s inst=%s leased=%s", tostring(reg.version), tostring(reg.pos and reg.pos.active), tostring(reg.pos and reg.pos.phase), tostring(reg.pos and reg.pos.instID), tostring(InstProbe.recLeased)))
+	Add("CameraMetrics(cx0,cy0,f,w,h,fov): " .. Call(reg.impl.CameraMetrics) .. " fScale=" .. InstProbe.Fmt(reg.kf.fScale))
+	Add("Screen: uiScale=" .. InstProbe.Method(UIParent, "GetEffectiveScale") .. " world=" .. InstProbe.Method(WorldFrame, "GetSize") .. " phys=" .. Call(GetPhysicalScreenSize))
+	local cvars = {"cameraFov", "cameraDistanceMaxZoomFactor", "cameraSmoothStyle", "cameraSmoothTrackingStyle", "cameraPivot", "cameraPivotDXMax", "cameraPivotDYMin", "cameraIndirectVisibility", "cameraIndirectOffset", "cameraWaterCollision", "cameraHeightIgnoreStandState", "cameraZoomSpeed", "cameraReduceUnexpectedMovement", "cameraTerrainTilt", "cameraBobbing", "test_cameraOverShoulder", "test_cameraDynamicPitch", "test_cameraHeadMovementStrength", "test_cameraTargetFocusEnemyEnable", "CameraKeepCharacterCentered"}
+	local cv = {}
+	for i = 1, #cvars do cv[i] = cvars[i] .. "=" .. InstProbe.RecCVar(cvars[i]) end
+	Add("CVars: " .. table.concat(cv, " "))
+	Add("Legend: R t key u v zoom waitFrames stale | C t key u v (clamped) | I t key (invalid) | U t tRef keys (solve input) | D t key (dropped)")
+	Add("Legend: S t n mode rms camX camY camZ yaw pitch wyaw zoom rawX rawY rawZ | P t reason x y z vx vy | V t visible pool | K t fScale fov | M t moving | W t wake | L t log")
+	Add("Legend: F t zoom speed falling swim indoors mouselook lmb rmb moving phase on confirmed camOn x y z rms")
+	diag.recAnchors = {}
+	diag.recT0 = GetTime()
+	diag.rec = {}
+	InstProbe.recording = true
+	InstProbe.recEnd = GetTime() + InstProbe.recDuration
+	InstProbe.recNextF = 0
+	if InstProbe.recDriver == nil then
+		local drv = CreateFrame("Frame")
+		drv:SetScript("OnUpdate", InstProbe.RecUpdate)
+		InstProbe.recDriver = drv
+	end
+	InstProbe.recDriver:Show()
+	win:Hide()
+	MapUtils:INFO(format("Instance position recording started (%ds). Walk the stairs, turn and zoom the camera. /maputils instrec stops early.", InstProbe.recDuration))
+end
+
+function InstProbe.StopRecord(reason)
+	if not InstProbe.recording then return end
+	InstProbe.recording = false
+	if InstProbe.recDriver ~= nil then InstProbe.recDriver:Hide() end
+	local reg = _G["D4_InstancePos"]
+	local rec, anchors = nil, nil
+	if type(reg) == "table" and reg.kf ~= nil and reg.kf.diag ~= nil then
+		local diag = reg.kf.diag
+		rec, anchors = diag.rec, diag.recAnchors
+		diag.rec = nil
+		diag.recAnchors = nil
+	end
+	if InstProbe.recLeased and type(reg) == "table" and reg.impl ~= nil and reg.impl.Release ~= nil then pcall(reg.impl.Release, "_MapUtilsRecord") end
+	InstProbe.recLeased = false
+	local Add = InstProbe.Add
+	Add("Stop: " .. tostring(reason))
+	Add("")
+	Add("[ANCHORS] key kind id x y z")
+	if anchors ~= nil then
+		local keys = {}
+		for k in pairs(anchors) do keys[#keys + 1] = k end
+		table.sort(keys)
+		for i = 1, #keys do
+			local a = anchors[keys[i]]
+			Add(format("A %d %d %d %.3f %.3f %.3f", a.key, a.kind, a.id, a.x, a.y, a.z))
+		end
+	end
+	Add("")
+	Add("[EVENTS] " .. tostring(rec and #rec or 0))
+	if rec ~= nil then
+		for i = 1, #rec do Add(rec[i]) end
+	end
+	Add("")
+	Add("=== END RECORDING ===")
+	local win = InstProbe.EnsureWindow()
+	win:Show()
+	InstProbe.UpdateWindow(format("Recording %s (%d lines) - Select All + Ctrl+C", tostring(reason), #InstProbe.lines), true)
+	MapUtils:INFO("Instance position recording finished: " .. tostring(reason))
+end
+
+function InstProbe.ToggleRecord()
+	if InstProbe.recording then
+		InstProbe.StopRecord("stopped")
+	else
+		InstProbe.StartRecord()
+	end
+end
+
+function MapUtils:ToggleInstancePosRecord()
+	InstProbe.ToggleRecord()
 end
 
 local InstMon = {
@@ -2013,7 +2201,7 @@ function InstMon.Refresh()
 	if win == nil or not win:IsShown() or InstMon.paused then return end
 	local text, visState = InstMon.BuildReport()
 	if win.Status ~= nil then win.Status:SetText(visState or "") end
-	if win.EditBox:HasFocus() ~= true then win.EditBox:SetText(text) end
+	if win.EditBox:HasFocus() ~= true then MapUtils:SetReadOnlyText(win.EditBox, text) end
 end
 
 function InstMon.EnsureWindow()
@@ -2063,7 +2251,7 @@ function InstMon.EnsureWindow()
 		InstMon.paused = true
 		pauseBtn:SetText("Resume")
 		local text = InstMon.BuildReport()
-		win.EditBox:SetText(text)
+		MapUtils:SetReadOnlyText(win.EditBox, text)
 		win.EditBox:SetFocus()
 		win.EditBox:HighlightText()
 	end)
@@ -2085,6 +2273,7 @@ function InstMon.EnsureWindow()
 	win.EditBox:SetFontObject(ChatFontNormal)
 	win.EditBox:SetSize(460, 420)
 	win.EditBox:SetScript("OnEscapePressed", function(sel) sel:ClearFocus() end)
+	MapUtils:MakeReadOnlyEditBox(win.EditBox)
 	win.SF:SetScrollChild(win.EditBox)
 	win.SF:SetScript("OnMouseDown", function() win.EditBox:SetFocus() end)
 
