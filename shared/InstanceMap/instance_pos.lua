@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 15
+local VERSION = 16
 local ENABLED = true
 local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
@@ -126,6 +126,8 @@ if reg.kf == nil then
 		["trail"] = {},
 		["headingT"] = 0,
 		["lastZoom"] = nil,
+		["rescanRejects"] = 0,
+		["rescanWraps"] = 0,
 		["saved"] = nil,
 		["lastError"] = nil,
 	}
@@ -829,26 +831,42 @@ function core.PrioritizeNear(targetA)
 		if a.key ~= targetA.key then
 			local dx, dy, dz = a.x - cx, a.y - cy, a.z - cz
 			local az = math.atan2(dy, dx)
-			local d = math.abs(math.atan2(math.sin(az - baseAz), math.cos(az - baseAz)))
-			if d <= 1.35 then
+			local da = math.atan2(math.sin(az - baseAz), math.cos(az - baseAz))
+			if math.abs(da) <= 1.35 then
 				local dh = math.sqrt(dx * dx + dy * dy)
-				near[#near + 1] = {["a"] = a, ["el"] = dz / math.max(1, dh), ["d"] = d}
+				near[#near + 1] = {["a"] = a, ["el"] = dz / math.max(1, dh), ["da"] = da, ["dh"] = dh, ["taken"] = false}
 			else
 				far[#far + 1] = a
 			end
 		end
 	end
 	if #near < KF.bootMin - 1 then return end
+	local list = {}
+	local function Take(cmp)
+		local best = nil
+		for i = 1, #near do
+			local c = near[i]
+			if not c.taken and (best == nil or cmp(c, best)) then best = c end
+		end
+		if best ~= nil then
+			best.taken = true
+			list[#list + 1] = best.a
+		end
+	end
+	Take(function(a, b) return a.dh < b.dh end)
+	Take(function(a, b) return a.el < b.el end)
+	Take(function(a, b) return a.da < b.da end)
+	Take(function(a, b) return a.da > b.da end)
+	Take(function(a, b) return a.el < b.el end)
+	Take(function(a, b) return a.dh < b.dh end)
+	list[#list + 1] = targetA
 	table.sort(near, function(a, b)
 		if math.abs(a.el - b.el) > 0.015 then return a.el < b.el end
-		return a.d < b.d
+		return math.abs(a.da) < math.abs(b.da)
 	end)
-	local list = {}
 	for i = 1, #near do
-		list[#list + 1] = near[i].a
-		if i == 6 then list[#list + 1] = targetA end
+		if not near[i].taken then list[#list + 1] = near[i].a end
 	end
-	if #near < 6 then list[#list + 1] = targetA end
 	for i = 1, #far do list[#list + 1] = far[i] end
 	ST.anchors = list
 	ST.cur = 0
@@ -963,6 +981,8 @@ function core.Restart(now)
 	wipe(ST.trail)
 	ST.headingT = 0
 	ST.lastZoom = nil
+	ST.rescanRejects = 0
+	ST.rescanWraps = 0
 	POS.phase = 1
 	POS.fix.valid = false
 	POS.fix.confirmed = false
@@ -1068,6 +1088,14 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 		DIAG.jumpsRejected = DIAG.jumpsRejected + 1
 		DIAG.lastReason = format("out_of_bounds(%.0f,%.0f)", px, py)
 		DiagLog(format("REJECT OOB n=%d rms=%.2fpx pos=(%.1f,%.1f,%.1f)", n, rms, px, py, pz))
+		if not ST.camOn then
+			ST.rescanRejects = (ST.rescanRejects or 0) + 1
+			if ST.rescanRejects >= 4 then
+				ST.rescanRejects = 0
+				wipe(ST.obs)
+				core.ChooseVisible(now)
+			end
+		end
 		return false
 	end
 	local wasCamOn = ST.camOn
@@ -1105,6 +1133,12 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 	local spd = core.GetPlayerSpeedSafe()
 	local dx, dy, dz = px - s[1], py - s[2], pz - s[3]
 	local dist = math.sqrt(dx * dx + dy * dy)
+	if ST.confirmed and not wasCamOn and n < 4 and (dist > 12 or POS.moving) then
+		DIAG.jumpsRejected = DIAG.jumpsRejected + 1
+		DIAG.lastReason = format("n3_rescan(%.0fyd)", dist)
+		DiagLog(format("REJECT N3RESCAN dist=%.1fyd rms=%.2fpx mov=%s", dist, rms, tostring(POS.moving)))
+		return false
+	end
 	local maxStep = math.max(50, (spd + 15) * dt)
 	local isTeleport = false
 	if ST.confirmed and dist > maxStep then
@@ -1113,6 +1147,14 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 		if not cleanTeleport then
 			DIAG.lastReason = format("jump_noisy(%.0fyd,rms=%.2f)", dist, rms)
 			DiagLog(format("REJECT JUMP noisy n=%d dist=%.1fyd max=%.1fyd rms=%.2fpx", n, dist, maxStep, rms))
+			if not wasCamOn then
+				ST.rescanRejects = (ST.rescanRejects or 0) + 1
+				if ST.rescanRejects >= 4 then
+					ST.rescanRejects = 0
+					wipe(ST.obs)
+					core.ChooseVisible(now)
+				end
+			end
 			return false
 		end
 		local coherent = ST.jumpX ~= nil and (now - (ST.jumpT or 0)) < 1.5 and math.sqrt((px - ST.jumpX) ^ 2 + (py - ST.jumpY) ^ 2) < 25
@@ -1217,6 +1259,8 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 	ST.seen = now
 	ST.rms = rms
 	ST.rejects = 0
+	ST.rescanRejects = 0
+	ST.rescanWraps = 0
 	DIAG.solvesOk = DIAG.solvesOk + 1
 	DIAG.lastReason = damped and "ok_spin_damped" or (isTeleport and "ok_teleport" or "ok")
 	DIAG.lastN = n
@@ -1344,7 +1388,7 @@ function core.Solve(now)
 			return false
 		end
 		local x0, y0, z0
-		if ST.on and now - (ST.seen or 0) < 5.0 then
+		if ST.on then
 			x0, y0, z0 = ST.s[1], ST.s[2], ST.s[3]
 		else
 			x0, y0, z0 = core.Center(POS.instID)
@@ -1366,13 +1410,34 @@ function core.Solve(now)
 		if pitch0 > 1.3 then pitch0 = 1.3 end
 		if pitch0 < -1.3 then pitch0 = -1.3 end
 		local offsets = {0, 1.0, -1.0, 3.14159}
+		local restartMode = (not ST.camOn and solveMode == 3) and 1 or solveMode
+		local restartPrior = ST.confirmed and {
+			["x"] = x0,
+			["y"] = y0,
+			["z"] = z0,
+			["wxy"] = 0.01,
+			["wz"] = 0.05,
+		} or nil
 		local bestRms = 1e18
 		for oi = 1, #offsets do
-			local tx, ty, tz, tyaw, tpitch, trms, tw = core.FitPnP(list, n, x0, y0, z0, yaw0 + offsets[oi], pitch0, cx0, cy0, f, tRef, solveMode, 0, nil)
+			local tx, ty, tz, tyaw, tpitch, trms, tw = core.FitPnP(list, n, x0, y0, z0, yaw0 + offsets[oi], pitch0, cx0, cy0, f, tRef, restartMode, 0, restartPrior)
 			if tx ~= nil and trms < bestRms then
 				cx, cy, cz, yaw, pitch, rms, wyaw = tx, ty, tz, tyaw, tpitch, trms, tw
+				solveMode = restartMode
 				bestRms = trms
 				if bestRms <= 1.0 then break end
+			end
+		end
+		if (cx == nil or rms > limit) and restartPrior ~= nil and n >= 5 then
+			local freeMode = POS.moving and 1 or 0
+			for oi = 1, #offsets do
+				local tx, ty, tz, tyaw, tpitch, trms, tw = core.FitPnP(list, n, x0, y0, z0, yaw0 + offsets[oi], pitch0, cx0, cy0, f, tRef, freeMode, 0, nil)
+				if tx ~= nil and trms < bestRms then
+					cx, cy, cz, yaw, pitch, rms, wyaw = tx, ty, tz, tyaw, tpitch, trms, tw
+					solveMode = freeMode
+					bestRms = trms
+					if bestRms <= 1.0 then break end
+				end
 			end
 		end
 	end
@@ -1545,7 +1610,7 @@ function core.Step(now)
 				if ST.burstCount >= trigger then ST.burstCount = 0 end
 				core.Solve(now)
 			end
-			if ST.confirmed and not POS.moving and now - ST.still >= KF.napAfter then
+			if ST.confirmed and ST.camOn and not POS.moving and now - ST.still >= KF.napAfter then
 				POS.phase = 3
 				ST.napAnchor = a
 				ST.napU = u
@@ -1577,7 +1642,8 @@ function core.Step(now)
 				end
 			elseif ST.on and ST.camYaw ~= nil and ST.clampedStreak >= 48 then
 				ST.clampedStreak = 0
-				ST.cur = 0
+				ST.rescanWraps = (ST.rescanWraps or 0) + 1
+				if ST.rescanWraps % 2 == 1 then ST.cur = 0 end
 			end
 		end
 	end
@@ -1871,11 +1937,11 @@ function impl.Release(ownerKey)
 end
 
 function impl.Get()
-	if not POS.active or not ST.on or not ST.confirmed or ST.rejects >= KF.doubt then return nil end
+	if not POS.active or not ST.on or not ST.confirmed then return nil end
 	local now = GetTime()
 	local s = ST.s
 	local ahead = 0
-	if POS.moving then ahead = math.max(0, math.min(now - ST.t, KF.extrapolate)) end
+	if POS.moving and ST.camOn and ST.rejects == 0 then ahead = math.max(0, math.min(now - ST.t, KF.extrapolate)) end
 	return s[1] + s[4] * ahead, s[2] + s[5] * ahead, s[3], POS.fix.heading, now - ST.seen, core.Std(), POS.phase
 end
 
@@ -1917,7 +1983,7 @@ function impl.GetLive(ownerKey, instID, enabled)
 		usedTrilateration = true
 		impl.Request(ownerKey, curInst)
 		local fx, fy, fz, fhead, fage = impl.Get()
-		if fx ~= nil and fage ~= nil and fage <= POS_MAX_AGE then
+		if fx ~= nil then
 			wx, wy, wz, heading, age = fx, fy, fz, fhead, fage
 		end
 	end
@@ -1936,7 +2002,7 @@ function impl.GetLive(ownerKey, instID, enabled)
 			showArrow = true
 		elseif usedTrilateration then
 			local ht = POS.fix.headingTime or 0
-			if ht > 0 and ht >= POS.motionSince and (now - ht) <= KF.headingMaxAge then
+			if ht > 0 and ht >= POS.motionSince and (now - ht) <= KF.headingMaxAge and (age == nil or age <= 1.5) then
 				showArrow = true
 			end
 		end
@@ -2193,8 +2259,8 @@ function grp.ShareTick(now)
 		grp.StopSharing()
 		return
 	end
-	local wx, wy, wz, facing, _, showArrow = impl.GetLive(GROUP_LEASE, curInst, true)
-	if wx == nil or wy == nil then return end
+	local wx, wy, wz, facing, age, showArrow = impl.GetLive(GROUP_LEASE, curInst, true)
+	if wx == nil or wy == nil or (age ~= nil and age > POS_MAX_AGE) then return end
 	local isRaid = grp.IsRaidSize()
 	local minGap = isRaid and 2.5 or 1.2
 	local idleGap = isRaid and 10.0 or 6.0

@@ -1955,10 +1955,8 @@ function InstMon.BuildReport()
 		visState = "HIDDEN: no fix yet (" .. lastReason .. ")"
 	elseif not kf.confirmed then
 		visState = format("HIDDEN: unconfirmed ok=%d (%s)", kf.ok or 0, lastReason)
-	elseif (kf.rejects or 0) >= 8 then
-		visState = format("HIDDEN: rejects=%d >= 8 (%s)", kf.rejects or 0, lastReason)
-	elseif age > 5.0 then
-		visState = format("HIDDEN: age=%.1fs > 5.0s (%s)", age, lastReason)
+	elseif age > 2.0 or (kf.rejects or 0) >= 8 then
+		visState = format("SHOWN (HOLDING age=%.1fs rej=%d: %s)", age, kf.rejects or 0, lastReason)
 	else
 		visState = format("SHOWN (age=%.2fs, rms=%.2fpx)", age, kf.rms or 0)
 	end
