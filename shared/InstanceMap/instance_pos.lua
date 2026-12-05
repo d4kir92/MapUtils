@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 16
+local VERSION = 17
 local ENABLED = true
 local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
@@ -1177,8 +1177,9 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 		ST.jumpStrikes = 0
 		ST.jumpX, ST.jumpY = nil, nil
 	end
-	local fastSpin = not isTeleport and (math.abs(wyaw or 0) > 2.2 or (rms > 0.60 and math.abs(wyaw or 0) > 0.40))
-	local noisyStep = not isTeleport and wasCamOn and rms > 0.55 and dist > 2.0
+	local recovering = not wasCamOn or dt > 0.8
+	local fastSpin = not isTeleport and not (recovering and n >= 4 and rms <= 1.2) and (math.abs(wyaw or 0) > 2.2 or (rms > 0.60 and math.abs(wyaw or 0) > 0.40))
+	local noisyStep = not isTeleport and not recovering and rms > 0.55 and dist > 2.0
 	local damped = fastSpin or noisyStep
 	ST.camYaw, ST.camPitch = yaw, pitch
 	ST.camWyaw = wyaw or 0
@@ -1206,9 +1207,13 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 			s[4], s[5] = 0, 0
 		end
 		s[1], s[2], s[3] = nx, ny, nz
-		ST.camX = s[1] - zoom * cp * cya
-		ST.camY = s[2] - zoom * cp * sya
-		ST.camZ = s[3] - zoom * sp
+		if rms <= 1.0 and n >= 5 then
+			ST.camX, ST.camY, ST.camZ = cx, cy, cz
+		else
+			ST.camX = s[1] - zoom * cp * cya
+			ST.camY = s[2] - zoom * cp * sya
+			ST.camZ = s[3] - zoom * sp
+		end
 	else
 		ST.camX, ST.camY, ST.camZ = cx, cy, cz
 		if isTeleport then
@@ -1216,9 +1221,9 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 			if ST.trail ~= nil then wipe(ST.trail) end
 			ST.headingT = 0
 		elseif POS.moving then
-			local tauPos = dist > 15 and 0.03 or 0.06
+			local tauPos = (recovering or dist > 15) and 0.03 or 0.06
 			local alpha = math.min(0.85, dt / (tauPos + dt))
-			local stepCap = math.max(3.5, (spd + 5) * dt * 1.5)
+			local stepCap = math.max(3.5, (spd + 5) * math.min(dt, 4.0) * 1.5)
 			local scale = (alpha * dist > stepCap and dist > 0.01) and (stepCap / dist) or alpha
 			local nx = s[1] + scale * dx
 			local ny = s[2] + scale * dy
@@ -1606,7 +1611,7 @@ function core.Step(now)
 			ST.burstCount = (ST.burstCount or 0) + 1
 			if firstHit then core.PrioritizeNear(a) end
 			local trigger = ST.camOn and math.min(#ST.anchors, 5) or 4
-			if ST.burstCount >= trigger or (not ST.camOn and ST.burstCount == 3) then
+			if ST.burstCount >= trigger or (not ST.camOn and (not ST.confirmed or not POS.moving) and ST.burstCount == 3) then
 				if ST.burstCount >= trigger then ST.burstCount = 0 end
 				core.Solve(now)
 			end
