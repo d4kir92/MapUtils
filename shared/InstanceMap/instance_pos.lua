@@ -1,6 +1,6 @@
 local addonName, D4 = ...
-local VERSION = 7
-local ENABLED = false
+local VERSION = 9
+local ENABLED = true
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
 local TRACK = Enum and Enum.SuperTrackingType or {}
 local ARROW_SIZE = 24
@@ -9,41 +9,29 @@ local GROUP_PREFIX = "D4InstPos"
 local GROUP_LEASE = "_D4GroupShare"
 local TEX_POINTER = "Interface\\AddOns\\" .. addonName .. "\\shared\\InstanceMap\\player_pointer.blp"
 local KF = {
-	["noise"] = 0.8,
-	["accel"] = 6,
-	["climb"] = 1.2,
-	["creep"] = 0.05,
-	["gate"] = 16,
-	["fresh"] = 2.5,
-	["vmax"] = 14,
 	["vcap"] = 40,
-	["runSpeed"] = 7,
-	["answerWait"] = 0.6,
-	["settleMin"] = 0.08,
-	["settleMax"] = 0.4,
-	["settleInit"] = 0.2,
-	["hopFast"] = 0.03,
-	["hopIdle"] = 0.12,
 	["rotation"] = 6,
-	["bootMin"] = 5,
-	["bootAge"] = 2.5,
-	["bootRes"] = 6,
-	["confirmAfter"] = 3,
-	["confirmStd"] = 4,
-	["dropStd"] = 30,
-	["loseAfter"] = 4,
-	["refuseAfter"] = 2,
-	["silentAfter"] = 8,
-	["napAfter"] = 1.5,
-	["napPing"] = 1.0,
-	["napRotate"] = 3,
-	["doubt"] = 2,
-	["tickActive"] = 0.02,
-	["tickNap"] = 0.25,
+	["bootMin"] = 3,
+	["obsAge"] = 0.25,
+	["bootAge"] = 0.60,
+	["maxPxRms"] = 2.5,
+	["confirmPx"] = 1.0,
+	["confirmAfter"] = 2,
+	["maxJump"] = 80,
+	["jumpStrikes"] = 3,
+	["loseAfter"] = 6,
+	["refuseAfter"] = 3,
+	["silentAfter"] = 10,
+	["napAfter"] = 1.0,
+	["napPing"] = 0.20,
+	["napShiftPx"] = 1.5,
+	["doubt"] = 3,
+	["tickActive"] = 0,
+	["tickNap"] = 0.15,
 	["arrowDelay"] = 0.5,
 	["headingSpeed"] = 1.2,
 	["headingMaxAge"] = 2.5,
-	["extrapolate"] = 0.25,
+	["extrapolate"] = 0.20,
 }
 local reg = _G["D4_InstancePos"]
 if reg == nil then
@@ -140,14 +128,17 @@ if reg.kf == nil then
 end
 local ST = reg.kf
 local core = {
-	["aug"] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-	["m9"] = {0, 0, 0, 0, 0, 0, 0, 0, 0},
-	["b3"] = {0, 0, 0},
-	["inv9"] = {0, 0, 0, 0, 0, 0, 0, 0, 0},
-	["J9"] = {0, 0, 0, 0, 0, 0, 0, 0, 0},
-	["ph"] = {0, 0, 0, 0, 0},
-	["cand"] = {},
-	["bootList"] = {},
+	["A"] = {},
+	["M"] = {},
+	["aug"] = {},
+	["g"] = {0, 0, 0, 0, 0, 0},
+	["ju"] = {0, 0, 0, 0, 0, 0},
+	["jv"] = {0, 0, 0, 0, 0, 0},
+	["p"] = {0, 0, 0, 0, 0, 0},
+	["pTry"] = {0, 0, 0, 0, 0, 0},
+	["dp"] = {0, 0, 0, 0, 0, 0},
+	["obsList"] = {},
+	["visList"] = {},
 	["ids"] = {},
 	["idsFor"] = nil,
 	["markerAlpha"] = {
@@ -155,6 +146,11 @@ local core = {
 		["InRange"] = 1.0,
 	},
 }
+for i = 1, 36 do
+	core.A[i] = 0
+	core.M[i] = 0
+end
+for i = 1, 42 do core.aug[i] = 0 end
 local impl = {}
 
 local function IsSecret(v)
@@ -187,131 +183,252 @@ local function ExtractArtKey(artKey)
 	return s
 end
 
-function core.Solve3(m, b)
-	local g = core.aug
-	for r = 0, 2 do
-		g[r * 4 + 1] = m[r * 3 + 1]
-		g[r * 4 + 2] = m[r * 3 + 2]
-		g[r * 4 + 3] = m[r * 3 + 3]
-		g[r * 4 + 4] = b[r + 1]
+function core.SolveN(A, g, n, out)
+	local aug = core.aug
+	local cols = n + 1
+	for r = 0, n - 1 do
+		local ra = r * n
+		local rg = r * cols
+		for c = 1, n do
+			aug[rg + c] = A[ra + c]
+		end
+		aug[rg + cols] = g[r + 1]
 	end
-	for c = 1, 3 do
-		local pivRow, pivAbs = c, math.abs(g[(c - 1) * 4 + c])
-		for r = c + 1, 3 do
-			local v = math.abs(g[(r - 1) * 4 + c])
+	for c = 1, n do
+		local pivRow, pivAbs = c, math.abs(aug[(c - 1) * cols + c])
+		for r = c + 1, n do
+			local v = math.abs(aug[(r - 1) * cols + c])
 			if v > pivAbs then
 				pivRow = r
 				pivAbs = v
 			end
 		end
-		if pivAbs < 1e-12 then return nil end
+		if pivAbs < 1e-16 then return false end
 		if pivRow ~= c then
-			for k = 1, 4 do
-				local i, j = (c - 1) * 4 + k, (pivRow - 1) * 4 + k
-				g[i], g[j] = g[j], g[i]
+			local r1, r2 = (c - 1) * cols, (pivRow - 1) * cols
+			for k = 1, cols do
+				aug[r1 + k], aug[r2 + k] = aug[r2 + k], aug[r1 + k]
 			end
 		end
-		local piv = g[(c - 1) * 4 + c]
-		for r = 1, 3 do
+		local r1 = (c - 1) * cols
+		local piv = aug[r1 + c]
+		for r = 1, n do
 			if r ~= c then
-				local f = g[(r - 1) * 4 + c] / piv
-				if f ~= 0 then
-					for k = c, 4 do
-						g[(r - 1) * 4 + k] = g[(r - 1) * 4 + k] - f * g[(c - 1) * 4 + k]
+				local r2 = (r - 1) * cols
+				local fac = aug[r2 + c] / piv
+				if fac ~= 0 then
+					for k = c, cols do
+						aug[r2 + k] = aug[r2 + k] - fac * aug[r1 + k]
 					end
 				end
 			end
 		end
 	end
-	local x, y, z = g[4] / g[1], g[8] / g[6], g[12] / g[11]
-	if x ~= x or y ~= y or z ~= z then return nil end
-	return x, y, z
-end
-
-function core.Invert3(m, out)
-	local b = core.b3
-	for col = 1, 3 do
-		b[1], b[2], b[3] = 0, 0, 0
-		b[col] = 1
-		local x, y, z = core.Solve3(m, b)
-		if x == nil then return false end
-		out[col] = x
-		out[3 + col] = y
-		out[6 + col] = z
+	for i = 1, n do
+		local v = aug[(i - 1) * cols + cols] / aug[(i - 1) * cols + i]
+		if v ~= v or math.abs(v) > 1e12 then return false end
+		out[i] = v
 	end
 	return true
 end
 
-function core.Span(x, y, z, a)
-	local dx, dy, dz = x - a.x, y - a.y, z - a.z
-	return math.sqrt(dx * dx + dy * dy + dz * dz), dx, dy, dz
+function core.GetCameraFov()
+	local raw = nil
+	if C_CVar ~= nil and C_CVar.GetCVar ~= nil then
+		local ok, v = pcall(C_CVar.GetCVar, "cameraFov")
+		if ok then raw = v end
+	elseif GetCVar ~= nil then
+		local ok, v = pcall(GetCVar, "cameraFov")
+		if ok then raw = v end
+	end
+	local fov = tonumber(raw)
+	if fov == nil or fov < 40 or fov > 120 then fov = 90 end
+	return fov
 end
 
-function core.Normal(list, n, x, y, z)
-	local m, b = core.m9, core.b3
-	for i = 1, 9 do m[i] = 0 end
-	b[1], b[2], b[3] = 0, 0, 0
+function core.CameraMetrics()
+	if GetScreenWidth == nil or GetScreenHeight == nil then return nil end
+	local w, h = GetScreenWidth(), GetScreenHeight()
+	if IsSecret(w) or IsSecret(h) or type(w) ~= "number" or type(h) ~= "number" or w <= 10 or h <= 10 then return nil end
+	local fov = core.GetCameraFov()
+	local f = nil
+	if ST.fScale ~= nil and ST.fScaleFov == fov then
+		f = h * ST.fScale
+	else
+		local vfovRad = math.rad(fov * 0.6)
+		f = h / (2 * math.tan(vfovRad * 0.5))
+	end
+	return w * 0.5, h * 0.5, f, w, h, fov
+end
+
+function core.GetCameraZoomSafe()
+	if GetCameraZoom == nil then return 0 end
+	local ok, z = pcall(GetCameraZoom)
+	if not ok or IsSecret(z) or type(z) ~= "number" or z ~= z or z < 0 then return 0 end
+	return z
+end
+
+function core.ProjectPoint(cx, cy, cz, yaw, pitch, cx0, cy0, f, x, y, z)
+	local cp, sp = math.cos(pitch), math.sin(pitch)
+	local cya, sya = math.cos(yaw), math.sin(yaw)
+	local dx, dy, dz = x - cx, y - cy, z - cz
+	local df = dx * cp * cya + dy * cp * sya + dz * sp
+	if df <= 5 then return nil, nil, df end
+	local dr = dx * sya - dy * cya
+	local du = -dx * sp * cya - dy * sp * sya + dz * cp
+	return cx0 + f * dr / df, cy0 + f * du / df, df
+end
+
+function core.EvalCost(list, n, p, cx0, cy0, fUse, tRef, mode, prior)
+	local cx, cy, cz, yaw0, pitch = p[1], p[2], p[3], p[4], p[5]
+	local wyaw = mode == 1 and p[6] or 0
+	local cp, sp = math.cos(pitch), math.sin(pitch)
 	local cost = 0
 	for i = 1, n do
 		local r = list[i]
-		local len, dx, dy, dz = core.Span(x, y, z, r.a)
-		if len > 1e-6 then
-			local jx, jy, jz = dx / len, dy / len, dz / len
-			local e = len - r.d
-			cost = cost + e * e
-			m[1] = m[1] + jx * jx
-			m[2] = m[2] + jx * jy
-			m[3] = m[3] + jx * jz
-			m[5] = m[5] + jy * jy
-			m[6] = m[6] + jy * jz
-			m[9] = m[9] + jz * jz
-			b[1] = b[1] - jx * e
-			b[2] = b[2] - jy * e
-			b[3] = b[3] - jz * e
-		end
+		local a = r.a
+		local yaw = wyaw ~= 0 and (yaw0 + wyaw * (r.t - tRef)) or yaw0
+		local cya, sya = math.cos(yaw), math.sin(yaw)
+		local fx, fy, fz = cp * cya, cp * sya, sp
+		local rx, ry = sya, -cya
+		local ux, uy, uz = -sp * cya, -sp * sya, cp
+		local dx, dy, dz = a.x - cx, a.y - cy, a.z - cz
+		local df = dx * fx + dy * fy + dz * fz
+		if df <= 5 then return nil end
+		local inv = fUse / df
+		local eu = (cx0 + (dx * rx + dy * ry) * inv) - r.u
+		local ev = (cy0 + (dx * ux + dy * uy + dz * uz) * inv) - r.v
+		cost = cost + eu * eu + ev * ev
 	end
-	m[4], m[7], m[8] = m[2], m[3], m[6]
+	if prior ~= nil then
+		local wx, wz = prior.wxy, prior.wz
+		local dpx, dpy, dpz = cx - prior.x, cy - prior.y, cz - prior.z
+		cost = cost + wx * (dpx * dpx + dpy * dpy) + wz * dpz * dpz
+	end
 	return cost
 end
 
-function core.Cost(list, n, x, y, z)
+function core.AccumNormal(list, n, p, cx0, cy0, fUse, tRef, mode, prior)
+	local dim = mode == 0 and 5 or 6
+	local A, g, ju, jv = core.A, core.g, core.ju, core.jv
+	for i = 1, dim * dim do A[i] = 0 end
+	for i = 1, dim do g[i] = 0 end
+	local cx, cy, cz, yaw0, pitch = p[1], p[2], p[3], p[4], p[5]
+	local wyaw = mode == 1 and p[6] or 0
+	local cp, sp = math.cos(pitch), math.sin(pitch)
 	local cost = 0
 	for i = 1, n do
-		local e = core.Span(x, y, z, list[i].a) - list[i].d
-		cost = cost + e * e
+		local r = list[i]
+		local a = r.a
+		local dt = r.t - tRef
+		local yaw = wyaw ~= 0 and (yaw0 + wyaw * dt) or yaw0
+		local cya, sya = math.cos(yaw), math.sin(yaw)
+		local fx, fy, fz = cp * cya, cp * sya, sp
+		local rx, ry = sya, -cya
+		local ux, uy, uz = -sp * cya, -sp * sya, cp
+		local dx, dy, dz = a.x - cx, a.y - cy, a.z - cz
+		local df = dx * fx + dy * fy + dz * fz
+		if df <= 5 then return nil end
+		local dr = dx * rx + dy * ry
+		local du = dx * ux + dy * uy + dz * uz
+		local inv = 1 / df
+		local su = fUse * dr * inv
+		local sv = fUse * du * inv
+		local eu = (cx0 + su) - r.u
+		local ev = (cy0 + sv) - r.v
+		cost = cost + eu * eu + ev * ev
+		local drYaw = cp * df - sp * du
+		ju[1] = (-fUse * rx + su * fx) * inv
+		ju[2] = (-fUse * ry + su * fy) * inv
+		ju[3] = (su * fz) * inv
+		ju[4] = (fUse * drYaw + su * cp * dr) * inv
+		ju[5] = (-su * du) * inv
+		jv[1] = (-fUse * ux + sv * fx) * inv
+		jv[2] = (-fUse * uy + sv * fy) * inv
+		jv[3] = (-fUse * uz + sv * fz) * inv
+		jv[4] = (fUse * sp * dr + sv * cp * dr) * inv
+		jv[5] = (-fUse * df - sv * du) * inv
+		if mode == 1 then
+			ju[6] = ju[4] * dt
+			jv[6] = jv[4] * dt
+		elseif mode == 2 then
+			ju[6] = dr * inv
+			jv[6] = du * inv
+		end
+		for aIdx = 1, dim do
+			local jua, jva = ju[aIdx], jv[aIdx]
+			g[aIdx] = g[aIdx] - (jua * eu + jva * ev)
+			local row = (aIdx - 1) * dim
+			for bIdx = aIdx, dim do
+				A[row + bIdx] = A[row + bIdx] + jua * ju[bIdx] + jva * jv[bIdx]
+			end
+		end
+	end
+	for aIdx = 1, dim do
+		local row = (aIdx - 1) * dim
+		for bIdx = 1, aIdx - 1 do
+			A[row + bIdx] = A[(bIdx - 1) * dim + aIdx]
+		end
+	end
+	if prior ~= nil then
+		local wx, wz = prior.wxy, prior.wz
+		A[1] = A[1] + wx
+		A[dim + 2] = A[dim + 2] + wx
+		A[2 * dim + 3] = A[2 * dim + 3] + wz
+		g[1] = g[1] - wx * (cx - prior.x)
+		g[2] = g[2] - wx * (cy - prior.y)
+		g[3] = g[3] - wz * (cz - prior.z)
+		local dpx, dpy, dpz = cx - prior.x, cy - prior.y, cz - prior.z
+		cost = cost + wx * (dpx * dpx + dpy * dpy) + wz * dpz * dpz
 	end
 	return cost
 end
 
-function core.Fit(list, n, x, y, z)
-	local lambda = 1e-3
-	local m, b = core.m9, core.b3
-	local cost = core.Normal(list, n, x, y, z)
-	for _ = 1, 40 do
-		local d1, d5, d9 = m[1], m[5], m[9]
-		local g1, g2, g3 = b[1], b[2], b[3]
-		local tr = (d1 + d5 + d9) / 3
+function core.FitPnP(list, n, cx, cy, cz, yaw, pitch, cx0, cy0, fInit, tRef, mode, p6Init, prior)
+	local dim = mode == 0 and 5 or 6
+	local p, pTry, dp, A, M, g = core.p, core.pTry, core.dp, core.A, core.M, core.g
+	p[1], p[2], p[3], p[4], p[5] = cx, cy, cz, yaw, pitch
+	p[6] = mode == 2 and fInit or (mode == 1 and (p6Init or 0) or 0)
+	local fCur = mode == 2 and p[6] or fInit
+	local cost = core.AccumNormal(list, n, p, cx0, cy0, fCur, tRef, mode, prior)
+	if cost == nil then return nil end
+	local lam = 1e-2
+	for _ = 1, 30 do
 		local moved = false
 		for _ = 1, 10 do
-			m[1], m[5], m[9] = d1 + lambda * tr, d5 + lambda * tr, d9 + lambda * tr
-			b[1], b[2], b[3] = g1, g2, g3
-			local sx, sy, sz = core.Solve3(m, b)
-			if sx == nil then return nil end
-			local nx, ny, nz = x + sx, y + sy, z + sz
-			local nc = core.Cost(list, n, nx, ny, nz)
-			if nc < cost then
-				x, y, z = nx, ny, nz
-				lambda = math.max(lambda * 0.2, 1e-7)
-				moved = sx * sx + sy * sy + sz * sz > 1e-6
-				break
+			for i = 1, dim * dim do M[i] = A[i] end
+			for d = 1, dim do
+				local idx = (d - 1) * dim + d
+				M[idx] = M[idx] + lam * math.max(A[idx], 1e-6)
 			end
-			lambda = lambda * 8
-			if lambda > 1e8 then break end
+			if core.SolveN(M, g, dim, dp) then
+				for d = 1, dim do pTry[d] = p[d] + dp[d] end
+				if dim == 5 then pTry[6] = 0 end
+				local fTry = mode == 2 and pTry[6] or fInit
+				local okRange = math.abs(pTry[5]) < 1.54 and fTry > 100 and fTry < 10000 and (mode ~= 1 or math.abs(pTry[6]) < 12)
+				local nc = okRange and core.EvalCost(list, n, pTry, cx0, cy0, fTry, tRef, mode, prior) or nil
+				if nc ~= nil and nc < cost then
+					local stepMag = dp[1] * dp[1] + dp[2] * dp[2] + dp[3] * dp[3] + 1e4 * (dp[4] * dp[4] + dp[5] * dp[5])
+					for d = 1, dim do p[d] = pTry[d] end
+					fCur = fTry
+					cost = nc
+					lam = math.max(lam * 0.25, 1e-8)
+					moved = stepMag > 1e-6
+					break
+				end
+			end
+			lam = lam * 8
+			if lam > 1e10 then break end
 		end
 		if not moved then break end
-		cost = core.Normal(list, n, x, y, z)
+		cost = core.AccumNormal(list, n, p, cx0, cy0, fCur, tRef, mode, prior)
+		if cost == nil then return nil end
 	end
-	return x, y, z, math.sqrt(core.Cost(list, n, x, y, z) / n)
+	if math.abs(p[1]) > 25000 or math.abs(p[2]) > 25000 or math.abs(p[3]) > 6000 then return nil end
+	local pixCost = core.EvalCost(list, n, p, cx0, cy0, fCur, tRef, mode, nil)
+	if pixCost == nil then return nil end
+	local rms = math.sqrt(pixCost / (2 * n))
+	return p[1], p[2], p[3], p[4], p[5], rms, p[6]
 end
 
 function core.FactionBit()
@@ -343,10 +460,14 @@ function core.Center(instID)
 	return sx / n, sy / n, 0
 end
 
-function core.Choose(px, py, pz)
-	local list = {}
-	ST.anchors = list
-	ST.cur = 0
+function core.BuildPool()
+	local pool = ST.pool
+	if pool == nil then
+		pool = {}
+		ST.pool = pool
+	else
+		wipe(pool)
+	end
 	local nodes = reg.data ~= nil and reg.data.nodes or nil
 	if nodes == nil then return end
 	local ids = core.ids
@@ -357,150 +478,139 @@ function core.Choose(px, py, pz)
 		core.idsFor = nodes
 	end
 	local own = core.FactionBit()
-	local cand, n = core.cand, 0
-	for pass = 1, 2 do
-		if pass == 1 or n < KF.rotation then
-			for i = 1, #ids do
-				local id = ids[i]
-				local node = nodes[id]
-				local nf = node[4] or 3
-				local mine = nf == 3 or nf == own
-				if not ST.refused[id] and (pass == 1) == mine then
-					local dx, dy, dz = px - node[1], py - node[2], pz - node[3]
-					local len = math.sqrt(dx * dx + dy * dy + dz * dz)
-					if len > 1 then
-						n = n + 1
-						local c = cand[n]
-						if c == nil then
-							c = {}
-							cand[n] = c
-						end
-						c.id, c.x, c.y, c.z = id, node[1], node[2], node[3]
-						c.ux, c.uy, c.uz = dx / len, dy / len, dz / len
-						c.taken = false
-					end
-				end
-			end
+	local cx, cy = core.Center(POS.instID)
+	local buckets = {{}, {}, {}, {}, {}, {}, {}, {}}
+	for i = 1, #ids do
+		local id = ids[i]
+		local node = nodes[id]
+		local nf = node[4] or 3
+		if not ST.refused[id] and (nf == 3 or nf == own) then
+			local ang = math.atan2(node[2] - cy, node[1] - cx)
+			local b = math.floor(((ang + math.pi) / (2 * math.pi)) * 8) % 8 + 1
+			local list = buckets[b]
+			list[#list + 1] = {
+				["id"] = id,
+				["x"] = node[1],
+				["y"] = node[2],
+				["z"] = node[3],
+				["az"] = ang,
+				["misses"] = 0,
+			}
 		end
 	end
-	local J, inv = core.J9, core.inv9
-	for i = 1, 9 do J[i] = 0 end
-	J[1], J[5], J[9] = 0.02, 0.02, 0.02
-	for _ = 1, math.min(KF.rotation, n) do
-		if not core.Invert3(J, inv) then break end
-		local pick, gain = nil, -1
-		for i = 1, n do
-			local c = cand[i]
-			if not c.taken then
-				local ux, uy, uz = c.ux, c.uy, c.uz
-				local g = ux * (inv[1] * ux + inv[2] * uy + inv[3] * uz) + uy * (inv[4] * ux + inv[5] * uy + inv[6] * uz) + uz * (inv[7] * ux + inv[8] * uy + inv[9] * uz)
-				if g > gain then
-					pick = c
-					gain = g
-				end
+	local order = {1, 5, 3, 7, 2, 6, 4, 8}
+	local idx = 1
+	local added = true
+	while added do
+		added = false
+		for oi = 1, 8 do
+			local b = buckets[order[oi]]
+			if b[idx] ~= nil then
+				pool[#pool + 1] = b[idx]
+				added = true
 			end
 		end
-		if pick == nil then break end
-		pick.taken = true
-		local ux, uy, uz = pick.ux, pick.uy, pick.uz
-		J[1] = J[1] + ux * ux
-		J[2] = J[2] + ux * uy
-		J[3] = J[3] + ux * uz
-		J[5] = J[5] + uy * uy
-		J[6] = J[6] + uy * uz
-		J[9] = J[9] + uz * uz
-		J[4], J[7], J[8] = J[2], J[3], J[6]
-		list[#list + 1] = {
-			["id"] = pick.id,
-			["x"] = pick.x,
-			["y"] = pick.y,
-			["z"] = pick.z,
-			["misses"] = 0,
-		}
+		idx = idx + 1
 	end
+end
+
+function core.ChooseVisible(now)
+	local pool = ST.pool
+	if pool == nil or #pool == 0 then core.BuildPool() end
+	pool = ST.pool
+	local list = {}
+	ST.anchors = list
+	ST.cur = 0
+	ST.selectT = now or GetTime()
+	ST.needReselect = false
+	if pool == nil or #pool == 0 then return end
+	if not ST.camOn then
+		for i = 1, #pool do list[i] = pool[i] end
+		return
+	end
+	local cx0, cy0, f, w, h = core.CameraMetrics()
+	if cx0 == nil then
+		for i = 1, #pool do list[i] = pool[i] end
+		return
+	end
+	local vis = core.visList
+	wipe(vis)
+	local marginU, marginV = w * 0.46, h * 0.46
+	for i = 1, #pool do
+		local a = pool[i]
+		local pu, pv, df = core.ProjectPoint(ST.camX, ST.camY, ST.camZ, ST.camYaw, ST.camPitch, cx0, cy0, f, a.x, a.y, a.z)
+		if pu ~= nil and math.abs(pu - cx0) < marginU and math.abs(pv - cy0) < marginV then
+			vis[#vis + 1] = {
+				["a"] = a,
+				["u"] = pu,
+				["v"] = pv,
+				["df"] = df,
+				["taken"] = false,
+			}
+		end
+	end
+	if #vis >= KF.bootMin then
+		local function TakeExtreme(cmp)
+			local best = nil
+			for i = 1, #vis do
+				local c = vis[i]
+				if not c.taken and (best == nil or cmp(c, best)) then best = c end
+			end
+			if best ~= nil then
+				best.taken = true
+				list[#list + 1] = best.a
+			end
+		end
+		TakeExtreme(function(a, b) return a.df < b.df end)
+		TakeExtreme(function(a, b) return a.u < b.u end)
+		TakeExtreme(function(a, b) return a.u > b.u end)
+		TakeExtreme(function(a, b) return a.v < b.v end)
+		TakeExtreme(function(a, b) return a.v > b.v end)
+		TakeExtreme(function(a, b) return a.df > b.df end)
+		for i = 1, #vis do
+			if #list >= KF.rotation then break end
+			if not vis[i].taken then
+				vis[i].taken = true
+				list[#list + 1] = vis[i].a
+			end
+		end
+		return
+	end
+	local seen = {}
+	for i = 1, #vis do
+		list[#list + 1] = vis[i].a
+		seen[vis[i].a.id] = true
+	end
+	for i = 1, #pool do
+		if not seen[pool[i].id] then list[#list + 1] = pool[i] end
+	end
+end
+
+function core.PrioritizeNear(targetA)
+	if ST.camOn or ST.pool == nil or #ST.pool == 0 then return end
+	local cx, cy = core.Center(POS.instID)
+	local baseAz = math.atan2(targetA.y - cy, targetA.x - cx)
+	local near, far = {}, {}
+	for i = 1, #ST.pool do
+		local a = ST.pool[i]
+		local d = math.abs(math.atan2(math.sin(a.az - baseAz), math.cos(a.az - baseAz)))
+		if d <= 1.35 then
+			near[#near + 1] = a
+		else
+			far[#far + 1] = a
+		end
+	end
+	if #near < KF.bootMin then return end
+	local list = {}
+	for i = 1, #near do list[#list + 1] = near[i] end
+	for i = 1, #far do list[#list + 1] = far[i] end
+	ST.anchors = list
+	ST.cur = 0
 end
 
 function core.Std()
-	local P = ST.P
-	return math.sqrt(math.max(0, P[1] + P[7]))
-end
-
-function core.Predict(now)
-	local dt = now - ST.t
-	if dt <= 0 then return end
-	ST.t = now
-	local s, P = ST.s, ST.P
-	if POS.moving then
-		s[1] = s[1] + s[4] * dt
-		s[2] = s[2] + s[5] * dt
-		for j = 1, 5 do
-			P[j] = P[j] + dt * P[15 + j]
-			P[5 + j] = P[5 + j] + dt * P[20 + j]
-		end
-		for i = 0, 4 do
-			local r = i * 5
-			P[r + 1] = P[r + 1] + dt * P[r + 4]
-			P[r + 2] = P[r + 2] + dt * P[r + 5]
-		end
-		local q = KF.accel * KF.accel
-		local q2, q3 = q * dt * dt * 0.5, q * dt * dt * dt / 3
-		P[1] = P[1] + q3
-		P[4] = P[4] + q2
-		P[16] = P[16] + q2
-		P[19] = P[19] + q * dt
-		P[7] = P[7] + q3
-		P[10] = P[10] + q2
-		P[22] = P[22] + q2
-		P[25] = P[25] + q * dt
-	end
-	local c = KF.creep * KF.creep * dt
-	P[1] = P[1] + c
-	P[7] = P[7] + c
-	P[13] = P[13] + KF.climb * KF.climb * dt
-end
-
-function core.Innov(a, v)
-	local s, P, ph = ST.s, ST.P, core.ph
-	local r, dx, dy, dz = core.Span(s[1], s[2], s[3], a)
-	if r < 1e-6 then return nil end
-	local hx, hy, hz = dx / r, dy / r, dz / r
-	for i = 1, 5 do
-		local o = (i - 1) * 5
-		ph[i] = P[o + 1] * hx + P[o + 2] * hy + P[o + 3] * hz
-	end
-	return v - r, hx * ph[1] + hy * ph[2] + hz * ph[3] + KF.noise * KF.noise
-end
-
-function core.Apply(e, S)
-	local s, P, ph = ST.s, ST.P, core.ph
-	for i = 1, 5 do
-		local k = ph[i] / S
-		s[i] = s[i] + k * e
-		local o = (i - 1) * 5
-		for j = 1, 5 do
-			P[o + j] = P[o + j] - k * ph[j]
-		end
-	end
-	if not POS.moving then
-		s[4], s[5] = 0, 0
-		return
-	end
-	local speed = math.sqrt(s[4] * s[4] + s[5] * s[5])
-	if speed > KF.vcap then
-		s[4] = s[4] * KF.vcap / speed
-		s[5] = s[5] * KF.vcap / speed
-	end
-end
-
-function core.StillVelocity()
-	local s, P = ST.s, ST.P
-	s[4], s[5] = 0, 0
-	for k = 1, 5 do
-		P[(k - 1) * 5 + 4] = 0
-		P[(k - 1) * 5 + 5] = 0
-		P[15 + k] = 0
-		P[20 + k] = 0
-	end
+	if not ST.on then return 999 end
+	return math.max(0.2, (ST.rms or 0) * 1.5)
 end
 
 function core.Publish(now)
@@ -510,7 +620,7 @@ function core.Publish(now)
 	f.x, f.y, f.z, f.zMed = s[1], s[2], s[3], s[3]
 	f.vx, f.vy = s[4], s[5]
 	f.time = ST.seen
-	f.residual = core.Std()
+	f.residual = ST.rms or 0
 	f.count = ST.ok
 	if POS.moving and math.sqrt(s[4] * s[4] + s[5] * s[5]) >= KF.headingSpeed then
 		f.heading = math.atan2(s[5], s[4])
@@ -528,9 +638,16 @@ end
 
 function core.Restart(now)
 	ST.on = false
+	ST.camOn = false
 	ST.confirmed = false
 	ST.ok = 0
 	ST.rejects = 0
+	ST.jumpStrikes = 0
+	ST.rms = 999
+	ST.burstCount = 0
+	ST.obs = ST.obs or {}
+	wipe(ST.obs)
+	ST.boot = ST.boot or {}
 	wipe(ST.boot)
 	POS.phase = 1
 	POS.fix.valid = false
@@ -539,83 +656,20 @@ function core.Restart(now)
 	ST.still = now
 end
 
-function core.Seed(list, n, x, y, z, rms, now)
-	core.Normal(list, n, x, y, z)
-	local cov = core.inv9
-	if not core.Invert3(core.m9, cov) then return false end
-	local s, P = ST.s, ST.P
-	local sig = math.max(rms, KF.noise)
-	local sig2 = sig * sig
-	for i = 1, 25 do P[i] = 0 end
-	for r = 1, 3 do
-		for c = 1, 3 do
-			P[(r - 1) * 5 + c] = cov[(r - 1) * 3 + c] * sig2
-		end
-	end
-	s[1], s[2], s[3], s[4], s[5] = x, y, z, 0, 0
-	if POS.moving then
-		P[19] = KF.runSpeed * KF.runSpeed
-		P[25] = KF.runSpeed * KF.runSpeed
-	end
-	ST.on = true
-	ST.t = now
-	ST.seen = now
-	ST.ok = 0
-	ST.rejects = 0
-	ST.confirmed = false
-	POS.phase = 2
-	wipe(ST.boot)
-	core.Choose(x, y, z)
-	core.Publish(now)
-	return true
-end
-
-function core.TryBoot(now)
-	local list, n = core.bootList, 0
-	local oldest, oldestT = nil, now
-	for id, r in pairs(ST.boot) do
-		if now - r.t > KF.bootAge then
-			ST.boot[id] = nil
-		else
-			n = n + 1
-			list[n] = r
-			if r.t < oldestT then
-				oldest = id
-				oldestT = r.t
-			end
-		end
-	end
-	if n < KF.bootMin then return false end
-	local cx, cy, cz = core.Center(POS.instID)
-	local x, y, z, rms = core.Fit(list, n, cx, cy, cz)
-	if x == nil then return false end
-	while rms > KF.bootRes and n > KF.bootMin do
-		local worst, worstErr = 1, -1
-		for i = 1, n do
-			local e = math.abs(core.Span(x, y, z, list[i].a) - list[i].d)
-			if e > worstErr then
-				worst = i
-				worstErr = e
-			end
-		end
-		ST.boot[list[worst].a.id] = nil
-		list[worst] = list[n]
-		n = n - 1
-		x, y, z, rms = core.Fit(list, n, x, y, z)
-		if x == nil then return false end
-	end
-	if rms > KF.bootRes then
-		if oldest ~= nil then ST.boot[oldest] = nil end
-		return false
-	end
-	return core.Seed(list, n, x, y, z, rms, now)
-end
-
-function core.Read()
-	local ok, d = pcall(C_Navigation.GetDistance)
-	if not ok or IsSecret(d) then return nil, true end
-	if type(d) ~= "number" or d <= 0 then return nil, false end
-	return d, false
+function core.ReadScreen()
+	if C_Navigation == nil or C_Navigation.GetFrame == nil then return nil, nil, false, true end
+	local okV, valid = pcall(C_Navigation.HasValidScreenPosition)
+	if not okV or IsSecret(valid) then return nil, nil, false, true end
+	if not valid then return nil, nil, false, false end
+	local okC, clamped = pcall(C_Navigation.WasClampedToScreen)
+	if not okC or IsSecret(clamped) then return nil, nil, false, true end
+	if clamped then return nil, nil, true, false end
+	local okF, nf = pcall(C_Navigation.GetFrame)
+	if not okF or nf == nil then return nil, nil, false, true end
+	local okP, u, v = pcall(nf.GetCenter, nf)
+	if not okP or IsSecret(u) or IsSecret(v) then return nil, nil, false, true end
+	if type(u) ~= "number" or type(v) ~= "number" or u ~= u or v ~= v then return nil, nil, false, false end
+	return u, v, false, false
 end
 
 function core.PinState(a)
@@ -631,16 +685,34 @@ function core.PinState(a)
 	return "ok"
 end
 
+function core.Refuse(a, now)
+	ST.refused[a.id] = true
+	if ST.obs ~= nil then ST.obs[a.id] = nil end
+	core.BuildPool()
+	core.ChooseVisible(now)
+	if #ST.pool < KF.bootMin then
+		wipe(ST.refused)
+		POS.blockedUntil = now + 3
+		core.BuildPool()
+		core.ChooseVisible(now)
+	end
+end
+
 function core.Hop(now)
-	local n = #ST.anchors
-	if n == 0 then return false end
-	ST.prev = ST.anchors[ST.cur]
-	ST.cur = ST.cur % n + 1
-	local a = ST.anchors[ST.cur]
-	ST.before = core.Read()
+	local anchors = ST.anchors
+	if anchors == nil or #anchors == 0 then
+		core.ChooseVisible(now)
+		anchors = ST.anchors
+		if anchors == nil or #anchors == 0 then return false end
+	end
+	ST.prev = anchors[ST.cur]
+	ST.cur = ST.cur % #anchors + 1
+	local a = anchors[ST.cur]
+	local bu, bv, bcl = core.ReadScreen()
+	ST.beforeU, ST.beforeV, ST.beforeClamped = bu, bv, bcl
 	ST.used[a.id] = true
 	ST.hopAt = now
-	ST.nextHop = now + KF.hopFast
+	ST.waitFrames = 0
 	if not pcall(C_SuperTrack.SetSuperTrackedMapPin, TAXI_PIN, a.id) then
 		POS.blockedUntil = now + 2
 		return false
@@ -657,157 +729,259 @@ function core.Hop(now)
 	return true
 end
 
-function core.Refuse(a, now)
-	ST.refused[a.id] = true
-	ST.boot[a.id] = nil
+function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
+	local zoom = core.GetCameraZoomSafe()
+	local cp, sp = math.cos(pitch), math.sin(pitch)
+	local cya, sya = math.cos(yaw), math.sin(yaw)
+	local px = cx + zoom * cp * cya
+	local py = cy + zoom * cp * sya
+	local pz = cz + zoom * sp
+	local wasCamOn = ST.camOn
 	local s = ST.s
-	if ST.on then
-		core.Choose(s[1], s[2], s[3])
+	if not ST.on then
+		ST.camX, ST.camY, ST.camZ = cx, cy, cz
+		ST.camYaw, ST.camPitch = yaw, pitch
+		ST.camWyaw = wyaw or 0
+		ST.camT = now
+		ST.camOn = true
+		s[1], s[2], s[3], s[4], s[5] = px, py, pz, 0, 0
+		ST.on = true
+		ST.t = now
+		ST.seen = now
+		ST.rms = rms
+		ST.ok = 1
+		ST.rejects = 0
+		ST.jumpStrikes = 0
+		ST.confirmed = (n >= 4 and rms <= KF.confirmPx)
+		POS.phase = 2
+		core.ChooseVisible(now)
+		core.Publish(now)
+		return true
+	end
+	local dt = math.max(now - ST.t, 0.001)
+	local dx, dy, dz = px - s[1], py - s[2], pz - s[3]
+	local dist = math.sqrt(dx * dx + dy * dy)
+	local maxStep = math.max(35, 30 * dt)
+	if ST.confirmed and dt < 3.0 and dist > maxStep then
+		if n < 4 then return false end
+		ST.jumpStrikes = (ST.jumpStrikes or 0) + 1
+		if ST.jumpStrikes < KF.jumpStrikes then return false end
+		ST.jumpStrikes = 0
 	else
-		core.Choose(core.Center(POS.instID))
+		ST.jumpStrikes = 0
 	end
-	if #ST.anchors < 4 then
-		wipe(ST.refused)
-		POS.blockedUntil = now + 3
-		if ST.on then
-			core.Choose(s[1], s[2], s[3])
-		else
-			core.Choose(core.Center(POS.instID))
+	ST.camX, ST.camY, ST.camZ = cx, cy, cz
+	ST.camYaw, ST.camPitch = yaw, pitch
+	ST.camWyaw = wyaw or 0
+	ST.camT = now
+	ST.camOn = true
+	if POS.moving then
+		local alpha = dist > 20 and 1.0 or 0.70
+		local nx = s[1] + alpha * dx
+		local ny = s[2] + alpha * dy
+		local nz = s[3] + alpha * dz
+		local vx = (nx - s[1]) / dt
+		local vy = (ny - s[2]) / dt
+		local sp2 = math.sqrt(vx * vx + vy * vy)
+		if sp2 > KF.vcap then
+			vx = vx * KF.vcap / sp2
+			vy = vy * KF.vcap / sp2
 		end
+		s[1], s[2], s[3] = nx, ny, nz
+		s[4] = s[4] * 0.35 + vx * 0.65
+		s[5] = s[5] * 0.35 + vy * 0.65
+	else
+		local alpha = dist > 35 and 1.0 or (dist > 3.0 and 0.7 or 0.25)
+		s[1] = s[1] + alpha * dx
+		s[2] = s[2] + alpha * dy
+		s[3] = s[3] + alpha * dz
+		s[4], s[5] = 0, 0
 	end
-end
-
-function core.Settle()
-	local lag = ST.lag
-	if lag == nil then return KF.settleInit end
-	return math.max(KF.settleMin, math.min(KF.settleMax, 2 * lag + 0.04))
-end
-
-function core.Judge(a, v, now)
-	local waited = now - ST.hopAt
-	if v == nil then
-		if waited >= KF.answerWait then return "miss" end
-		return nil
-	end
-	local fresh = ST.before == nil or math.abs(v - ST.before) > KF.fresh + KF.vmax * waited
-	if fresh and ST.before ~= nil then
-		ST.lag = ST.lag == nil and waited or ST.lag + 0.2 * (waited - ST.lag)
-	end
-	local settled = waited >= core.Settle()
-	if not ST.on then
-		if fresh or settled then return "take" end
-		return nil
-	end
-	core.Predict(now)
-	local gate = KF.gate
-	local eA, sA = core.Innov(a, v)
-	if eA == nil then return "miss" end
-	local fitsA = eA * eA / sA <= gate
-	local fitsB = false
-	local b = ST.prev
-	if b ~= nil and b ~= a then
-		local eB, sB = core.Innov(b, v)
-		fitsB = eB ~= nil and eB * eB / sB <= gate
-	end
-	if fitsA then
-		if fresh or not fitsB or settled then return "take" end
-		return nil
-	end
-	if fitsB and waited < KF.answerWait then return nil end
-	if fresh or settled then return "skip" end
-	return nil
-end
-
-function core.Take(a, v, now)
-	ST.silent = 0
-	a.misses = 0
-	if not ST.on then
-		local r = ST.boot[a.id]
-		if r == nil then
-			r = {}
-			ST.boot[a.id] = r
-		end
-		r.a, r.d, r.t = a, v, now
-		core.TryBoot(now)
-		return
-	end
-	local e, S = core.Innov(a, v)
-	if e == nil then return end
-	if e * e / S > KF.gate then
-		core.Reject(now)
-		return
-	end
-	core.Apply(e, S)
+	ST.t = now
 	ST.seen = now
-	ST.rejects = 0
+	ST.rms = rms
 	ST.ok = ST.ok + 1
-	if not ST.confirmed and ST.ok >= KF.confirmAfter and core.Std() <= KF.confirmStd then ST.confirmed = true end
-	if core.Std() > KF.dropStd then
-		core.Restart(now)
-		return
-	end
+	ST.rejects = 0
+	if not ST.confirmed and (ST.ok >= KF.confirmAfter or (n >= 4 and rms <= KF.confirmPx)) then ST.confirmed = true end
+	if not wasCamOn or ST.needReselect or now - (ST.selectT or 0) > 0.35 then core.ChooseVisible(now) end
 	core.Publish(now)
+	return true
 end
 
-function core.Reject(now)
-	ST.rejects = ST.rejects + 1
-	if ST.rejects >= KF.loseAfter then core.Restart(now) end
-end
-
-function core.Miss(a, now)
-	ST.silent = ST.silent + 1
-	local state = core.PinState(a)
-	if state == "outranked" then
-		POS.blockedUntil = now + 1.5
-		return
+function core.Solve(now)
+	local cx0, cy0, f, _, h, fov = core.CameraMetrics()
+	if cx0 == nil then return false end
+	local maxAge = ST.camOn and KF.obsAge or KF.bootAge
+	local list, n, tRef = core.obsList, 0, 0
+	for id, r in pairs(ST.obs) do
+		if now - r.t > maxAge then
+			ST.obs[id] = nil
+		else
+			n = n + 1
+			list[n] = r
+			if r.t > tRef then tRef = r.t end
+		end
 	end
-	a.misses = a.misses + 1
-	if state == "refused" or a.misses >= KF.refuseAfter then core.Refuse(a, now) end
-	if ST.silent >= KF.silentAfter then
-		ST.silent = 0
-		POS.blockedUntil = now + 2
+	if n < 2 then return false end
+	if n < KF.bootMin and not ST.camOn then return false end
+	local solveMode = (n >= 4 and (POS.moving or math.abs(ST.camWyaw or 0) > 0.05)) and 1 or 0
+	local limit = n >= 4 and KF.maxPxRms or 1.2
+	local cx, cy, cz, yaw, pitch, rms, wyaw
+	if ST.camOn and now - (ST.camT or 0) < 3.0 then
+		local dtCam = math.max(0, math.min(0.5, tRef - (ST.camT or tRef)))
+		local yawPred = ST.camYaw + (ST.camWyaw or 0) * dtCam
+		local predX = ST.camX + ST.s[4] * dtCam
+		local predY = ST.camY + ST.s[5] * dtCam
+		local predZ = ST.camZ
+		local prior = nil
+		if n == 2 then
+			prior = {
+				["x"] = predX,
+				["y"] = predY,
+				["z"] = predZ,
+				["wxy"] = 0.5,
+				["wz"] = 1.0,
+			}
+		elseif ST.confirmed and dtCam < 1.0 then
+			prior = {
+				["x"] = predX,
+				["y"] = predY,
+				["z"] = predZ,
+				["wxy"] = 0.003,
+				["wz"] = 0.01,
+			}
+		end
+		cx, cy, cz, yaw, pitch, rms, wyaw = core.FitPnP(list, n, predX, predY, predZ, yawPred, ST.camPitch, cx0, cy0, f, tRef, solveMode, ST.camWyaw or 0, prior)
 	end
+	if (cx == nil or rms > limit) and n >= 4 and solveMode == 0 then
+		local x0, y0, z0 = ST.camOn and ST.camX or core.Center(POS.instID), ST.camOn and ST.camY or select(2, core.Center(POS.instID)), ST.camOn and ST.camZ or select(3, core.Center(POS.instID))
+		if cx ~= nil then x0, y0, z0 = cx, cy, cz end
+		local yInit, pInit = yaw or ST.camYaw or 0, pitch or ST.camPitch or -0.2
+		local tx, ty, tz, tyaw, tpitch, trms, tw = core.FitPnP(list, n, x0, y0, z0, yInit, pInit, cx0, cy0, f, tRef, 1, 0, nil)
+		if tx ~= nil and trms < (rms or 1e18) then
+			cx, cy, cz, yaw, pitch, rms, wyaw = tx, ty, tz, tyaw, tpitch, trms, tw
+			solveMode = 1
+		end
+	end
+	if cx == nil or rms > limit then
+		if n < KF.bootMin then
+			ST.rejects = ST.rejects + 1
+			return false
+		end
+		local x0, y0, z0
+		if ST.on and now - (ST.seen or 0) < 5.0 then
+			x0, y0, z0 = ST.s[1], ST.s[2], ST.s[3]
+		else
+			x0, y0, z0 = core.Center(POS.instID)
+		end
+		local bestC, bestD = list[1], 1e18
+		for i = 1, n do
+			local du = list[i].u - cx0
+			local dv = list[i].v - cy0
+			local d2 = du * du + dv * dv
+			if d2 < bestD then
+				bestD = d2
+				bestC = list[i]
+			end
+		end
+		local ba = bestC.a
+		local ddx, ddy, ddz = ba.x - x0, ba.y - y0, ba.z - z0
+		local yaw0 = math.atan2(ddy, ddx)
+		local pitch0 = math.atan2(ddz, math.sqrt(ddx * ddx + ddy * ddy)) - math.atan2(bestC.v - cy0, f)
+		if pitch0 > 1.3 then pitch0 = 1.3 end
+		if pitch0 < -1.3 then pitch0 = -1.3 end
+		local offsets = {0, 1.0, -1.0, 3.14159}
+		local bestRms = 1e18
+		for oi = 1, #offsets do
+			local tx, ty, tz, tyaw, tpitch, trms, tw = core.FitPnP(list, n, x0, y0, z0, yaw0 + offsets[oi], pitch0, cx0, cy0, f, tRef, solveMode, 0, nil)
+			if tx ~= nil and trms < bestRms then
+				cx, cy, cz, yaw, pitch, rms, wyaw = tx, ty, tz, tyaw, tpitch, trms, tw
+				bestRms = trms
+				if bestRms <= 1.0 then break end
+			end
+		end
+	end
+	if (cx == nil or rms > limit) and n >= 4 and not POS.moving then
+		local fx0, fy0, fz0 = cx or (ST.camOn and ST.camX) or core.Center(POS.instID), cy or (ST.camOn and ST.camY) or select(2, core.Center(POS.instID)), cz or (ST.camOn and ST.camZ) or select(3, core.Center(POS.instID))
+		local fyaw0, fpitch0 = yaw or ST.camYaw or 0, pitch or ST.camPitch or -0.2
+		local fx, fy, fz, fyaw, fpitch, frms, fNew = core.FitPnP(list, n, fx0, fy0, fz0, fyaw0, fpitch0, cx0, cy0, f, tRef, 2, f, nil)
+		if fx ~= nil and frms < 0.5 and fNew > h * 0.3 and fNew < h * 4.0 then
+			ST.fScale = fNew / h
+			ST.fScaleFov = fov
+			cx, cy, cz, yaw, pitch, rms, wyaw = fx, fy, fz, fyaw, fpitch, frms, 0
+		end
+	end
+	if (cx == nil or rms > limit) and n >= 4 then
+		local bestRms, dropIdx = 1e18, nil
+		local bx, by, bz, byaw, bpitch, bwyaw = nil, nil, nil, nil, nil, 0
+		local sub = {}
+		local subMode = n >= 5 and 1 or 0
+		for drop = 1, n do
+			local k = 0
+			for i = 1, n do
+				if i ~= drop then
+					k = k + 1
+					sub[k] = list[i]
+				end
+			end
+			local sx, sy, sz, syaw, spitch, srms, sw
+			if cx ~= nil then
+				sx, sy, sz, syaw, spitch, srms, sw = core.FitPnP(sub, k, cx, cy, cz, yaw, pitch, cx0, cy0, f, tRef, subMode, wyaw or 0, nil)
+			end
+			if sx ~= nil and srms < bestRms then
+				bx, by, bz, byaw, bpitch, bestRms, bwyaw, dropIdx = sx, sy, sz, syaw, spitch, srms, sw, drop
+			end
+		end
+		if bx ~= nil and bestRms <= limit then
+			ST.obs[list[dropIdx].a.id] = nil
+			cx, cy, cz, yaw, pitch, rms, wyaw = bx, by, bz, byaw, bpitch, bestRms, bwyaw
+			n = n - 1
+		end
+	end
+	if cx == nil or rms > limit then
+		ST.rejects = ST.rejects + 1
+		if ST.rejects >= KF.loseAfter then
+			ST.camOn = false
+			wipe(ST.obs)
+			core.ChooseVisible(now)
+		end
+		return false
+	end
+	return core.AcceptPose(cx, cy, cz, yaw, pitch, solveMode == 1 and wyaw or 0, rms, n, now)
 end
 
 function core.Wake(now)
 	POS.phase = 2
-	ST.napCheck = false
 	ST.waiting = false
-	ST.nextHop = now
 	ST.still = now
+	ST.burstCount = 0
 end
 
 function core.Nap(now)
 	if now < ST.napNext then return end
 	ST.napNext = now + KF.napPing
 	ST.napCount = (ST.napCount or 0) + 1
-	if ST.napCount % KF.napRotate ~= 0 then
-		local a = ST.anchors[ST.cur]
-		if a ~= nil and core.PinState(a) == "ok" then
-			local v, blocked = core.Read()
-			if blocked then
-				POS.blockedUntil = now + 3
-				return
-			end
-			if v ~= nil then
-				core.Predict(now)
-				local e, S = core.Innov(a, v)
-				if e ~= nil and e * e / S <= KF.gate then
-					core.Apply(e, S)
-					ST.seen = now
-					core.Publish(now)
-					return
-				end
-				core.Reject(now)
-			end
-		end
-		if POS.phase == 3 then core.Wake(now) end
+	local a = ST.napAnchor
+	if POS.moving or a == nil or core.PinState(a) ~= "ok" then
+		core.Wake(now)
 		return
 	end
-	ST.napCheck = true
-	POS.phase = 2
-	ST.waiting = false
-	ST.nextHop = now
+	local u, v, clamped, blocked = core.ReadScreen()
+	if blocked then
+		POS.blockedUntil = now + 2
+		return
+	end
+	local zoom = core.GetCameraZoomSafe()
+	if clamped or u == nil or math.abs(u - ST.napU) > KF.napShiftPx or math.abs(v - ST.napV) > KF.napShiftPx or math.abs(zoom - (ST.napZoom or zoom)) > 0.05 then
+		core.Wake(now)
+		return
+	end
+	if ST.napCount % 5 == 0 then
+		core.Wake(now)
+		return
+	end
+	ST.seen = now
+	core.Publish(now)
 end
 
 function core.Step(now)
@@ -815,49 +989,92 @@ function core.Step(now)
 		core.Nap(now)
 		return
 	end
-	for _ = 1, 3 do
-		if ST.waiting then
-			local v, blocked = core.Read()
-			if blocked then
-				POS.blockedUntil = now + 3
-				return
-			end
-			local a = ST.anchors[ST.cur]
-			if a == nil then
-				ST.waiting = false
-				return
-			end
-			local verdict = core.Judge(a, v, now)
-			if verdict == nil then return end
+	if ST.waiting then
+		ST.waitFrames = (ST.waitFrames or 0) + 1
+		local a = ST.anchors[ST.cur]
+		if a == nil then
 			ST.waiting = false
-			if verdict == "take" then
-				core.Take(a, v, now)
-			elseif verdict == "skip" then
-				core.Reject(now)
-			else
-				core.Miss(a, now)
+			return
+		end
+		local u, v, clamped, blocked = core.ReadScreen()
+		if blocked then
+			POS.blockedUntil = now + 2
+			ST.waiting = false
+			return
+		end
+		if not clamped and u == nil then
+			if ST.waitFrames < 3 and (now - ST.hopAt) < 0.12 then return end
+			ST.waiting = false
+			ST.silent = ST.silent + 1
+			local state = core.PinState(a)
+			if state == "outranked" then
+				POS.blockedUntil = now + 1.5
+				return
 			end
-			local fast = POS.moving or not ST.confirmed or ST.rejects > 0
-			ST.nextHop = ST.hopAt + (fast and KF.hopFast or KF.hopIdle)
-			if ST.napCheck then
-				ST.napCheck = false
-				if verdict ~= "take" then ST.still = now end
+			a.misses = (a.misses or 0) + 1
+			if state == "refused" or a.misses >= KF.refuseAfter then core.Refuse(a, now) end
+			if ST.silent >= KF.silentAfter then
+				ST.silent = 0
+				POS.blockedUntil = now + 2
 			end
-			if ST.confirmed and not POS.moving and now - ST.still >= KF.napAfter and core.Std() <= KF.confirmStd then
+			core.Hop(now)
+			return
+		end
+		if not clamped and ST.beforeU ~= nil and math.abs(u - ST.beforeU) < 0.005 and math.abs(v - ST.beforeV) < 0.005 and ST.waitFrames < 2 then return end
+		ST.waiting = false
+		ST.silent = 0
+		a.misses = 0
+		if not clamped then
+			ST.clampedStreak = 0
+			local firstHit = not ST.camOn and next(ST.obs) == nil
+			local r = ST.obs[a.id]
+			if r == nil then
+				r = {}
+				ST.obs[a.id] = r
+			end
+			r.a, r.u, r.v, r.t = a, u, v, now
+			ST.burstCount = (ST.burstCount or 0) + 1
+			if firstHit then core.PrioritizeNear(a) end
+			local trigger = ST.camOn and math.min(#ST.anchors, 4) or 4
+			if ST.burstCount >= trigger or (not ST.camOn and ST.burstCount == 3) then
+				if ST.burstCount >= trigger then ST.burstCount = 0 end
+				core.Solve(now)
+			end
+			if ST.confirmed and not POS.moving and now - ST.still >= KF.napAfter then
 				POS.phase = 3
+				ST.napAnchor = a
+				ST.napU = u
+				ST.napV = v
+				ST.napZoom = core.GetCameraZoomSafe()
 				ST.napNext = now + KF.napPing
 				return
 			end
+		else
+			ST.obs[a.id] = nil
+			ST.clampedStreak = (ST.clampedStreak or 0) + 1
+			if ST.camOn then
+				ST.needReselect = true
+				if ST.clampedStreak >= 4 then
+					ST.camOn = false
+					ST.clampedStreak = 0
+					core.ChooseVisible(now)
+				elseif ST.clampedStreak == 2 then
+					local dtCam = now - (ST.camT or now)
+					ST.camYaw = ST.camYaw + (ST.camWyaw or 0) * math.max(-0.5, math.min(0.5, dtCam))
+					ST.camT = now
+					core.ChooseVisible(now)
+				end
+			end
 		end
-		if now < ST.nextHop or now < POS.blockedUntil then return end
-		if not core.Hop(now) then return end
 	end
+	if now < POS.blockedUntil then return end
+	core.Hop(now)
 end
 
 function core.Tick(_, elapsed)
 	POS.elapsed = (POS.elapsed or 0) + elapsed
 	local tick = (POS.phase == 3 and POS.stopAt == 0) and KF.tickNap or KF.tickActive
-	if POS.elapsed < tick then return end
+	if tick > 0 and POS.elapsed < tick then return end
 	POS.elapsed = 0
 	local now = GetTime()
 	if POS.stopAt > 0 then
@@ -874,26 +1091,19 @@ end
 
 function core.Started(now)
 	if POS.moving then return end
-	if ST.on then core.Predict(now) end
 	POS.moving = true
 	POS.moveStart = now
 	POS.motionSince = now
-	if ST.on then
-		local v2 = KF.runSpeed * KF.runSpeed
-		ST.P[19] = math.max(ST.P[19], v2)
-		ST.P[25] = math.max(ST.P[25], v2)
-	end
 	if POS.active and POS.phase == 3 then core.Wake(now) end
 end
 
 function core.Stopped(now)
 	if not POS.moving then return end
-	if ST.on then core.Predict(now) end
 	POS.moving = false
 	POS.moveStart = 0
 	POS.motionSince = now
 	ST.still = now
-	if ST.on then core.StillVelocity() end
+	ST.s[4], ST.s[5] = 0, 0
 end
 
 core.trackers = {
@@ -1042,11 +1252,11 @@ local function EnsureFrames()
 end
 
 function impl.IsAvailable()
-	return ENABLED and C_SuperTrack ~= nil and C_SuperTrack.SetSuperTrackedMapPin ~= nil and C_Navigation ~= nil and C_Navigation.GetDistance ~= nil and reg.data ~= nil
+	return ENABLED and C_SuperTrack ~= nil and C_SuperTrack.SetSuperTrackedMapPin ~= nil and C_Navigation ~= nil and C_Navigation.GetFrame ~= nil and C_Navigation.HasValidScreenPosition ~= nil and C_Navigation.WasClampedToScreen ~= nil and reg.data ~= nil
 end
 
 function impl.Start(instID)
-	if not impl.IsAvailable() or instID == nil then return false end
+	if not impl.IsAvailable() or instID == nil or POS.probePaused == true then return false end
 	if POS.active and POS.instID == instID then return true end
 	if POS.active then impl.Stop() end
 	if ST.refusedInst ~= instID then
@@ -1054,13 +1264,19 @@ function impl.Start(instID)
 		ST.refusedInst = instID
 	end
 	POS.instID = instID
-	core.Choose(core.Center(instID))
-	if #ST.anchors < 4 then
+	core.BuildPool()
+	if ST.pool == nil or #ST.pool < KF.bootMin then
 		POS.instID = nil
 		return false
 	end
 	EnsureFrames()
 	core.Save()
+	if C_SuperTrack.ClearAllSuperTracked ~= nil then
+		pcall(C_SuperTrack.ClearAllSuperTracked)
+	else
+		if C_SuperTrack.SetSuperTrackedUserWaypoint ~= nil then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, false) end
+		if C_SuperTrack.SetSuperTrackedQuestID ~= nil then pcall(C_SuperTrack.SetSuperTrackedQuestID, 0) end
+	end
 	core.Marker(false)
 	local now = GetTime()
 	POS.active = true
@@ -1078,9 +1294,10 @@ function impl.Start(instID)
 	end
 	POS.motionSince = now
 	core.Restart(now)
+	core.ChooseVisible(now)
 	ST.prev = nil
 	ST.waiting = false
-	ST.nextHop = now
+	ST.waitFrames = 0
 	ST.silent = 0
 	ST.lastError = nil
 	reg.driver:Show()
@@ -1095,6 +1312,8 @@ function impl.Stop()
 	POS.phase = 0
 	if reg.driver ~= nil then reg.driver:Hide() end
 	ST.on = false
+	ST.camOn = false
+	ST.napAnchor = nil
 	ST.waiting = false
 	POS.fix.valid = false
 	POS.fix.confirmed = false

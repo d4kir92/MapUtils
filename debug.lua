@@ -1176,3 +1176,751 @@ function MapUtils:ShowCopyWindow(title, text)
 	win.EditBox:SetFocus()
 	win.EditBox:HighlightText()
 end
+
+local InstProbe = {
+	["running"] = false,
+	["queue"] = {},
+	["index"] = 0,
+	["wait"] = 0,
+	["lines"] = {},
+	["saved"] = nil,
+	["driver"] = nil,
+	["win"] = nil,
+	["probeFS"] = nil,
+	["probeSB"] = nil,
+}
+
+function InstProbe.IsSecret(v)
+	return issecretvalue ~= nil and issecretvalue(v) == true
+end
+
+function InstProbe.Fmt(v)
+	if v == nil then return "nil" end
+	if InstProbe.IsSecret(v) then return "<SECRET:" .. type(v) .. ">" end
+	local t = type(v)
+	if t == "number" then
+		if v ~= v then return "nan" end
+		if v == math.floor(v) then return tostring(v) end
+		return format("%.4f", v)
+	elseif t == "boolean" then
+		return v and "true" or "false"
+	elseif t == "string" then
+		local s = gsub(v, "[\r\n]", " ")
+		if #s > 80 then s = strsub(s, 1, 77) .. "..." end
+		return "\"" .. s .. "\""
+	elseif t == "table" then
+		if type(v.GetName) == "function" then
+			local ok, n = pcall(v.GetName, v)
+			if ok and not InstProbe.IsSecret(n) and type(n) == "string" and n ~= "" then return "table:" .. n end
+		end
+		return tostring(v)
+	end
+	return tostring(v)
+end
+
+function InstProbe.FormatArgs(ok, ...)
+	if not ok then return "ERR(" .. InstProbe.Fmt(select(1, ...)) .. ")" end
+	local n = select("#", ...)
+	if n == 0 then return "(none)" end
+	local parts = {}
+	for i = 1, n do
+		parts[i] = InstProbe.Fmt(select(i, ...))
+	end
+	return table.concat(parts, ", ")
+end
+
+function InstProbe.Call(fn, ...)
+	if type(fn) ~= "function" then return "MISSING" end
+	return InstProbe.FormatArgs(pcall(fn, ...))
+end
+
+function InstProbe.Method(obj, name, ...)
+	if obj == nil then return "NO_OBJ" end
+	local okGet, fn = pcall(function() return obj[name] end)
+	if not okGet then return "ERR_GET(" .. InstProbe.Fmt(fn) .. ")" end
+	if type(fn) ~= "function" then return "NO_FN" end
+	return InstProbe.FormatArgs(pcall(fn, obj, ...))
+end
+
+function InstProbe.Add(line)
+	tinsert(InstProbe.lines, line)
+end
+
+function InstProbe.ListKeys(tab, filterPat)
+	if type(tab) ~= "table" then return "MISSING" end
+	local keys = {}
+	local ok, err = pcall(function()
+		for k, v in pairs(tab) do
+			local ks = InstProbe.IsSecret(k) and "<SECRET_KEY>" or tostring(k)
+			if filterPat == nil or strfind(strlower(ks), filterPat) ~= nil then
+				if InstProbe.IsSecret(v) then
+					tinsert(keys, ks .. "=" .. InstProbe.Fmt(v))
+				elseif type(v) == "number" or type(v) == "string" or type(v) == "boolean" then
+					tinsert(keys, ks .. "=" .. InstProbe.Fmt(v))
+				else
+					tinsert(keys, ks .. ":" .. type(v))
+				end
+			end
+		end
+	end)
+	if not ok then return "ERR(" .. InstProbe.Fmt(err) .. ")" end
+	table.sort(keys)
+	return #keys > 0 and table.concat(keys, ", ") or "(empty)"
+end
+
+function InstProbe.EnsureHelpers()
+	if InstProbe.probeFS == nil then
+		local holder = CreateFrame("Frame", nil, UIParent)
+		holder:SetSize(200, 20)
+		holder:SetPoint("BOTTOMLEFT", UIParent, "TOPLEFT", 0, 500)
+		holder:Hide()
+		local fs = holder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		fs:SetPoint("LEFT")
+		local sb = CreateFrame("StatusBar", nil, holder)
+		sb:SetSize(200, 10)
+		sb:SetPoint("LEFT")
+		sb:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
+		InstProbe.probeFS = fs
+		InstProbe.probeSB = sb
+	end
+end
+
+function InstProbe.ProbeSecretDistance(d)
+	InstProbe.EnsureHelpers()
+	local fs = InstProbe.probeFS
+	local sb = InstProbe.probeSB
+	local parts = {}
+	tinsert(parts, "add=" .. InstProbe.Call(function() return d + 0 end))
+	tinsert(parts, "cmp=" .. InstProbe.Call(function() return d > 0 end))
+	tinsert(parts, "tostr=" .. InstProbe.Call(tostring, d))
+	tinsert(parts, "fmt=" .. InstProbe.Call(format, "%.2f", d))
+	tinsert(parts, "fs=" .. InstProbe.Call(function()
+		fs:SetText(d)
+		return fs:GetText(), fs:GetStringWidth(), fs:GetUnboundedStringWidth()
+	end))
+	tinsert(parts, "sb=" .. InstProbe.Call(function()
+		sb:SetMinMaxValues(0, 20000)
+		sb:SetValue(d)
+		local tex = sb:GetStatusBarTexture()
+		return sb:GetValue(), tex and tex:GetWidth(), tex and tex:GetRight()
+	end))
+	return table.concat(parts, " | ")
+end
+
+function InstProbe.CollectStatic()
+	local Add = InstProbe.Add
+	local Call = InstProbe.Call
+	local Method = InstProbe.Method
+	Add("=== MapUtils Instance Position API Probe ===")
+	Add(format("Time: %s | Addon: %s | Build: %s", date("%Y-%m-%d %H:%M:%S"), tostring(MapUtils:GetAddonVersion()), Call(GetBuildInfo)))
+	Add("IsInInstance: " .. Call(IsInInstance))
+	Add("GetInstanceInfo: " .. Call(GetInstanceInfo))
+	Add("Faction: " .. Call(UnitFactionGroup, "player"))
+	local okMap, bestMap = pcall(function() return C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") end)
+	bestMap = okMap and not InstProbe.IsSecret(bestMap) and bestMap or nil
+	Add("BestMap: " .. InstProbe.Fmt(bestMap))
+	if bestMap ~= nil and C_Map ~= nil and C_Map.GetMapInfo ~= nil then
+		local okInfo, info = pcall(C_Map.GetMapInfo, bestMap)
+		if okInfo and type(info) == "table" then
+			Add(format("MapInfo(%s): name=%s type=%s parent=%s", tostring(bestMap), InstProbe.Fmt(info.name), InstProbe.Fmt(info.mapType), InstProbe.Fmt(info.parentMapID)))
+		end
+	end
+	Add("WorldMap: shown=" .. Method(WorldMapFrame, "IsShown") .. " mapID=" .. Method(WorldMapFrame, "GetMapID"))
+	Add("Zones: zone=" .. Call(GetZoneText) .. " real=" .. Call(GetRealZoneText) .. " sub=" .. Call(GetSubZoneText) .. " mm=" .. Call(GetMinimapZoneText))
+	Add("Flags: indoors=" .. Call(IsIndoors) .. " outdoors=" .. Call(IsOutdoors) .. " falling=" .. Call(IsFalling) .. " swim=" .. Call(IsSwimming) .. " mount=" .. Call(IsMounted))
+	Add("Screen: w=" .. Call(GetScreenWidth) .. " h=" .. Call(GetScreenHeight) .. " uiScale=" .. Method(UIParent, "GetEffectiveScale") .. " world=" .. Method(WorldFrame, "GetSize") .. " phys=" .. Call(GetPhysicalScreenSize) .. " fov=" .. Call(function()
+		if C_CVar ~= nil and C_CVar.GetCVar ~= nil then return C_CVar.GetCVar("cameraFov") end
+		if GetCVar ~= nil then return GetCVar("cameraFov") end
+		return nil
+	end))
+
+	local reg = _G["D4_InstancePos"]
+	if type(reg) == "table" then
+		local p = reg.pos or {}
+		local f = p.fix or {}
+		local st = reg.kf or {}
+		Add(format("InstancePos: ver=%s avail=%s active=%s phase=%s inst=%s valid=%s conf=%s xyz=(%s,%s,%s) ok=%s rej=%s err=%s", tostring(reg.version), Call(function() return reg.impl and reg.impl.IsAvailable() end), tostring(p.active), tostring(p.phase), tostring(p.instID), tostring(f.valid), tostring(f.confirmed), InstProbe.Fmt(f.x), InstProbe.Fmt(f.y), InstProbe.Fmt(f.zMed), tostring(st.ok), tostring(st.rejects), tostring(st.lastError)))
+	else
+		Add("InstancePos: reg missing")
+	end
+
+	Add("")
+	Add("[DIRECT_POS_APIS]")
+	Add("UnitPosition(player): " .. Call(UnitPosition, "player"))
+	if UnitExists ~= nil and UnitExists("party1") then Add("UnitPosition(party1): " .. Call(UnitPosition, "party1")) end
+	if UnitExists ~= nil and UnitExists("target") then Add("UnitPosition(target): " .. Call(UnitPosition, "target")) end
+	Add("UnitDistanceSquared(player): " .. Call(UnitDistanceSquared, "player"))
+	if UnitExists ~= nil and UnitExists("target") then Add("UnitDistanceSquared(target): " .. Call(UnitDistanceSquared, "target")) end
+	if UnitExists ~= nil and UnitExists("party1") then Add("UnitDistanceSquared(party1): " .. Call(UnitDistanceSquared, "party1")) end
+	Add("GetPlayerFacing: " .. Call(GetPlayerFacing))
+	Add("GetUnitSpeed(player): " .. Call(GetUnitSpeed, "player"))
+	Add("GetCameraZoom: " .. Call(GetCameraZoom))
+	if C_Map ~= nil then
+		local mapsToTest = {bestMap, 1414, 1415, 947}
+		for i = 1, #mapsToTest do
+			local mid = mapsToTest[i]
+			if mid ~= nil then
+				Add(format("C_Map.GetPlayerMapPosition(%s): ", tostring(mid)) .. Call(function()
+					local pos = C_Map.GetPlayerMapPosition(mid, "player")
+					if pos == nil then return nil end
+					return pos:GetXY()
+				end))
+			end
+		end
+		if bestMap ~= nil and CreateVector2D ~= nil then
+			Add("C_Map.GetWorldPosFromMapPos(best,0.5,0.5): " .. Call(C_Map.GetWorldPosFromMapPos, bestMap, CreateVector2D(0.5, 0.5)))
+		end
+		local instID = select(8, GetInstanceInfo())
+		if bestMap ~= nil and instID ~= nil and CreateVector2D ~= nil then
+			Add("C_Map.GetMapPosFromWorldPos(inst,0,0,best): " .. Call(C_Map.GetMapPosFromWorldPos, instID, CreateVector2D(0, 0), bestMap))
+		end
+		Add("C_Map.HasUserWaypoint: " .. Call(C_Map.HasUserWaypoint) .. " CanSet(best): " .. Call(C_Map.CanSetUserWaypointOnMap, bestMap or 1414) .. " CanSet(1414): " .. Call(C_Map.CanSetUserWaypointOnMap, 1414))
+	end
+	Add("Minimap: zoom=" .. Method(Minimap, "GetZoom") .. "/" .. Method(Minimap, "GetZoomLevels") .. " ping=" .. Method(Minimap, "GetPingPosition"))
+	if C_Minimap ~= nil then
+		Add("C_Minimap: viewRadius=" .. Call(C_Minimap.GetViewRadius) .. " uiMapID=" .. Call(C_Minimap.GetUiMapID) .. " ground=" .. Call(C_Minimap.GetDrawGroundTextures) .. " hybrid=" .. Call(C_Minimap.ShouldUseHybridMinimap))
+	end
+	if C_VignetteInfo ~= nil and C_VignetteInfo.GetVignettes ~= nil then
+		local okV, vigs = pcall(C_VignetteInfo.GetVignettes)
+		if okV and type(vigs) == "table" then
+			Add("Vignettes: count=" .. tostring(#vigs))
+			for i = 1, math.min(2, #vigs) do
+				Add(format("  vig[%d] pos(%s): ", i, tostring(bestMap)) .. Call(function()
+					local p = C_VignetteInfo.GetVignettePosition(vigs[i], bestMap or 1414)
+					if p == nil then return nil end
+					return p:GetXY()
+				end))
+			end
+		else
+			Add("Vignettes: " .. InstProbe.Fmt(vigs))
+		end
+	end
+
+	Add("")
+	Add("[QUEST_DISTANCE_APIS]")
+	local qids = {}
+	local qseen = {}
+	if C_QuestLog ~= nil and C_QuestLog.GetNumQuestLogEntries ~= nil and C_QuestLog.GetInfo ~= nil then
+		local okN, num = pcall(C_QuestLog.GetNumQuestLogEntries)
+		if okN and type(num) == "number" then
+			for i = 1, num do
+				if #qids >= 5 then break end
+				local okI, qi = pcall(C_QuestLog.GetInfo, i)
+				if okI and type(qi) == "table" and not qi.isHeader and type(qi.questID) == "number" and qi.questID > 0 and not qseen[qi.questID] then
+					qseen[qi.questID] = true
+					tinsert(qids, {qi.questID, "log"})
+				end
+			end
+		end
+	end
+	local sampleQuests = {783, 33, 4641, 788, 2160}
+	for i = 1, #sampleQuests do
+		local qid = sampleQuests[i]
+		if not qseen[qid] then
+			qseen[qid] = true
+			tinsert(qids, {qid, "world"})
+		end
+	end
+	for i = 1, #qids do
+		local qid, tag = qids[i][1], qids[i][2]
+		local d1 = C_QuestLog and Call(C_QuestLog.GetDistanceSqToQuest, qid) or "MISSING"
+		local d2 = C_TaskQuest and Call(C_TaskQuest.GetDistanceSqToQuest, qid) or "MISSING"
+		local wp = C_QuestLog and Call(C_QuestLog.GetNextWaypoint, qid) or "MISSING"
+		Add(format("  quest %d (%s): QL.DistSq=%s | TQ.DistSq=%s | NextWP=%s", qid, tag, d1, d2, wp))
+	end
+
+	Add("")
+	Add("[NAMESPACES_AND_ENUMS]")
+	Add("C_Navigation: " .. InstProbe.ListKeys(C_Navigation))
+	Add("C_SuperTrack: " .. InstProbe.ListKeys(C_SuperTrack))
+	Add("C_Minimap: " .. InstProbe.ListKeys(C_Minimap))
+	Add("C_Ping: " .. InstProbe.ListKeys(C_Ping))
+	Add("C_Camera: " .. InstProbe.ListKeys(C_Camera))
+	Add("Enum.SuperTrackingType: " .. InstProbe.ListKeys(Enum and Enum.SuperTrackingType))
+	Add("Enum.SuperTrackingMapPinType: " .. InstProbe.ListKeys(Enum and Enum.SuperTrackingMapPinType))
+	Add("Enum.NavigationState: " .. InstProbe.ListKeys(Enum and Enum.NavigationState))
+
+	local matched = {}
+	for gName, gVal in pairs(_G) do
+		if type(gName) == "string" and strsub(gName, 1, 2) == "C_" and type(gVal) == "table" then
+			for fnName, fnVal in pairs(gVal) do
+				if type(fnName) == "string" and type(fnVal) == "function" then
+					local low = strlower(fnName)
+					if strfind(low, "distance") or strfind(low, "worldpos") or strfind(low, "mappos") or strfind(low, "playerpos") or strfind(low, "unitpos") or strfind(low, "coord") or strfind(low, "facing") or strfind(low, "bearing") or strfind(low, "pitch") or strfind(low, "yaw") or strfind(low, "camera") or strfind(low, "screenpos") or strfind(low, "clamped") or strfind(low, "supertrack") or strfind(low, "navig") or strfind(low, "waypoint") then
+						tinsert(matched, gName .. "." .. fnName)
+					end
+				end
+			end
+		end
+	end
+	table.sort(matched)
+	Add("Scanned C_* APIs (" .. tostring(#matched) .. "): " .. table.concat(matched, ", "))
+
+	Add("")
+	Add("[SUPERTRACKED_FRAME_INSPECT]")
+	if SuperTrackedFrame ~= nil then
+		Add("SuperTrackedFrame keys: " .. InstProbe.ListKeys(SuperTrackedFrame))
+	else
+		Add("SuperTrackedFrame: nil")
+	end
+	local okNF, nf = pcall(function() return C_Navigation and C_Navigation.GetFrame and C_Navigation.GetFrame() end)
+	if okNF and nf ~= nil then
+		Add("navFrame: " .. InstProbe.Fmt(nf) .. " forbidden=" .. Method(nf, "IsForbidden") .. " keys=" .. InstProbe.ListKeys(nf))
+	else
+		Add("navFrame: " .. InstProbe.Fmt(nf))
+	end
+end
+
+function InstProbe.ReadNavSnapshot(label)
+	local Add = InstProbe.Add
+	local Call = InstProbe.Call
+	local Method = InstProbe.Method
+	Add("-- " .. label .. " --")
+	if C_SuperTrack ~= nil then
+		Add("  ST: top=" .. Call(C_SuperTrack.GetHighestPrioritySuperTrackingType) .. " any=" .. Call(C_SuperTrack.IsSuperTrackingAnything) .. " isPin=" .. Call(C_SuperTrack.IsSuperTrackingMapPin) .. " pin=" .. Call(C_SuperTrack.GetSuperTrackedMapPin) .. " qid=" .. Call(C_SuperTrack.GetSuperTrackedQuestID) .. " uwp=" .. Call(C_SuperTrack.IsSuperTrackingUserWaypoint))
+	end
+	if C_Navigation ~= nil then
+		local okD, rawD = pcall(C_Navigation.GetDistance)
+		local dStr = okD and InstProbe.Fmt(rawD) or ("ERR(" .. InstProbe.Fmt(rawD) .. ")")
+		Add("  NAV: dist=" .. dStr .. " state=" .. Call(C_Navigation.GetTargetState) .. " validScreen=" .. Call(C_Navigation.HasValidScreenPosition) .. " clamped=" .. Call(C_Navigation.WasClampedToScreen))
+		if okD and InstProbe.IsSecret(rawD) then
+			Add("  NAV_SECRET_TEST: " .. InstProbe.ProbeSecretDistance(rawD))
+		end
+		local okF, nf = pcall(C_Navigation.GetFrame)
+		if okF and nf ~= nil then
+			Add("  NAV_FRAME: shown=" .. Method(nf, "IsShown") .. " vis=" .. Method(nf, "IsVisible") .. " alpha=" .. Method(nf, "GetAlpha") .. " center=(" .. Method(nf, "GetCenter") .. ") rect=(" .. Method(nf, "GetRect") .. ") pt=(" .. Method(nf, "GetPoint", 1) .. ")")
+		else
+			Add("  NAV_FRAME: " .. (okF and "nil" or ("ERR(" .. InstProbe.Fmt(nf) .. ")")))
+		end
+	end
+	local stf = SuperTrackedFrame
+	if stf ~= nil then
+		Add("  STF: shown=" .. Method(stf, "IsShown") .. " alpha=" .. Method(stf, "GetAlpha") .. " targetA=" .. Method(stf, "GetTargetAlpha") .. " isClamped=" .. InstProbe.Fmt(stf.isClamped) .. " clampMode=" .. InstProbe.Fmt(stf.clampMode) .. " center=(" .. Method(stf, "GetCenter") .. ") pt=(" .. Method(stf, "GetPoint", 1) .. ")")
+		if stf.Arrow ~= nil then
+			Add("  STF.Arrow: shown=" .. Method(stf.Arrow, "IsShown") .. " rot=" .. Method(stf.Arrow, "GetRotation") .. " center=(" .. Method(stf.Arrow, "GetCenter") .. ")")
+		end
+		if stf.Icon ~= nil then
+			Add("  STF.Icon: shown=" .. Method(stf.Icon, "IsShown") .. " atlas=" .. Method(stf.Icon, "GetAtlas") .. " center=(" .. Method(stf.Icon, "GetCenter") .. ")")
+		end
+		if stf.DistanceText ~= nil then
+			Add("  STF.DistText: shown=" .. Method(stf.DistanceText, "IsShown") .. " text=" .. Method(stf.DistanceText, "GetText") .. " w=" .. Method(stf.DistanceText, "GetStringWidth") .. " uw=" .. Method(stf.DistanceText, "GetUnboundedStringWidth"))
+		end
+	end
+	Add("  CAM: facing=" .. Call(GetPlayerFacing) .. " zoom=" .. Call(GetCameraZoom) .. " speed=" .. Call(GetUnitSpeed, "player"))
+end
+
+function InstProbe.PickTaxiNodes()
+	local nodes = MapUtils.INSTANCEPOS and MapUtils.INSTANCEPOS.nodes
+	if type(nodes) ~= "table" then return {} end
+	local fBit = 3
+	if UnitFactionGroup ~= nil then
+		local f = UnitFactionGroup("player")
+		if f == "Alliance" then
+			fBit = 1
+		elseif f == "Horde" then
+			fBit = 2
+		end
+	end
+	local avail = {}
+	for id, row in pairs(nodes) do
+		if type(row) == "table" and (row[4] == 3 or row[4] == fBit) then
+			tinsert(avail, {["id"] = id, ["x"] = row[1], ["y"] = row[2], ["z"] = row[3]})
+		end
+	end
+	if #avail == 0 then return {} end
+	local picks = {}
+	local seen = {}
+	local function PickExtreme(cmp)
+		local best = avail[1]
+		for i = 2, #avail do
+			if cmp(avail[i], best) then best = avail[i] end
+		end
+		if best ~= nil and not seen[best.id] then
+			seen[best.id] = true
+			tinsert(picks, best)
+		end
+	end
+	PickExtreme(function(a, b) return a.x < b.x end)
+	PickExtreme(function(a, b) return a.x > b.x end)
+	PickExtreme(function(a, b) return a.y < b.y end)
+	PickExtreme(function(a, b) return a.y > b.y end)
+	PickExtreme(function(a, b) return a.z < b.z end)
+	PickExtreme(function(a, b) return a.z > b.z end)
+	table.sort(avail, function(a, b) return a.id < b.id end)
+	for i = 1, #avail do
+		if #picks >= 10 then break end
+		if not seen[avail[i].id] then
+			seen[avail[i].id] = true
+			tinsert(picks, avail[i])
+		end
+	end
+	return picks
+end
+
+function InstProbe.SaveState()
+	local reg = _G["D4_InstancePos"]
+	if type(reg) == "table" then
+		if reg.pos ~= nil then
+			reg.pos.probePaused = true
+			reg.pos.blockedUntil = GetTime() + 60
+		end
+		if reg.impl ~= nil and reg.impl.Stop ~= nil then pcall(reg.impl.Stop) end
+	end
+	local saved = {
+		["top"] = nil,
+		["questID"] = nil,
+		["pinType"] = nil,
+		["pinID"] = nil,
+		["uwpTracked"] = false,
+		["uwpPoint"] = nil,
+		["vignette"] = nil,
+	}
+	if C_SuperTrack ~= nil then
+		local ok, v = pcall(C_SuperTrack.GetHighestPrioritySuperTrackingType)
+		if ok then saved.top = v end
+		ok, v = pcall(C_SuperTrack.GetSuperTrackedQuestID)
+		if ok then saved.questID = v end
+		local okP, pt, pid = pcall(C_SuperTrack.GetSuperTrackedMapPin)
+		if okP then
+			saved.pinType = pt
+			saved.pinID = pid
+		end
+		ok, v = pcall(C_SuperTrack.IsSuperTrackingUserWaypoint)
+		if ok then saved.uwpTracked = v == true end
+		if C_SuperTrack.GetSuperTrackedVignette ~= nil then
+			ok, v = pcall(C_SuperTrack.GetSuperTrackedVignette)
+			if ok then saved.vignette = v end
+		end
+	end
+	if C_Map ~= nil and C_Map.HasUserWaypoint ~= nil and C_Map.GetUserWaypoint ~= nil then
+		local okH, has = pcall(C_Map.HasUserWaypoint)
+		if okH and has then
+			local okW, wp = pcall(C_Map.GetUserWaypoint)
+			if okW then saved.uwpPoint = wp end
+		end
+	end
+	local stf = SuperTrackedFrame
+	local states = Enum and Enum.NavigationState
+	if type(stf) == "table" and stf.SetTargetAlphaForState ~= nil and states ~= nil then
+		if states.Occluded ~= nil then pcall(stf.SetTargetAlphaForState, stf, states.Occluded, 0.6) end
+		if states.InRange ~= nil then pcall(stf.SetTargetAlphaForState, stf, states.InRange, 1.0) end
+	end
+	InstProbe.saved = saved
+end
+
+function InstProbe.ClearSuperTrack()
+	if C_SuperTrack == nil then return end
+	if C_SuperTrack.ClearAllSuperTracked ~= nil then
+		pcall(C_SuperTrack.ClearAllSuperTracked)
+	else
+		if C_SuperTrack.SetSuperTrackedUserWaypoint ~= nil then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, false) end
+		if C_SuperTrack.SetSuperTrackedQuestID ~= nil then pcall(C_SuperTrack.SetSuperTrackedQuestID, 0) end
+		if C_SuperTrack.ClearSuperTrackedMapPin ~= nil then pcall(C_SuperTrack.ClearSuperTrackedMapPin) end
+	end
+end
+
+function InstProbe.RestoreState()
+	local saved = InstProbe.saved
+	InstProbe.saved = nil
+	if saved ~= nil and C_SuperTrack ~= nil then
+		if C_SuperTrack.ClearSuperTrackedMapPin ~= nil then pcall(C_SuperTrack.ClearSuperTrackedMapPin) end
+		if C_SuperTrack.SetSuperTrackedUserWaypoint ~= nil then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, false) end
+		if saved.uwpPoint ~= nil and C_Map ~= nil and C_Map.SetUserWaypoint ~= nil then
+			pcall(C_Map.SetUserWaypoint, saved.uwpPoint)
+		elseif C_Map ~= nil and C_Map.ClearUserWaypoint ~= nil then
+			pcall(C_Map.ClearUserWaypoint)
+		end
+		if saved.questID ~= nil and saved.questID ~= 0 and C_SuperTrack.SetSuperTrackedQuestID ~= nil then
+			pcall(C_SuperTrack.SetSuperTrackedQuestID, saved.questID)
+		end
+		if saved.pinType ~= nil and saved.pinID ~= nil and C_SuperTrack.SetSuperTrackedMapPin ~= nil then
+			pcall(C_SuperTrack.SetSuperTrackedMapPin, saved.pinType, saved.pinID)
+		end
+		if saved.vignette ~= nil and C_SuperTrack.SetSuperTrackedVignette ~= nil then
+			pcall(C_SuperTrack.SetSuperTrackedVignette, saved.vignette)
+		end
+		if saved.uwpTracked and C_SuperTrack.SetSuperTrackedUserWaypoint ~= nil then
+			pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+		end
+	end
+	local reg = _G["D4_InstancePos"]
+	if type(reg) == "table" and reg.pos ~= nil then
+		reg.pos.probePaused = false
+		reg.pos.blockedUntil = 0
+	end
+end
+
+function InstProbe.BuildQueue()
+	local q = {}
+	tinsert(q, {
+		["label"] = "Baseline (before changes)",
+		["delay"] = 0.05,
+		["apply"] = function() return true end,
+	})
+	local taxiPin = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
+	local picks = InstProbe.PickTaxiNodes()
+	for i = 1, #picks do
+		local node = picks[i]
+		tinsert(q, {
+			["label"] = format("TaxiNode %d (%.1f, %.1f, %.1f)", node.id, node.x, node.y, node.z),
+			["delay"] = 0.35,
+			["apply"] = function()
+				if C_SuperTrack == nil or C_SuperTrack.SetSuperTrackedMapPin == nil then return "MISSING" end
+				InstProbe.ClearSuperTrack()
+				return C_SuperTrack.SetSuperTrackedMapPin(taxiPin, node.id)
+			end,
+		})
+	end
+
+	local areaPoiPin = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI
+	if areaPoiPin ~= nil and C_AreaPoiInfo ~= nil and C_AreaPoiInfo.GetAreaPOIForMap ~= nil then
+		local poiID, poiMap = nil, nil
+		local tryMaps = {C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player"), 1414, 1415}
+		for i = 1, #tryMaps do
+			local mid = tryMaps[i]
+			if mid ~= nil and not InstProbe.IsSecret(mid) then
+				local ok, list = pcall(C_AreaPoiInfo.GetAreaPOIForMap, mid)
+				if ok and type(list) == "table" and list[1] ~= nil then
+					poiID = list[1]
+					poiMap = mid
+					break
+				end
+			end
+		end
+		if poiID ~= nil then
+			tinsert(q, {
+				["label"] = format("AreaPOI %s (map %s)", tostring(poiID), tostring(poiMap)),
+				["delay"] = 0.35,
+				["apply"] = function()
+					InstProbe.ClearSuperTrack()
+					return C_SuperTrack.SetSuperTrackedMapPin(areaPoiPin, poiID)
+				end,
+			})
+		end
+	end
+
+	if C_QuestLog ~= nil and C_QuestLog.GetNumQuestLogEntries ~= nil and C_QuestLog.GetInfo ~= nil and C_SuperTrack ~= nil and C_SuperTrack.SetSuperTrackedQuestID ~= nil then
+		local okN, num = pcall(C_QuestLog.GetNumQuestLogEntries)
+		if okN and type(num) == "number" then
+			for i = 1, num do
+				local okI, qi = pcall(C_QuestLog.GetInfo, i)
+				if okI and type(qi) == "table" and not qi.isHeader and type(qi.questID) == "number" and qi.questID > 0 then
+					local qid = qi.questID
+					tinsert(q, {
+						["label"] = format("QuestID %d (%s)", qid, InstProbe.Fmt(qi.title)),
+						["delay"] = 0.35,
+						["apply"] = function()
+							InstProbe.ClearSuperTrack()
+							return C_SuperTrack.SetSuperTrackedQuestID(qid)
+						end,
+					})
+					break
+				end
+			end
+		end
+	end
+
+	if C_Map ~= nil and C_Map.SetUserWaypoint ~= nil and UiMapPoint ~= nil and UiMapPoint.CreateFromCoordinates ~= nil and C_SuperTrack ~= nil and C_SuperTrack.SetSuperTrackedUserWaypoint ~= nil then
+		local wpMap = 1414
+		local okBest, bm = pcall(C_Map.GetBestMapForUnit, "player")
+		if okBest and bm ~= nil and not InstProbe.IsSecret(bm) and C_Map.CanSetUserWaypointOnMap ~= nil then
+			local okCan, can = pcall(C_Map.CanSetUserWaypointOnMap, bm)
+			if okCan and can then wpMap = bm end
+		end
+		tinsert(q, {
+			["label"] = format("UserWaypoint (map %d @ 0.5, 0.5)", wpMap),
+			["delay"] = 0.35,
+			["apply"] = function()
+				InstProbe.ClearSuperTrack()
+				C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(wpMap, 0.5, 0.5))
+				return C_SuperTrack.SetSuperTrackedUserWaypoint(true)
+			end,
+		})
+	end
+
+	if C_VignetteInfo ~= nil and C_VignetteInfo.GetVignettes ~= nil and C_SuperTrack ~= nil and C_SuperTrack.SetSuperTrackedVignette ~= nil then
+		local okV, vigs = pcall(C_VignetteInfo.GetVignettes)
+		if okV and type(vigs) == "table" and vigs[1] ~= nil then
+			local vguid = vigs[1]
+			tinsert(q, {
+				["label"] = "Vignette " .. InstProbe.Fmt(vguid),
+				["delay"] = 0.35,
+				["apply"] = function()
+					InstProbe.ClearSuperTrack()
+					return C_SuperTrack.SetSuperTrackedVignette(vguid)
+				end,
+			})
+		end
+	end
+	return q
+end
+
+function InstProbe.UpdateWindow(statusText, selectAll)
+	local win = InstProbe.win
+	if win == nil then return end
+	if statusText ~= nil and win.Status ~= nil then win.Status:SetText(statusText) end
+	local body = table.concat(InstProbe.lines, "\n")
+	win.EditBox:SetText(body)
+	if selectAll then
+		win.EditBox:SetFocus()
+		win.EditBox:HighlightText()
+	end
+end
+
+function InstProbe.SampleNavCompact(tag, t0)
+	local okF, nf = pcall(function() return C_Navigation and C_Navigation.GetFrame and C_Navigation.GetFrame() end)
+	local cx, cy = "nil", "nil"
+	if okF and nf ~= nil then
+		local okC, x, y = pcall(nf.GetCenter, nf)
+		if okC then
+			cx = InstProbe.Fmt(x)
+			cy = InstProbe.Fmt(y)
+		end
+	end
+	local cl = C_Navigation and InstProbe.Call(C_Navigation.WasClampedToScreen) or "nil"
+	local dt = (GetTime() - t0) * 1000
+	return format("%s(%.0fms):(%s,%s,cl=%s)", tag, dt, cx, cy, cl)
+end
+
+function InstProbe.StepNext()
+	InstProbe.index = InstProbe.index + 1
+	local step = InstProbe.queue[InstProbe.index]
+	if step == nil then
+		InstProbe.running = false
+		if InstProbe.driver ~= nil then InstProbe.driver:Hide() end
+		InstProbe.RestoreState()
+		InstProbe.Add("")
+		InstProbe.Add("=== END PROBE ===")
+		InstProbe.UpdateWindow(format("Done (%d lines) - Select All + Ctrl+C", #InstProbe.lines), true)
+		return
+	end
+	local setRes = InstProbe.Call(step.apply)
+	step.setRes = setRes
+	step.t0 = GetTime()
+	step.frames = 0
+	if InstProbe.index == 2 or InstProbe.index == 3 then
+		step.trace = {InstProbe.SampleNavCompact("f0", step.t0)}
+	else
+		step.trace = nil
+	end
+	InstProbe.wait = step.delay or 0.35
+	InstProbe.UpdateWindow(format("Probing %d/%d: %s", InstProbe.index, #InstProbe.queue, step.label), false)
+end
+
+function InstProbe.OnUpdate(_, elapsed)
+	if not InstProbe.running then return end
+	local step = InstProbe.queue[InstProbe.index]
+	if step ~= nil and step.trace ~= nil and step.frames < 4 then
+		step.frames = step.frames + 1
+		tinsert(step.trace, InstProbe.SampleNavCompact("f" .. tostring(step.frames), step.t0))
+	end
+	InstProbe.wait = InstProbe.wait - elapsed
+	if InstProbe.wait > 0 then return end
+	if step ~= nil then
+		InstProbe.ReadNavSnapshot(format("%s | set=%s", step.label, tostring(step.setRes)))
+		if step.trace ~= nil then InstProbe.Add("  LATENCY: " .. table.concat(step.trace, " -> ")) end
+	end
+	InstProbe.StepNext()
+end
+
+function InstProbe.EnsureWindow()
+	if InstProbe.win ~= nil then return InstProbe.win end
+	local win = CreateFrame("Frame", "MapUtilsInstProbeWindow", UIParent, "BasicFrameTemplateWithInset")
+	win:SetSize(680, 500)
+	win:SetPoint("CENTER")
+	win:SetFrameStrata("DIALOG")
+	win:SetToplevel(true)
+	win:SetMovable(true)
+	win:EnableMouse(true)
+	win:RegisterForDrag("LeftButton")
+	win:SetScript("OnDragStart", win.StartMoving)
+	win:SetScript("OnDragStop", win.StopMovingOrSizing)
+	if win.TitleText ~= nil then win.TitleText:SetText("MapUtils Instance Position API Probe") end
+
+	local runBtn = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+	runBtn:SetSize(96, 22)
+	runBtn:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -28)
+	runBtn:SetText("Run Probe")
+	runBtn:SetScript("OnClick", function() InstProbe.Start(false) end)
+
+	local appBtn = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+	appBtn:SetSize(78, 22)
+	appBtn:SetPoint("LEFT", runBtn, "RIGHT", 6, 0)
+	appBtn:SetText("Append")
+	appBtn:SetScript("OnClick", function() InstProbe.Start(true) end)
+
+	local selBtn = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+	selBtn:SetSize(86, 22)
+	selBtn:SetPoint("LEFT", appBtn, "RIGHT", 6, 0)
+	selBtn:SetText("Select All")
+	selBtn:SetScript("OnClick", function()
+		win.EditBox:SetFocus()
+		win.EditBox:HighlightText()
+	end)
+
+	local status = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	status:SetPoint("LEFT", selBtn, "RIGHT", 10, 0)
+	status:SetPoint("RIGHT", win, "RIGHT", -16, 0)
+	status:SetJustifyH("LEFT")
+	status:SetText("Ready")
+	win.Status = status
+
+	win.SF = CreateFrame("ScrollFrame", "MapUtilsInstProbeScroll", win, "UIPanelScrollFrameTemplate")
+	win.SF:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -56)
+	win.SF:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -34, 14)
+	win.EditBox = CreateFrame("EditBox", "MapUtilsInstProbeEditBox", win.SF)
+	win.EditBox:SetMultiLine(true)
+	win.EditBox:SetAutoFocus(false)
+	win.EditBox:SetMaxLetters(0)
+	win.EditBox:SetFontObject(ChatFontNormal)
+	win.EditBox:SetSize(620, 420)
+	win.EditBox:SetScript("OnEscapePressed", function(sel) sel:ClearFocus() end)
+	win.SF:SetScrollChild(win.EditBox)
+	win.SF:SetScript("OnMouseDown", function() win.EditBox:SetFocus() end)
+
+	win:SetScript("OnHide", function()
+		if InstProbe.running then
+			InstProbe.running = false
+			if InstProbe.driver ~= nil then InstProbe.driver:Hide() end
+			InstProbe.RestoreState()
+		end
+	end)
+
+	InstProbe.win = win
+	return win
+end
+
+function InstProbe.Start(append)
+	local win = InstProbe.EnsureWindow()
+	win:Show()
+	if InstProbe.running then
+		InstProbe.running = false
+		if InstProbe.driver ~= nil then InstProbe.driver:Hide() end
+		InstProbe.RestoreState()
+	end
+	if not append then
+		wipe(InstProbe.lines)
+	elseif #InstProbe.lines > 0 then
+		InstProbe.Add("")
+		InstProbe.Add("========================================")
+		InstProbe.Add("")
+	end
+	InstProbe.CollectStatic()
+	InstProbe.Add("")
+	InstProbe.Add("[ASYNC_SUPERTRACK_PROBES]")
+	InstProbe.SaveState()
+	InstProbe.queue = InstProbe.BuildQueue()
+	InstProbe.index = 0
+	InstProbe.running = true
+	if InstProbe.driver == nil then
+		local drv = CreateFrame("Frame")
+		drv:SetScript("OnUpdate", InstProbe.OnUpdate)
+		InstProbe.driver = drv
+	end
+	InstProbe.driver:Show()
+	InstProbe.StepNext()
+end
+
+function MapUtils:ShowInstancePosProbe()
+	InstProbe.Start(false)
+end

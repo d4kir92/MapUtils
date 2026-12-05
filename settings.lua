@@ -1014,6 +1014,8 @@ local function HandleSlash(args)
 		MapUtils:PrintPlayerPosition()
 	elseif sub == "instpos" and MapUtils.PrintInstancePositionStatus ~= nil then
 		MapUtils:PrintInstancePositionStatus()
+	elseif (sub == "insttest" or sub == "instprobe") and MapUtils.ShowInstancePosProbe ~= nil then
+		MapUtils:ShowInstancePosProbe()
 	elseif sub == "instcal" and MapUtils.ToggleInstanceCalibration ~= nil then
 		if type(MAUTTAB) ~= "table" then MAUTTAB = {} end
 		MapUtils:ToggleInstanceCalibration(MAUTTAB)
