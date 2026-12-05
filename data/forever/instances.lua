@@ -12,5 +12,7 @@ data.art[900002] = {"Krol'dok Stronghold", {{900002, nil, ATLAS_FOREVER}}}
 data.art[3039] = data.art[900002]
 data.art[900003] = {"Alcaz Prison", {{900003, "Main Unit", ATLAS_FOREVER}, {"900003_2", "Maximum Security Unit", ATLAS_FOREVER}}}
 data.art[2994] = data.art[900003]
+data.art[900004] = {"Blackmaw Hold", {{900004, "Blackmaw Grove", ATLAS_FOREVER}, {"900004_2", "Festering Grotto", ATLAS_FOREVER}, {"900004_3", "Depths of the Fallen Grove", ATLAS_FOREVER}, {"900004_4", "Depths of the Elders", ATLAS_FOREVER}, {"900004_5", "Depths of the Burrow", ATLAS_FOREVER}, {"900004_6", "Depths of Forbidden Magic", ATLAS_FOREVER}}}
+data.art[2974] = data.art[900004]
 data.art[900005] = {"Shaper's Terrace", {{900005, nil, ATLAS_FOREVER}}}
 data.art[3001] = data.art[900005]

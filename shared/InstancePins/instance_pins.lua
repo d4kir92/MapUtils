@@ -79,6 +79,137 @@ local BADGE_STYLES = {
     },
 }
 
+local LEVEL_PAIR_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+local LEVEL_PAIR_RING = {0.95, 0.78, 0.3}
+local LEVEL_PAIR_TEXT = {1, 0.92, 0.6}
+local levelPairs = nil
+
+local function LevelPairKey(x, y)
+    return string.format("%.4f:%.4f", x, y)
+end
+
+local function LevelPairBounds(key)
+    if D4.GetInstanceArtBounds == nil then return nil end
+    local bounds = D4:GetInstanceArtBounds(tostring(key))
+    if bounds == nil and key >= 100000 then bounds = D4:GetInstanceArtBounds(math.floor(key / 1000) .. "_" .. key % 1000) end
+
+    return bounds
+end
+
+local function LevelPairPoint(bounds, entry)
+    if bounds ~= nil and D4.InstanceArtWorld ~= nil then return D4:InstanceArtWorld(bounds, entry[2], entry[3]) end
+
+    return entry[2], entry[3]
+end
+
+local function LevelPairRoot(parents, key)
+    while parents[key] ~= key do
+        key = parents[key]
+    end
+
+    return key
+end
+
+local function MatchLevelPairs(link, out)
+    local boundsLo, boundsHi = LevelPairBounds(link.lo), LevelPairBounds(link.hi)
+    if boundsLo == nil or boundsHi == nil then
+        boundsLo = nil
+        boundsHi = nil
+    end
+
+    local candidates = {}
+    for _, a in ipairs(link.a) do
+        local ax, ay = LevelPairPoint(boundsLo, a)
+        for _, b in ipairs(link.b) do
+            local bx, by = LevelPairPoint(boundsHi, b)
+            local dx, dy = ax - bx, ay - by
+            tinsert(candidates, {a, b, dx * dx + dy * dy})
+        end
+    end
+
+    table.sort(candidates, function(l, r) return l[3] < r[3] end)
+    local used = {}
+    for _, candidate in ipairs(candidates) do
+        local a, b = candidate[1], candidate[2]
+        if not used[a] and not used[b] then
+            used[a] = true
+            used[b] = true
+            tinsert(out, {a, b, link.lo})
+        end
+    end
+end
+
+local function SortLevelPairs(l, r)
+    if l[3] ~= r[3] then return l[3] < r[3] end
+    if l[1][3] ~= r[1][3] then return l[1][3] < r[1][3] end
+
+    return l[1][2] < r[1][2]
+end
+
+function D4:BuildInstanceLevelPairs()
+    levelPairs = {}
+    local data = D4.INSTANCEMAPPINS
+    if type(data) ~= "table" then return levelPairs end
+    local links, parents, seen = {}, {}, {}
+    for key, entries in pairs(data) do
+        if type(key) == "number" and type(entries) == "table" then
+            for _, entry in ipairs(entries) do
+                local target = entry[1] == "level" and entry[4] or nil
+                if type(target) == "number" and target ~= key and type(entry[2]) == "number" and type(entry[3]) == "number" then
+                    local lo, hi = math.min(key, target), math.max(key, target)
+                    local id = lo .. ":" .. hi
+                    local link = links[id]
+                    if link == nil then
+                        link = {
+                            ["lo"] = lo,
+                            ["hi"] = hi,
+                            ["a"] = {},
+                            ["b"] = {},
+                        }
+
+                        links[id] = link
+                    end
+
+                    tinsert(key == lo and link.a or link.b, entry)
+                    parents[lo] = parents[lo] or lo
+                    parents[hi] = parents[hi] or hi
+                    local rootLo, rootHi = LevelPairRoot(parents, lo), LevelPairRoot(parents, hi)
+                    if rootLo ~= rootHi then parents[math.max(rootLo, rootHi)] = math.min(rootLo, rootHi) end
+                    local pos = LevelPairKey(entry[2], entry[3])
+                    seen[pos] = (seen[pos] or 0) + 1
+                end
+            end
+        end
+    end
+
+    local groups = {}
+    for _, link in pairs(links) do
+        local root = LevelPairRoot(parents, link.lo)
+        groups[root] = groups[root] or {}
+        MatchLevelPairs(link, groups[root])
+    end
+
+    for _, list in pairs(groups) do
+        table.sort(list, SortLevelPairs)
+        for index, pair in ipairs(list) do
+            local letter = index <= #LEVEL_PAIR_LETTERS and strsub(LEVEL_PAIR_LETTERS, index, index) or tostring(index)
+            for side = 1, 2 do
+                local pos = LevelPairKey(pair[side][2], pair[side][3])
+                if seen[pos] == 1 then levelPairs[pos] = letter end
+            end
+        end
+    end
+
+    return levelPairs
+end
+
+function D4:GetInstanceLevelPairLabel(x, y)
+    if type(x) ~= "number" or type(y) ~= "number" then return nil end
+    if levelPairs == nil then D4:BuildInstanceLevelPairs() end
+
+    return levelPairs[LevelPairKey(x, y)]
+end
+
 local function ApplyIcon(texture, def)
     if def.resolved == nil then def.resolved = D4:FindAtlas(def[1]) or def[2] end
     D4:SetIconTexture(texture, def.resolved)
@@ -220,6 +351,19 @@ local function StylePin(pin, row, media, killed)
         local def = QUEST_KINDS[row[1]] and PIN_ICONS[row[1]] or row[1] == "entrance" and PIN_ICONS[row[4] == "raid" and "raid" or "entrance"] or row[5] and PIN_ICONS["up"] or PIN_ICONS["down"]
         ApplyIcon(pin.icon, def)
         ApplyIcon(pin.highlight, def)
+        local pairLabel = row[1] == "level" and D4:GetInstanceLevelPairLabel(row[2], row[3]) or nil
+        if pairLabel == nil then return end
+        local badgeSize = BOSS_PIN_SIZE * 0.5
+        pin.badgeRing:SetColorTexture(LEVEL_PAIR_RING[1], LEVEL_PAIR_RING[2], LEVEL_PAIR_RING[3], 1)
+        pin.badgeSkull:Hide()
+        pin.badgeText:ClearAllPoints()
+        pin.badgeText:SetPoint("TOPLEFT", pin.badge, "TOPLEFT", 1, 0)
+        pin.badgeText:SetPoint("BOTTOMRIGHT", pin.badge, "BOTTOMRIGHT", 1, 0)
+        pin.badgeText:SetText(pairLabel)
+        pin.badgeText:SetTextColor(LEVEL_PAIR_TEXT[1], LEVEL_PAIR_TEXT[2], LEVEL_PAIR_TEXT[3])
+        pin.badgeText:Show()
+        pin.badge:SetSize(badgeSize, badgeSize)
+        pin.badge:Show()
     end
 end
 

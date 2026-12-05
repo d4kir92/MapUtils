@@ -1116,7 +1116,9 @@ function D4:CreateInstanceMap(provider)
             local text = provider.getQuestKindText and provider.getQuestKindText(row)
             if text then GameTooltip:AddLine(text, 1, 0.82, 0) end
         elseif row[1] == "level" then
-            GameTooltip:SetText(GetLabel(shownLevels, shownLevels[pin.level]))
+            local levelLabel = GetLabel(shownLevels, shownLevels[pin.level]) or ""
+            local pairLabel = D4.GetInstanceLevelPairLabel ~= nil and D4:GetInstanceLevelPairLabel(row[2], row[3]) or nil
+            GameTooltip:SetText(pairLabel ~= nil and pairLabel .. ": " .. levelLabel or levelLabel)
             local hint = provider.getLevelHint and provider.getLevelHint()
             if hint then GameTooltip:AddLine(hint, 0.6, 0.6, 0.6) end
         else

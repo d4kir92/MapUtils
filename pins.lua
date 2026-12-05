@@ -1192,6 +1192,8 @@ AddDungeon(
 	{
 		["name"] = "Blackmaw Hold",
 		["foreverOnly"] = true,
+		["instance"] = 2974,
+		["instanceMap"] = 900004,
 		["minLevel"] = 55,
 		["maxLevel"] = 60,
 	},

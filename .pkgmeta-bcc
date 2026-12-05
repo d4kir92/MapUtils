@@ -47,6 +47,12 @@ ignore:
   - media/900002.blp
   - media/900003.blp
   - media/900003_2.blp
+  - media/900004.blp
+  - media/900004_2.blp
+  - media/900004_3.blp
+  - media/900004_4.blp
+  - media/900004_5.blp
+  - media/900004_6.blp
   - media/900005.blp
   - media/minimapcoarse/coarse_era_0.blp
   - media/minimapcoarse/coarse_era_1.blp
