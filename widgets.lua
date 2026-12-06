@@ -1289,10 +1289,39 @@ function Player.GetGUID(unit)
 	return guid
 end
 
+function Player.GetName(unit)
+	local name = UnitName ~= nil and UnitName(unit) or nil
+	if name == nil or MapUtils:IsSecret(name) or type(name) ~= "string" or name == "" then return nil end
+
+	return name
+end
+
+function Player.GetGroupUnits()
+	local members = {"player"}
+	local isRaid = IsInRaid ~= nil and IsInRaid()
+	if isRaid then
+		local count = GetNumGroupMembers ~= nil and GetNumGroupMembers() or 0
+		if not MapUtils:IsSecret(count) and type(count) == "number" then
+			for i = 1, count do
+				local unit = "raid" .. i
+				if UnitExists(unit) then tinsert(members, unit) end
+			end
+		end
+	else
+		for i = 1, Party.maxMembers do
+			local unit = "party" .. i
+			if UnitExists(unit) then tinsert(members, unit) end
+		end
+	end
+
+	return members
+end
+
 function MapUtils:SetFollowUnit(unit)
 	if unit ~= nil and not UnitExists(unit) then unit = nil end
 	Player.followUnit = unit
 	Player.followGUID = unit ~= nil and Player.GetGUID(unit) or nil
+	Player.followName = unit ~= nil and Player.GetName(unit) or nil
 	Player.elapsed = Player.followInterval
 	if Player.ticker ~= nil then Player.ticker:SetShown(unit ~= nil) end
 	Player.SetGlow(Player.button, unit == "player" and Player.frame ~= nil and Player.frame:IsShown())
@@ -1313,22 +1342,45 @@ function Player.SyncFollow()
 	local unit = Player.followUnit
 	if unit == nil or unit == "player" then return end
 	local guid = Player.followGUID
-	if guid == nil then
-		if not UnitExists(unit) then MapUtils:SetFollowUnit(nil) end
-
-		return
+	local fname = Player.followName
+	local exists = UnitExists(unit)
+	local curGUID = exists and Player.GetGUID(unit) or nil
+	local curName = exists and Player.GetName(unit) or nil
+	if curGUID ~= nil then
+		if guid == nil then
+			Player.followGUID = curGUID
+			guid = curGUID
+		end
+		if curGUID == guid then
+			if curName ~= nil then Player.followName = curName end
+			return
+		end
+	elseif exists then
+		if fname == nil or curName == nil or curName == fname then return end
 	end
 
-	if Player.GetGUID(unit) == guid then return end
-	for _, member in ipairs(Party.GetMembers()) do
-		if Player.GetGUID(member) == guid then
-			MapUtils:SetFollowUnit(member)
+	local units = Player.GetGroupUnits()
+	if guid ~= nil then
+		for _, member in ipairs(units) do
+			if Player.GetGUID(member) == guid then
+				MapUtils:SetFollowUnit(member)
 
-			return
+				return
+			end
 		end
 	end
 
-	MapUtils:SetFollowUnit(nil)
+	if fname ~= nil then
+		for _, member in ipairs(units) do
+			if Player.GetName(member) == fname then
+				MapUtils:SetFollowUnit(member)
+
+				return
+			end
+		end
+	end
+
+	if not exists then MapUtils:SetFollowUnit(nil) end
 end
 
 function Player.OnClick(_, mouseButton)

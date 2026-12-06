@@ -26,6 +26,53 @@ if type(compendium) == "table" and compendium.ShowInstanceMap ~= nil then
 		if not compendium.ToggleInstanceMap() then MapUtils:INFO("No own map for this instance") end
 	end
 
+	function MapUtils:RefreshInstanceMap()
+		if MapUtils.ClearDebugInstancePins ~= nil then MapUtils:ClearDebugInstancePins() end
+		if compendium.RefreshInstanceMap ~= nil then compendium.RefreshInstanceMap() end
+	end
+
+	if compendium.SetInstanceMapDebugHook ~= nil then
+		local function ResolveArtKey(info)
+			if info == nil then return nil end
+			if info.file ~= nil then
+				local stem = strmatch(tostring(info.file), "([^\\/]+)$")
+				if stem ~= nil and stem ~= "" then return gsub(stem, "%.[^%.]+$", "") end
+			end
+			return info.key ~= nil and tostring(info.key) or nil
+		end
+		compendium.SetInstanceMapDebugHook({
+			["isDebug"] = function() return MapUtils.IsDebug ~= nil and MapUtils:IsDebug() end,
+			["getPins"] = function(info)
+				local key = ResolveArtKey(info)
+				MapUtils.activeInstanceArtKey = key
+				if key == nil or MapUtils.GetDebugInstancePins == nil then return nil end
+				return MapUtils:GetDebugInstancePins({["key"] = key})
+			end,
+			["onPinClick"] = function(pin, button)
+				if button == "LeftButton" and MapUtils.IsDebug ~= nil and MapUtils:IsDebug() and pin.row ~= nil and pin.row.debugEntry ~= nil then
+					MapUtils:SelectDebugPin(pin.row.debugMapKey, pin.row.debugEntry)
+					return true
+				end
+				return false
+			end,
+			["onCanvasClick"] = function(info, u, v, button)
+				if MapUtils.HandleDebugInstanceCanvasClick ~= nil then return MapUtils:HandleDebugInstanceCanvasClick(ResolveArtKey(info), u, v, button) end
+				return false
+			end,
+			["getPinAlpha"] = function(row)
+				if row ~= nil and row.debugEntry ~= nil and MapUtils.GetDebugPinAlpha ~= nil then return MapUtils:GetDebugPinAlpha(row.debugEntry) end
+				return 1
+			end,
+			["getPatrolDebug"] = function()
+				if MapUtils.GetDebugPatrolState ~= nil then return MapUtils:GetDebugPatrolState() end
+				return nil
+			end,
+			["onPatrolPointClick"] = function(index, button, entry)
+				if MapUtils.OnDebugPatrolPointClick ~= nil then MapUtils:OnDebugPatrolPointClick(index, button, entry) end
+			end,
+		})
+	end
+
 	return
 end
 
@@ -120,6 +167,17 @@ local instanceMap = MapUtils:CreateInstanceMap(
 		["getPins"] = function(info)
 			MapUtils.activeInstanceArtKey = info ~= nil and info.key or nil
 			return MapUtils:GetDebugInstancePins(info)
+		end,
+		["onCanvasClick"] = function(info, u, v, button)
+			if MapUtils.HandleDebugInstanceCanvasClick ~= nil then return MapUtils:HandleDebugInstanceCanvasClick(info ~= nil and info.key or nil, u, v, button) end
+			return false
+		end,
+		["getPatrolDebug"] = function()
+			if MapUtils.GetDebugPatrolState ~= nil then return MapUtils:GetDebugPatrolState() end
+			return nil
+		end,
+		["onPatrolPointClick"] = function(index, button, entry)
+			if MapUtils.OnDebugPatrolPointClick ~= nil then MapUtils:OnDebugPatrolPointClick(index, button, entry) end
 		end,
 		["getBossName"] = function(row) return MapUtils:TransName(row[5]) end,
 		["getLevelHint"] = function() return format("|cffffd100%s|r  %s", MapUtils:Trans("LID_LEFTCLICK"), MapUtils:Trans("LID_SHOWDESTMAP")) end,

@@ -646,6 +646,7 @@ function D4:CreateInstanceMap(provider)
         view.x = 0
         view.y = 0
         view.drag = nil
+        if group.follow ~= nil then group.wantZoom = true end
     end
 
     group.FindPoint = function(member)
@@ -686,14 +687,20 @@ function D4:CreateInstanceMap(provider)
             ["isPlayer"] = member.isPlayer,
             ["name"] = member.name,
         } or nil
+        group.wantZoom = member ~= nil
         if member == nil then return end
-        group.ZoomIn()
-        group.CenterOnPoint(group.FindPoint(group.follow))
+        local ax = group.FindPoint(group.follow)
+        if ax ~= nil then
+            group.wantZoom = false
+            group.ZoomIn()
+            group.CenterOnPoint(group.FindPoint(group.follow))
+        end
     end
 
     group.CenterOn = function(member)
         if member == nil then return end
         group.follow = nil
+        group.wantZoom = false
         if group.FindPoint(member) == nil then return end
         group.ZoomIn()
         group.CenterOnPoint(group.FindPoint(member))
@@ -709,7 +716,17 @@ function D4:CreateInstanceMap(provider)
 
     group.Tick = function()
         if overlay == nil or group.centering then return end
-        if group.follow ~= nil and view.drag == nil then group.CenterOnPoint(group.FindPoint(group.follow)) end
+        if group.follow ~= nil and view.drag == nil then
+            local ax, ay = group.FindPoint(group.follow)
+            if ax ~= nil then
+                if group.wantZoom then
+                    group.wantZoom = false
+                    group.ZoomIn()
+                    ax, ay = group.FindPoint(group.follow)
+                end
+                group.CenterOnPoint(ax, ay)
+            end
+        end
         if D4.CreateInstanceGroupList == nil or (provider.isGroupListEnabled ~= nil and not provider.isGroupListEnabled()) then return end
         if group.list == nil then
             group.list = D4:CreateInstanceGroupList(overlay, overlay:GetFrameLevel() + OVERLAY_ARROW_OFFSET + 20, {
@@ -1088,16 +1105,38 @@ function D4:CreateInstanceMap(provider)
         return true
     end
 
+    local function TryDebugCanvasClick(frame, button)
+        if frame ~= overlay or provider.onCanvasClick == nil or overlay._muPlanShown == true then return false end
+        local info = shownLevels ~= nil and shownIndex ~= nil and shownLevels[shownIndex] or nil
+        local art = overlay.art
+        local left, top = art:GetLeft(), art:GetTop()
+        local width, height = art:GetWidth(), art:GetHeight()
+        local scale = art:GetEffectiveScale()
+        if info == nil or left == nil or top == nil or width == nil or width <= 0 or height == nil or height <= 0 or scale == nil or scale <= 0 then return false end
+        local cx, cy = GetCursorPosition()
+        local u = (cx / scale - left) / width
+        local v = (top - cy / scale) / height
+        if u < 0 or u > 1 or v < 0 or v > 1 then return false end
+        return provider.onCanvasClick(info, u, v, button) == true
+    end
+
     local function OnCanvasMouseUp(frame, button)
         if button == "LeftButton" then view.drag = nil end
         if TryCalibrationClick(frame, button) then return end
+        if TryDebugCanvasClick(frame, button) then return end
         if button ~= "RightButton" then return end
         ToggleOverlay()
     end
 
     local function FindLevelIndex(levels, key)
+        if key == nil then return nil end
+        local keyStr = tostring(key)
         for index, level in ipairs(levels or {}) do
-            if level.key == key then return index end
+            if level.key == key or tostring(level.key) == keyStr then return index end
+            if type(level.file) == "string" then
+                local stem = strmatch(level.file, "([^\\/]+)$")
+                if stem ~= nil and gsub(stem, "%.[^%.]+$", "") == keyStr then return index end
+            end
         end
 
         return nil
@@ -1143,6 +1182,7 @@ function D4:CreateInstanceMap(provider)
 
     local function OnMapPinMouseUp(pin, button)
         if not pin:IsMouseOver() then return end
+        if provider.onPinClick ~= nil and provider.onPinClick(pin, button) == true then return end
         if button == "RightButton" then
             ToggleOverlay()
             return
@@ -1571,6 +1611,8 @@ function D4:CreateInstanceMap(provider)
                 ["isEnabled"] = provider.isPinEnabled,
                 ["isQuestVisible"] = provider.isQuestPinVisible,
                 ["isBossKilled"] = provider.isBossKilled,
+                ["getPatrolDebug"] = provider.getPatrolDebug,
+                ["onPatrolPointClick"] = provider.onPatrolPointClick,
                 ["setEnabled"] = function(kind, enabled)
                     if provider.setPinEnabled then provider.setPinEnabled(kind, enabled) end
                     mapPinKey = nil
@@ -1584,11 +1626,14 @@ function D4:CreateInstanceMap(provider)
         end
 
         if hidePins then
-            for _, pin in ipairs(mapPinSet.pins) do
-                pin:Hide()
-            end
+            mapPinSet:Hide()
         else
             mapPinSet:Update(rows, pinArt, scale, project, artScale)
+            if provider.getPinAlpha ~= nil then
+                for _, pin in ipairs(mapPinSet.pins) do
+                    if pin:IsShown() and pin.row ~= nil then pin:SetAlpha(provider.getPinAlpha(pin.row)) end
+                end
+            end
         end
 
         mapPinSet:UpdateToggles()

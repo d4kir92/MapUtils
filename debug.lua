@@ -107,7 +107,54 @@ local PinEdit = {
 	["addKindIndex"] = 1,
 	["steps"] = {0.1, 0.01, 0.001},
 	["arrows"] = {{"^", 28, 0, 0, -1}, {"<", 0, -22, -1, 0}, {">", 56, -22, 1, 0}, {"v", 28, -44, 0, 1}},
+	["patrolMode"] = false,
+	["patrolPoint"] = nil,
+	["patrolPreview"] = false,
 }
+
+function PinEdit.Round3(value)
+	value = math.min(math.max(value, 0), 1)
+
+	return math.floor(value * 1000 + 0.5) / 1000
+end
+
+function PinEdit.ClonePath(path)
+	if type(path) ~= "table" or #path == 0 then return nil end
+	local copy = {}
+	for i = 1, #path do
+		local pt = path[i]
+		if type(pt) == "table" and tonumber(pt[1]) ~= nil and tonumber(pt[2]) ~= nil then
+			tinsert(copy, {PinEdit.Round3(tonumber(pt[1])), PinEdit.Round3(tonumber(pt[2]))})
+		end
+	end
+	if #copy == 0 then return nil end
+
+	return copy
+end
+
+function PinEdit.SamePath(a, b)
+	local na = type(a) == "table" and #a or 0
+	local nb = type(b) == "table" and #b or 0
+	if na ~= nb then return false end
+	for i = 1, na do
+		if math.abs((a[i][1] or 0) - (b[i][1] or 0)) > 0.0005 or math.abs((a[i][2] or 0) - (b[i][2] or 0)) > 0.0005 then return false end
+	end
+
+	return true
+end
+
+function PinEdit.FormatPatrol(path, loop, speed)
+	if type(path) ~= "table" or #path < 2 then return nil end
+	local pts = {}
+	for i = 1, #path do
+		tinsert(pts, format("{%.3f, %.3f}", path[i][1], path[i][2]))
+	end
+	local out = "path = {" .. table.concat(pts, ", ") .. "}"
+	if loop == true then out = out .. ", loop = true" end
+	if type(speed) == "number" and math.abs(speed - 0.035) > 0.0005 then out = out .. format(", speed = %.3f", speed) end
+
+	return out
+end
 
 function PinEdit.GetKind(entry)
 	return entry.kind or "pier"
@@ -161,6 +208,12 @@ function PinEdit.FormatEdit(key, edit)
 		for _, field in ipairs({"name", "instance", "target", "faction", "entrance"}) do
 			if edit[field] ~= nil then text = text .. ", " .. field .. " " .. tostring(edit[field]) end
 		end
+		local patrolStr = PinEdit.FormatPatrol(edit.path, edit.loop, edit.speed)
+		if patrolStr ~= nil then
+			text = text .. ", " .. patrolStr
+		elseif edit.path == false then
+			text = text .. ", path = nil"
+		end
 		text = text .. "}"
 	end
 
@@ -176,6 +229,8 @@ function PinEdit.FormatAdd(record)
 	for _, field in ipairs({"name", "instance", "target", "faction", "entrance"}) do
 		if record[field] ~= nil then text = text .. ", " .. field .. " " .. tostring(record[field]) end
 	end
+	local patrolStr = PinEdit.FormatPatrol(record.path, record.loop, record.speed)
+	if patrolStr ~= nil then text = text .. ", " .. patrolStr end
 	return text .. "} -- " .. (record.name or PinEdit.GetMapName(record.dest))
 end
 
@@ -193,6 +248,9 @@ function PinEdit.Track(mapID, entry)
 	entry.origTarget = entry.target
 	entry.origFaction = entry.faction
 	entry.origEntrance = entry.entrance
+	entry.origPath = PinEdit.ClonePath(entry.path)
+	entry.origLoop = entry.loop == true
+	entry.origSpeed = entry.speed
 	local key = PinEdit.GetKey(mapID, entry)
 	PinEdit.tracked[key] = {mapID, entry}
 	local edit = PinEdit.GetTable("PINEDITS")[key]
@@ -207,6 +265,15 @@ function PinEdit.Track(mapID, entry)
 
 	for _, field in ipairs({"name", "instance", "target", "faction", "entrance"}) do
 		if edit[field] ~= nil then entry[field] = edit[field] end
+	end
+	if edit.path == false then
+		entry.path = nil
+		entry.loop = false
+		entry.speed = nil
+	elseif type(edit.path) == "table" then
+		entry.path = PinEdit.ClonePath(edit.path)
+		entry.loop = edit.loop == true
+		entry.speed = tonumber(edit.speed)
 	end
 	if entry.kind == "pier" and entry.destMapID ~= nil then entry.routes = {{dest = PinEdit.GetMapName(entry.destMapID), mapID = entry.destMapID}} end
 	if edit.instance ~= nil then entry.instanceMap, entry.instanceMapLevel = nil, nil end
@@ -231,6 +298,9 @@ function PinEdit.GetAddEntry(record)
 	entry.target = record.target
 	entry.faction = record.faction or ((entry.kind == "pier" or entry.kind == "flight") and "Neutral" or nil)
 	entry.entrance = record.entrance
+	entry.path = PinEdit.ClonePath(record.path)
+	entry.loop = record.loop == true
+	entry.speed = tonumber(record.speed)
 	entry.discoveryKnown = entry.kind == "flight"
 	entry.undiscovered = false
 	if entry.kind == "pier" and entry.destMapID ~= nil then entry.routes = {{dest = PinEdit.GetMapName(entry.destMapID), mapID = entry.destMapID}} end
@@ -265,7 +335,18 @@ function MapUtils:GetDebugInstancePins(info, skipRefresh)
 	for _, row in ipairs(MapUtils.INSTANCEPINS ~= nil and MapUtils.INSTANCEPINS[info.key] or {}) do
 		local entry = PinEdit.instanceEntries[row]
 		if entry == nil then
-			entry = {kind = row[1], x = row[2], y = row[3], target = row[4], name = row[1] == "boss" and row[5] or nil, row = row}
+			entry = {
+				kind = row[1],
+				x = row[2],
+				y = row[3],
+				target = row[4],
+				up = row[1] == "level" and row[5] == true or nil,
+				name = row[1] == "boss" and row[5] or nil,
+				path = row[1] == "boss" and PinEdit.ClonePath(row.path) or nil,
+				loop = row[1] == "boss" and row.loop == true or false,
+				speed = row[1] == "boss" and row.speed or nil,
+				row = row,
+			}
 			PinEdit.instanceEntries[row] = entry
 		end
 		tinsert(entries, entry)
@@ -275,9 +356,13 @@ function MapUtils:GetDebugInstancePins(info, skipRefresh)
 		local row = {}
 		for key, value in pairs(entry.row or {}) do row[key] = value end
 		row[1], row[2], row[3], row[4] = entry.kind, entry.x, entry.y, entry.target
+		if entry.kind == "level" then row[5] = entry.up == true or nil end
 		if entry.kind == "boss" then
 			row[5] = entry.name or "Boss"
 			if entry.target ~= entry.origTarget then row[7] = nil end
+			row.path = entry.path
+			row.loop = entry.loop == true
+			row.speed = entry.speed
 		end
 		if entry.kind == "item" and row[4] == nil then row[4] = 134400 end
 		row.debugEntry, row.debugMapKey = entry, mapKey
@@ -353,6 +438,9 @@ function PinEdit.Save(entry)
 		entry.added.y = entry.y
 		entry.added.up = entry.up == true
 		entry.added.dest = entry.destMapID
+		entry.added.path = PinEdit.ClonePath(entry.path)
+		entry.added.loop = entry.loop == true or nil
+		entry.added.speed = tonumber(entry.speed)
 		for _, field in ipairs({"name", "instance", "target", "faction", "entrance"}) do
 			entry.added[field] = entry[field]
 		end
@@ -365,7 +453,7 @@ function PinEdit.Save(entry)
 	local edit = {}
 	local changed = false
 	if math.abs(entry.x - entry.origX) > 0.000001 or math.abs(entry.y - entry.origY) > 0.000001 then changed = true end
-	if entry.kind == "crossing" and (entry.up == true) ~= (entry.origUp == true) then
+	if (entry.kind == "crossing" or entry.kind == "level") and (entry.up == true) ~= (entry.origUp == true) then
 		edit.up = entry.up == true
 		changed = true
 	end
@@ -381,6 +469,17 @@ function PinEdit.Save(entry)
 			edit[field] = entry[field]
 			changed = true
 		end
+	end
+	local pathChanged = not PinEdit.SamePath(entry.path, entry.origPath) or (entry.loop == true) ~= (entry.origLoop == true) or entry.speed ~= entry.origSpeed
+	if entry.kind == "boss" and pathChanged then
+		if type(entry.path) == "table" and #entry.path > 0 then
+			edit.path = PinEdit.ClonePath(entry.path)
+			edit.loop = entry.loop == true or nil
+			edit.speed = tonumber(entry.speed)
+		else
+			edit.path = false
+		end
+		changed = true
 	end
 	if entry.deleted then
 		edit.deleted = true
@@ -400,6 +499,7 @@ end
 
 function PinEdit.Update(entry)
 	entry.worldPos = nil
+	if MapUtils.InvalidateInstancePatrol ~= nil and entry.path ~= nil then MapUtils:InvalidateInstancePatrol(entry.path) end
 	PinEdit.Save(entry)
 	PinEdit.RefreshPins()
 	PinEdit.Refresh()
@@ -408,9 +508,104 @@ end
 function PinEdit.SetPos(x, y)
 	local entry = PinEdit.selected
 	if entry == nil then return end
+	if entry.kind == "boss" and PinEdit.patrolPoint ~= nil and type(entry.path) == "table" and entry.path[PinEdit.patrolPoint] ~= nil then
+		local rx, ry = PinEdit.Round3(x), PinEdit.Round3(y)
+		entry.path[PinEdit.patrolPoint][1] = rx
+		entry.path[PinEdit.patrolPoint][2] = ry
+		if PinEdit.patrolPoint == 1 then
+			entry.x = rx
+			entry.y = ry
+		end
+		PinEdit.Update(entry)
+		return
+	end
 	entry.x = PinEdit.Round(x)
 	entry.y = PinEdit.Round(y)
+	if entry.kind == "boss" and type(entry.path) == "table" and entry.path[1] ~= nil then
+		entry.path[1][1] = PinEdit.Round3(entry.x)
+		entry.path[1][2] = PinEdit.Round3(entry.y)
+	end
 	PinEdit.Update(entry)
+end
+
+function PinEdit.AddPatrolPoint(u, v)
+	local entry = PinEdit.selected
+	if entry == nil or entry.kind ~= "boss" then return end
+	if type(entry.path) ~= "table" or #entry.path == 0 then
+		entry.path = {{PinEdit.Round3(entry.x), PinEdit.Round3(entry.y)}}
+	end
+	local last = entry.path[#entry.path]
+	local nx = u ~= nil and PinEdit.Round3(u) or PinEdit.Round3(math.min(0.98, last[1] + 0.04))
+	local ny = v ~= nil and PinEdit.Round3(v) or PinEdit.Round3(last[2])
+	tinsert(entry.path, {nx, ny})
+	PinEdit.patrolPoint = #entry.path
+	PinEdit.Update(entry)
+end
+
+function PinEdit.RemovePatrolPoint(index)
+	local entry = PinEdit.selected
+	if entry == nil or entry.kind ~= "boss" or type(entry.path) ~= "table" or #entry.path == 0 then return end
+	local idx = index or PinEdit.patrolPoint or #entry.path
+	if idx < 1 or idx > #entry.path then return end
+	tremove(entry.path, idx)
+	if #entry.path == 0 then
+		entry.path = nil
+		PinEdit.patrolPoint = nil
+	else
+		if idx == 1 then
+			entry.x = entry.path[1][1]
+			entry.y = entry.path[1][2]
+		end
+		PinEdit.patrolPoint = math.min(idx, #entry.path)
+	end
+	PinEdit.Update(entry)
+end
+
+function PinEdit.ClearPatrol()
+	local entry = PinEdit.selected
+	if entry == nil or entry.kind ~= "boss" then return end
+	entry.path = nil
+	entry.loop = false
+	entry.speed = nil
+	PinEdit.patrolPoint = nil
+	PinEdit.patrolMode = false
+	PinEdit.patrolPreview = false
+	PinEdit.Update(entry)
+end
+
+function PinEdit.TogglePatrolLoop()
+	local entry = PinEdit.selected
+	if entry == nil or entry.kind ~= "boss" then return end
+	entry.loop = entry.loop ~= true
+	PinEdit.Update(entry)
+end
+
+function MapUtils:GetDebugPatrolState()
+	if not debugging or PinEdit.selected == nil or PinEdit.selected.kind ~= "boss" then return nil end
+	return PinEdit.selected, PinEdit.patrolPoint, not PinEdit.patrolPreview
+end
+
+function MapUtils:OnDebugPatrolPointClick(index, button, entry)
+	if not debugging or entry == nil then return end
+	if PinEdit.selected ~= entry then PinEdit.selected = entry end
+	if button == "RightButton" then
+		PinEdit.RemovePatrolPoint(index)
+		return
+	end
+	PinEdit.patrolPoint = PinEdit.patrolPoint == index and nil or index
+	PinEdit.RefreshPins()
+	PinEdit.Refresh()
+end
+
+function MapUtils:HandleDebugInstanceCanvasClick(artKey, u, v, button)
+	if not debugging or button ~= "LeftButton" or not IsShiftKeyDown() or PinEdit.selected == nil then return false end
+	if artKey == nil or PinEdit.selectedMapID ~= ("instance:" .. tostring(artKey)) then return false end
+	if PinEdit.selected.kind == "boss" and PinEdit.patrolMode then
+		PinEdit.AddPatrolPoint(u, v)
+		return true
+	end
+	PinEdit.SetPos(u, v)
+	return true
 end
 
 function PinEdit.SetDest(entry, value)
@@ -430,7 +625,7 @@ end
 
 function PinEdit.ToggleUp()
 	local entry = PinEdit.selected
-	if entry == nil or entry.kind ~= "crossing" then return end
+	if entry == nil or (entry.kind ~= "crossing" and entry.kind ~= "level") then return end
 	entry.up = entry.up ~= true
 	PinEdit.Update(entry)
 end
@@ -448,6 +643,11 @@ function PinEdit.Reset()
 	for _, field in ipairs({"instance", "target", "faction", "entrance"}) do
 		entry[field] = entry["orig" .. field:sub(1, 1):upper() .. field:sub(2)]
 	end
+	entry.path = PinEdit.ClonePath(entry.origPath)
+	entry.loop = entry.origLoop == true
+	entry.speed = entry.origSpeed
+	PinEdit.patrolPoint = nil
+	PinEdit.patrolMode = false
 	if entry.kind == "pier" then entry.routes = entry.origRoutes or entry.routes end
 	entry.deleted = false
 	PinEdit.Update(entry)
@@ -513,6 +713,9 @@ function PinEdit.ResetAll()
 		for _, field in ipairs({"instance", "target", "faction", "entrance"}) do
 			entry[field] = entry["orig" .. field:sub(1, 1):upper() .. field:sub(2)]
 		end
+		entry.path = PinEdit.ClonePath(entry.origPath)
+		entry.loop = entry.origLoop == true
+		entry.speed = entry.origSpeed
 		if entry.kind == "pier" then entry.routes = entry.origRoutes or entry.routes end
 		entry.deleted = false
 		entry.worldPos = nil
@@ -525,6 +728,9 @@ function PinEdit.ResetAll()
 
 	wipe(PinEdit.addEntries)
 	PinEdit.selected = nil
+	PinEdit.patrolPoint = nil
+	PinEdit.patrolMode = false
+	PinEdit.patrolPreview = false
 	PinEdit.RefreshPins()
 	PinEdit.Refresh()
 end
@@ -570,34 +776,52 @@ function PinEdit.CreateTypeDropdown(parent)
 	return dropdown
 end
 
+function PinEdit.GetActivePos(entry)
+	if entry.kind == "boss" and PinEdit.patrolPoint ~= nil and type(entry.path) == "table" and entry.path[PinEdit.patrolPoint] ~= nil then
+		return entry.path[PinEdit.patrolPoint][1], entry.path[PinEdit.patrolPoint][2]
+	end
+	return entry.x, entry.y
+end
+
 function PinEdit.CreateUI()
 	if PinEdit.editor ~= nil then return end
-	local editor = PinEdit.CreateWindow("MapUtilsDebugPinEditor", 300, 328)
+	local editor = PinEdit.CreateWindow("MapUtilsDebugPinEditor", 316, 360)
 	editor:SetPoint("TOPLEFT", WorldMapFrame, "TOPRIGHT", 8, 0)
 	if editor.CloseButton ~= nil then
 		editor.CloseButton:HookScript("OnClick", function()
 			PinEdit.selected = nil
+			PinEdit.patrolPoint = nil
+			PinEdit.patrolMode = false
 			PinEdit.RefreshPins()
 		end)
 	end
 
 	editor.TitleText:SetText("MapUtils Debug – Pin")
 	editor.info = editor:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	editor.info:SetPoint("TOPLEFT", editor, "TOPLEFT", 12, -30)
-	editor.info:SetWidth(276)
+	editor.info:SetPoint("TOPLEFT", editor, "TOPLEFT", 12, -32)
+	editor.info:SetWidth(292)
 	editor.info:SetJustifyH("LEFT")
 	editor.info:SetWordWrap(false)
-	editor.x = PinEdit.CreateInput(editor, "X", 12, -48, function(entry, value) PinEdit.SetPos(value, entry.y) end)
-	editor.y = PinEdit.CreateInput(editor, "Y", 150, -48, function(entry, value) PinEdit.SetPos(entry.x, value) end)
-	editor.dest = PinEdit.CreateInput(editor, "To", 12, -72, PinEdit.SetDest)
-	editor.name = PinEdit.CreateInput(editor, "Name", 12, -98, function(entry, value)
+	editor.x = PinEdit.CreateInput(editor, "X", 12, -52, function(entry, value)
+		local _, cy = PinEdit.GetActivePos(entry)
+		PinEdit.SetPos(value, cy)
+	end)
+	editor.y = PinEdit.CreateInput(editor, "Y", 158, -52, function(entry, value)
+		local cx = PinEdit.GetActivePos(entry)
+		PinEdit.SetPos(cx, value)
+	end)
+	editor.dest = PinEdit.CreateInput(editor, "To", 12, -78, PinEdit.SetDest)
+	editor.destName = editor:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	editor.destName:SetPoint("LEFT", editor.dest, "RIGHT", 8, 0)
+	editor.destName:SetWidth(174)
+	editor.destName:SetJustifyH("LEFT")
+	editor.destName:SetWordWrap(false)
+	editor.name = PinEdit.CreateInput(editor, "Name", 12, -104, function(entry, value)
 		entry.name = value
 		PinEdit.Update(entry)
 	end, true)
-	editor.name:SetWidth(230)
-	editor.name:ClearAllPoints()
-	editor.name:SetPoint("TOPLEFT", editor, "TOPLEFT", 48, -98)
-	editor.target = PinEdit.CreateInput(editor, "ID", 12, -122, function(entry, value)
+	editor.name:SetWidth(244)
+	editor.target = PinEdit.CreateInput(editor, "ID", 12, -130, function(entry, value)
 		if entry.kind == "dungeon" or entry.kind == "meetingstone" then
 			local id = tonumber(value)
 			if id == nil or id <= 0 then return end
@@ -612,14 +836,13 @@ function PinEdit.CreateUI()
 		end
 		PinEdit.Update(entry)
 	end, true)
-	editor.faction = PinEdit.CreateButton(editor, "Neutral", 100, function()
+	editor.faction = PinEdit.CreateButton(editor, "Neutral", 110, function()
 		local entry = PinEdit.selected
 		if entry == nil then return end
 		entry.faction = entry.faction == "Neutral" and "Alliance" or entry.faction == "Alliance" and "Horde" or "Neutral"
 		PinEdit.Update(entry)
 	end)
-	editor.faction:SetPoint("TOPLEFT", editor, "TOPLEFT", 150, -122)
-	editor.entrance = PinEdit.CreateButton(editor, "Dungeon", 100, function()
+	editor.entrance = PinEdit.CreateButton(editor, "Dungeon", 110, function()
 		local entry = PinEdit.selected
 		if entry == nil then return end
 		if entry.kind == "entrance" then
@@ -630,79 +853,159 @@ function PinEdit.CreateUI()
 		end
 		PinEdit.Update(entry)
 	end)
-	editor.entrance:SetPoint("TOPLEFT", editor, "TOPLEFT", 150, -146)
-	editor.destName = editor:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	editor.destName:SetPoint("LEFT", editor.dest, "RIGHT", 8, 0)
-	editor.destName:SetWidth(160)
-	editor.destName:SetJustifyH("LEFT")
-	editor.destName:SetWordWrap(false)
+
+	editor.nudgeBox = CreateFrame("Frame", nil, editor)
+	editor.nudgeBox:SetSize(292, 86)
 	for index, step in ipairs(PinEdit.steps) do
-		local left = 12 + (index - 1) * 94
-		local label = editor:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-		label:SetPoint("TOPLEFT", editor, "TOPLEFT", left, -178)
+		local left = (index - 1) * 98
+		local label = editor.nudgeBox:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+		label:SetPoint("TOPLEFT", editor.nudgeBox, "TOPLEFT", left, 0)
 		label:SetText(tostring(step))
 		for _, def in ipairs(PinEdit.arrows) do
-			local button = PinEdit.CreateButton(editor, def[1], 26, function()
+			local button = PinEdit.CreateButton(editor.nudgeBox, def[1], 26, function()
 				local entry = PinEdit.selected
-				if entry ~= nil then PinEdit.SetPos(entry.x + def[4] * step, entry.y + def[5] * step) end
+				if entry ~= nil then
+					local cx, cy = PinEdit.GetActivePos(entry)
+					PinEdit.SetPos(cx + def[4] * step, cy + def[5] * step)
+				end
 			end)
-
-			button:SetPoint("TOPLEFT", editor, "TOPLEFT", left + def[2], -194 + def[3])
+			button:SetPoint("TOPLEFT", editor.nudgeBox, "TOPLEFT", left + def[2], -16 + def[3])
 		end
 	end
 
-	editor.reset = PinEdit.CreateButton(editor, "Reset", 70, PinEdit.Reset)
+	local patrol = CreateFrame("Frame", nil, editor)
+	patrol:SetSize(292, 92)
+	patrol.div = patrol:CreateTexture(nil, "ARTWORK")
+	patrol.div:SetPoint("TOPLEFT", patrol, "TOPLEFT", 0, 0)
+	patrol.div:SetPoint("TOPRIGHT", patrol, "TOPRIGHT", 0, 0)
+	patrol.div:SetHeight(1)
+	patrol.div:SetColorTexture(0.55, 0.48, 0.32, 0.5)
+	patrol.status = patrol:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	patrol.status:SetPoint("TOPLEFT", patrol, "TOPLEFT", 0, -6)
+	patrol.status:SetWidth(292)
+	patrol.status:SetJustifyH("LEFT")
+	patrol.status:SetWordWrap(false)
+	patrol.editBtn = PinEdit.CreateButton(patrol, "Edit Path", 84, function()
+		PinEdit.patrolMode = not PinEdit.patrolMode
+		PinEdit.RefreshPins()
+		PinEdit.Refresh()
+	end)
+	patrol.editBtn:SetPoint("TOPLEFT", patrol, "TOPLEFT", 0, -24)
+	patrol.addBtn = PinEdit.CreateButton(patrol, "+ Pt", 48, function() PinEdit.AddPatrolPoint() end)
+	patrol.addBtn:SetPoint("LEFT", patrol.editBtn, "RIGHT", 4, 0)
+	patrol.delBtn = PinEdit.CreateButton(patrol, "- Pt", 48, function() PinEdit.RemovePatrolPoint() end)
+	patrol.delBtn:SetPoint("LEFT", patrol.addBtn, "RIGHT", 4, 0)
+	patrol.clearBtn = PinEdit.CreateButton(patrol, "Clear", 52, PinEdit.ClearPatrol)
+	patrol.clearBtn:SetPoint("LEFT", patrol.delBtn, "RIGHT", 4, 0)
+	patrol.pinBtn = PinEdit.CreateButton(patrol, "Pin", 44, function()
+		PinEdit.patrolPoint = nil
+		PinEdit.RefreshPins()
+		PinEdit.Refresh()
+	end)
+	patrol.pinBtn:SetPoint("LEFT", patrol.clearBtn, "RIGHT", 4, 0)
+	patrol.loopBtn = PinEdit.CreateButton(patrol, "Ping-Pong", 84, PinEdit.TogglePatrolLoop)
+	patrol.loopBtn:SetPoint("TOPLEFT", patrol, "TOPLEFT", 0, -52)
+	patrol.spdLabel = patrol:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	patrol.spdLabel:SetPoint("LEFT", patrol.loopBtn, "RIGHT", 8, 0)
+	patrol.spdLabel:SetText("Spd")
+	patrol.speed = CreateFrame("EditBox", nil, patrol, "InputBoxTemplate")
+	patrol.speed:SetSize(48, 18)
+	patrol.speed:SetPoint("LEFT", patrol.spdLabel, "RIGHT", 6, 0)
+	patrol.speed:SetAutoFocus(false)
+	patrol.speed:SetScript("OnEnterPressed", function(sel)
+		local val = tonumber(sel:GetText():gsub(",", "."))
+		sel:ClearFocus()
+		local entry = PinEdit.selected
+		if entry ~= nil and entry.kind == "boss" and val ~= nil and val >= 0.002 and val <= 0.5 then
+			entry.speed = math.floor(val * 1000 + 0.5) / 1000
+			PinEdit.Update(entry)
+		else
+			PinEdit.Refresh()
+		end
+	end)
+	patrol.speed:SetScript("OnEscapePressed", function(sel)
+		sel:ClearFocus()
+		PinEdit.Refresh()
+	end)
+	patrol.previewBtn = PinEdit.CreateButton(patrol, "Preview", 86, function()
+		PinEdit.patrolPreview = not PinEdit.patrolPreview
+		PinEdit.RefreshPins()
+		PinEdit.Refresh()
+	end)
+	patrol.previewBtn:SetPoint("LEFT", patrol.speed, "RIGHT", 8, 0)
+	patrol.hint = patrol:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	patrol.hint:SetPoint("TOPLEFT", patrol, "TOPLEFT", 0, -78)
+	patrol.hint:SetWidth(292)
+	patrol.hint:SetJustifyH("LEFT")
+	patrol.hint:SetWordWrap(false)
+	patrol.hint:SetText("Shift+Click map: add point / move | R-Click dot: remove")
+	patrol:Hide()
+	editor.patrol = patrol
+
+	editor.reset = PinEdit.CreateButton(editor, "Reset", 74, PinEdit.Reset)
 	editor.reset:SetPoint("BOTTOMLEFT", editor, "BOTTOMLEFT", 12, 10)
-	editor.delete = PinEdit.CreateButton(editor, "Delete", 70, PinEdit.Delete)
+	editor.delete = PinEdit.CreateButton(editor, "Delete", 74, PinEdit.Delete)
 	editor.delete:SetPoint("LEFT", editor.reset, "RIGHT", 6, 0)
-	editor.up = PinEdit.CreateButton(editor, "Down", 70, PinEdit.ToggleUp)
+	editor.up = PinEdit.CreateButton(editor, "Down", 74, PinEdit.ToggleUp)
 	editor.up:SetPoint("LEFT", editor.delete, "RIGHT", 6, 0)
 	editor:Hide()
 	PinEdit.editor = editor
-	local output = PinEdit.CreateWindow("MapUtilsDebugPinOutput", 460, 226)
+
+	local output = PinEdit.CreateWindow("MapUtilsDebugPinOutput", 500, 248)
 	output:SetPoint("TOPLEFT", editor, "BOTTOMLEFT", 0, -8)
 	output.scroll = CreateFrame("ScrollFrame", nil, output, "UIPanelScrollFrameTemplate")
-	output.scroll:SetPoint("TOPLEFT", output, "TOPLEFT", 12, -30)
-	output.scroll:SetPoint("BOTTOMRIGHT", output, "BOTTOMRIGHT", -32, 62)
+	output.scroll:SetPoint("TOPLEFT", output, "TOPLEFT", 12, -32)
+	output.scroll:SetPoint("BOTTOMRIGHT", output, "BOTTOMRIGHT", -32, 68)
 	output.edit = CreateFrame("EditBox", nil, output.scroll)
 	output.edit:SetMultiLine(true)
 	output.edit:SetAutoFocus(false)
+	output.edit:SetMaxLetters(0)
 	output.edit:SetFontObject(ChatFontNormal)
-	output.edit:SetWidth(410)
+	output.edit:SetWidth(450)
 	output.edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+	MapUtils:MakeReadOnlyEditBox(output.edit)
 	output.scroll:SetScrollChild(output.edit)
-	output.select = PinEdit.CreateButton(output, "Select all", 80, function()
+	output.scroll:EnableMouse(true)
+	output.scroll:SetScript("OnMouseDown", function() output.edit:SetFocus() end)
+	output.kind = PinEdit.CreateTypeDropdown(output)
+	output.kind:SetPoint("BOTTOMLEFT", output, "BOTTOMLEFT", 12, 38)
+	output.add = PinEdit.CreateButton(output, "+ Add pin", 96, function() PinEdit.Add(false) end)
+	output.add:SetPoint("LEFT", output.kind, "RIGHT", 6, 0)
+	output.select = PinEdit.CreateButton(output, "Select all", 82, function()
 		output.edit:SetFocus()
 		output.edit:HighlightText()
 	end)
-
 	output.select:SetPoint("BOTTOMLEFT", output, "BOTTOMLEFT", 12, 10)
-	output.resetAll = PinEdit.CreateButton(output, "Reset all", 80, PinEdit.ResetAll)
+	output.resetAll = PinEdit.CreateButton(output, "Reset all", 82, PinEdit.ResetAll)
 	output.resetAll:SetPoint("LEFT", output.select, "RIGHT", 6, 0)
-	output.kind = PinEdit.CreateTypeDropdown(output)
-	output.kind:SetPoint("BOTTOMLEFT", output, "BOTTOMLEFT", 12, 36)
-	output.add = PinEdit.CreateButton(output, "+ Add pin", 100, function() PinEdit.Add(false) end)
-	output.add:SetPoint("LEFT", output.kind, "RIGHT", 6, 0)
+	output.help = PinEdit.CreateButton(output, "Help", 60, function() MapUtils:PrintDebugHelp() end)
+	output.help:SetPoint("LEFT", output.resetAll, "RIGHT", 6, 0)
+	output.close = PinEdit.CreateButton(output, "Close", 68, function() MapUtils:ToggleDebug() end)
+	output.close:SetPoint("BOTTOMRIGHT", output, "BOTTOMRIGHT", -12, 10)
 	output:Hide()
 	PinEdit.output = output
+
 	if not MapUtils:IsForever() or MapUtils.GetConvergenceReport == nil then return end
 	local convergences = PinEdit.CreateWindow("MapUtilsDebugConvergences", 460, 226)
 	convergences:SetPoint("TOPRIGHT", WorldMapFrame, "TOPLEFT", -8, 0)
 	convergences.scroll = CreateFrame("ScrollFrame", nil, convergences, "UIPanelScrollFrameTemplate")
-	convergences.scroll:SetPoint("TOPLEFT", convergences, "TOPLEFT", 12, -30)
-	convergences.scroll:SetPoint("BOTTOMRIGHT", convergences, "BOTTOMRIGHT", -32, 40)
+	convergences.scroll:SetPoint("TOPLEFT", convergences, "TOPLEFT", 12, -32)
+	convergences.scroll:SetPoint("BOTTOMRIGHT", convergences, "BOTTOMRIGHT", -32, 42)
 	convergences.edit = CreateFrame("EditBox", nil, convergences.scroll)
 	convergences.edit:SetMultiLine(true)
 	convergences.edit:SetAutoFocus(false)
+	convergences.edit:SetMaxLetters(0)
 	convergences.edit:SetFontObject(ChatFontNormal)
 	convergences.edit:SetWidth(410)
 	convergences.edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+	MapUtils:MakeReadOnlyEditBox(convergences.edit)
 	convergences.scroll:SetScrollChild(convergences.edit)
-	convergences.select = PinEdit.CreateButton(convergences, "Select all", 80, function()
+	convergences.scroll:EnableMouse(true)
+	convergences.scroll:SetScript("OnMouseDown", function() convergences.edit:SetFocus() end)
+	convergences.select = PinEdit.CreateButton(convergences, "Select all", 82, function()
 		convergences.edit:SetFocus()
 		convergences.edit:HighlightText()
 	end)
-
 	convergences.select:SetPoint("BOTTOMLEFT", convergences, "BOTTOMLEFT", 12, 10)
 	convergences.request = PinEdit.CreateButton(convergences, "Ask other players", 140, function() MapUtils:RequestConvergences() end)
 	convergences.request:SetPoint("LEFT", convergences.select, "RIGHT", 6, 0)
@@ -721,7 +1024,7 @@ function PinEdit.RefreshConvergences()
 
 	local lines = MapUtils:GetConvergenceReport()
 	convergences.TitleText:SetText(format("MapUtils Debug – Convergences not in MapUtils (%d)", #lines))
-	if not convergences.edit:HasFocus() then convergences.edit:SetText(table.concat(lines, "\n")) end
+	if not convergences.edit:HasFocus() then MapUtils:SetReadOnlyText(convergences.edit, table.concat(lines, "\n")) end
 	convergences:Show()
 end
 
@@ -766,6 +1069,11 @@ function PinEdit.IsDifferent(key, edit)
 		local original = "orig" .. field:sub(1, 1):upper() .. field:sub(2)
 		if edit[field] ~= nil and not PinEdit.SameField(field, PinEdit.GetKind(entry), edit[field], entry[original]) then return true end
 	end
+	if edit.path == false then
+		if type(entry.origPath) == "table" and #entry.origPath > 0 then return true end
+	elseif type(edit.path) == "table" then
+		if not PinEdit.SamePath(edit.path, entry.origPath) or (edit.loop == true) ~= (entry.origLoop == true) or edit.speed ~= entry.origSpeed then return true end
+	end
 	return false
 end
 
@@ -809,7 +1117,7 @@ function PinEdit.Refresh()
 
 	table.sort(lines)
 	PinEdit.output.TitleText:SetText(format("MapUtils Debug – Pin changes (%d)", #lines))
-	PinEdit.output.edit:SetText(table.concat(lines, "\n"))
+	if not PinEdit.output.edit:HasFocus() then MapUtils:SetReadOnlyText(PinEdit.output.edit, table.concat(lines, "\n")) end
 	local instance = MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown()
 	local kinds = instance and PinEdit.instanceKinds or PinEdit.worldKinds
 	MapUtils:SetDropdownText(PinEdit.output.kind, kinds[PinEdit.addKindIndex] or kinds[1])
@@ -823,29 +1131,103 @@ function PinEdit.Refresh()
 
 	local editor = PinEdit.editor
 	local isCrossing = entry.kind == "crossing"
+	local isBoss = entry.kind == "boss"
+	if not isBoss then
+		PinEdit.patrolPoint = nil
+		PinEdit.patrolMode = false
+	elseif PinEdit.patrolPoint ~= nil and (type(entry.path) ~= "table" or entry.path[PinEdit.patrolPoint] == nil) then
+		PinEdit.patrolPoint = nil
+	end
 	local suffix = entry.added ~= nil and " (added)" or entry.deleted and " (deleted)" or ""
-	editor.info:SetText(format("%s [%s] %s%s", PinEdit.GetKind(entry), tostring(PinEdit.selectedMapID), PinEdit.Describe(entry), suffix))
-	if not editor.x:HasFocus() then editor.x:SetText(format("%.5f", entry.x)) end
-	if not editor.y:HasFocus() then editor.y:SetText(format("%.5f", entry.y)) end
-	if not editor.dest:HasFocus() then editor.dest:SetText(entry.destMapID ~= nil and tostring(entry.destMapID) or "") end
-	editor.dest:SetShown(isCrossing or entry.kind == "pier")
-	editor.dest.label:SetShown(isCrossing or entry.kind == "pier")
-	editor.destName:SetShown(isCrossing or entry.kind == "pier")
-	editor.destName:SetText(entry.name or "")
-	local hasTarget = entry.kind == "dungeon" or entry.kind == "meetingstone" or entry.kind == "boss" or entry.kind == "item" or entry.kind == "level"
+	local ptTag = (isBoss and PinEdit.patrolPoint ~= nil) and format(" [Pt %d]", PinEdit.patrolPoint) or ""
+	editor.info:SetText(format("%s [%s] %s%s%s", PinEdit.GetKind(entry), tostring(PinEdit.selectedMapID), PinEdit.Describe(entry), suffix, ptTag))
+	local ax, ay = PinEdit.GetActivePos(entry)
+	local posFmt = (isBoss and PinEdit.patrolPoint ~= nil) and "%.3f" or "%.5f"
+	if not editor.x:HasFocus() then editor.x:SetText(format(posFmt, ax)) end
+	if not editor.y:HasFocus() then editor.y:SetText(format(posFmt, ay)) end
+
+	local yOff = -78
+	local showDest = isCrossing or entry.kind == "pier"
+	editor.dest:SetShown(showDest)
+	editor.dest.label:SetShown(showDest)
+	editor.destName:SetShown(showDest)
+	if showDest then
+		if not editor.dest:HasFocus() then editor.dest:SetText(entry.destMapID ~= nil and tostring(entry.destMapID) or "") end
+		editor.destName:SetText(entry.name or "")
+		editor.dest.label:ClearAllPoints()
+		editor.dest.label:SetPoint("TOPLEFT", editor, "TOPLEFT", 12, yOff - 4)
+		editor.dest:ClearAllPoints()
+		editor.dest:SetPoint("TOPLEFT", editor, "TOPLEFT", 34, yOff)
+		yOff = yOff - 26
+	end
+
 	if not editor.name:HasFocus() then editor.name:SetText(PinEdit.Describe(entry)) end
-	if not editor.target:HasFocus() then editor.target:SetText(tostring(entry.instance or entry.target or "")) end
+	editor.name.label:ClearAllPoints()
+	editor.name.label:SetPoint("TOPLEFT", editor, "TOPLEFT", 12, yOff - 4)
+	editor.name:ClearAllPoints()
+	editor.name:SetPoint("TOPLEFT", editor, "TOPLEFT", 56, yOff)
+	yOff = yOff - 26
+
+	local hasTarget = entry.kind == "dungeon" or entry.kind == "meetingstone" or isBoss or entry.kind == "item" or entry.kind == "level"
+	local hasFaction = entry.kind == "pier" or entry.kind == "flight"
+	local hasEntrance = entry.kind == "dungeon" or entry.kind == "entrance"
 	editor.target:SetShown(hasTarget)
 	editor.target.label:SetShown(hasTarget)
-	editor.target.label:SetText(entry.kind == "level" and "To" or "ID")
-	editor.faction:SetShown(entry.kind == "pier" or entry.kind == "flight")
-	editor.faction:SetText(entry.faction or "Neutral")
-	editor.entrance:SetShown(entry.kind == "dungeon" or entry.kind == "entrance")
-	editor.entrance:SetText(entry.kind == "entrance" and tostring(entry.target or "dungeon") or entry.entrance or "dungeon")
-	editor.up:SetShown(isCrossing)
+	editor.faction:SetShown(hasFaction)
+	editor.entrance:SetShown(hasEntrance)
+	if hasTarget or hasFaction or hasEntrance then
+		if hasTarget then
+			if not editor.target:HasFocus() then editor.target:SetText(tostring(entry.instance or entry.target or "")) end
+			editor.target.label:SetText(entry.kind == "level" and "To" or "ID")
+			editor.target.label:ClearAllPoints()
+			editor.target.label:SetPoint("TOPLEFT", editor, "TOPLEFT", 12, yOff - 4)
+			editor.target:ClearAllPoints()
+			editor.target:SetPoint("TOPLEFT", editor, "TOPLEFT", 34, yOff)
+		end
+		if hasFaction then
+			editor.faction:SetText(entry.faction or "Neutral")
+			editor.faction:ClearAllPoints()
+			editor.faction:SetPoint("TOPLEFT", editor, "TOPLEFT", hasTarget and 158 or 12, yOff + 2)
+		end
+		if hasEntrance then
+			editor.entrance:SetText(entry.kind == "entrance" and tostring(entry.target or "dungeon") or entry.entrance or "dungeon")
+			editor.entrance:ClearAllPoints()
+			editor.entrance:SetPoint("TOPLEFT", editor, "TOPLEFT", (hasTarget or hasFaction) and 158 or 12, yOff + 2)
+		end
+		yOff = yOff - 28
+	end
+
+	editor.nudgeBox:ClearAllPoints()
+	editor.nudgeBox:SetPoint("TOPLEFT", editor, "TOPLEFT", 12, yOff)
+	yOff = yOff - 92
+
+	local patrol = editor.patrol
+	patrol:SetShown(isBoss)
+	if isBoss then
+		local pts = type(entry.path) == "table" and #entry.path or 0
+		local modeLabel = entry.loop == true and "Loop" or "Ping-Pong"
+		local spd = tonumber(entry.speed) or 0.035
+		local statusText = pts > 0 and format("Patrol: %d pts | %s | %.3f%s", pts, modeLabel, spd, PinEdit.patrolPoint ~= nil and format(" | Pt %d", PinEdit.patrolPoint) or "") or "Patrol: none"
+		if PinEdit.patrolMode then statusText = "|cff40ff70[ADD PT]|r " .. statusText end
+		patrol.status:SetText(statusText)
+		patrol.editBtn:SetText(PinEdit.patrolMode and "|cff40ff70Edit Path|r" or "Edit Path")
+		patrol.delBtn:SetEnabled(pts > 0)
+		patrol.clearBtn:SetEnabled(pts > 0)
+		patrol.pinBtn:SetEnabled(PinEdit.patrolPoint ~= nil)
+		patrol.loopBtn:SetText(modeLabel)
+		if not patrol.speed:HasFocus() then patrol.speed:SetText(format("%.3f", spd)) end
+		patrol.previewBtn:SetText(PinEdit.patrolPreview and "|cff40ff70Pause|r" or "Preview")
+		patrol.previewBtn:SetEnabled(pts >= 2)
+		patrol:ClearAllPoints()
+		patrol:SetPoint("TOPLEFT", editor, "TOPLEFT", 12, yOff)
+		yOff = yOff - 98
+	end
+
+	editor.up:SetShown(isCrossing or entry.kind == "level")
 	editor.up:SetText(entry.up == true and "Up" or "Down")
 	editor.reset:SetEnabled(entry.added == nil)
 	editor.delete:SetText(entry.deleted and "Restore" or "Delete")
+	editor:SetHeight(-yOff + 42)
 	editor:Show()
 end
 
@@ -853,6 +1235,11 @@ function MapUtils:SelectDebugPin(mapID, entry)
 	if not debugging or mapID == nil or not MapUtils:IsPinEditable(entry) then return end
 	if entry.origX == nil and entry.added == nil then PinEdit.Track(mapID, entry) end
 	PinEdit.CreateUI()
+	if PinEdit.selected ~= entry then
+		PinEdit.patrolPoint = nil
+		PinEdit.patrolMode = false
+		PinEdit.patrolPreview = false
+	end
 	PinEdit.selected = entry
 	PinEdit.selectedMapID = mapID
 	PinEdit.RefreshPins()
@@ -885,6 +1272,9 @@ function MapUtils:ToggleDebug()
 		frame:SetScript("OnUpdate", nil)
 		display:Hide()
 		PinEdit.selected = nil
+		PinEdit.patrolPoint = nil
+		PinEdit.patrolMode = false
+		PinEdit.patrolPreview = false
 		PinEdit.Refresh()
 		PinEdit.RefreshPins()
 		MapUtils:INFO("Debug mode off")
@@ -1029,7 +1419,8 @@ function MapUtils:PrintDebugHelp()
 	self:INFO("/maputils debug help - Diese Hilfe anzeigen")
 	self:INFO("/maputils debug masks - Fenster zum Ein- und Ausblenden von Kartengruppen und einzelnen Maskendateien öffnen")
 	self:INFO("/maputils debug - Debug-Anzeige ein/aus: Karten-ID, Mauskoordinaten und Pin-Editor")
-	self:INFO("Im Debug-Modus: Linksklick auf ein Weltkarten- oder Instanz-Symbol öffnet den Pin-Editor; X/Y eingeben + Enter oder mit den Pfeilen um 0.1 / 0.01 / 0.001 verschieben, Reset stellt den Originalwert wieder her")
+	self:INFO("Im Debug-Modus: Linksklick auf ein Weltkarten- oder Instanz-Symbol öffnet den Pin-Editor; X/Y eingeben + Enter, Shift+Linksklick auf Instanzkarte zum Versetzen oder Pfeile (0.1 / 0.01 / 0.001), Reset stellt den Originalwert wieder her")
+	self:INFO("Boss-Patrouillen: Boss-Pin anklicken -> 'Edit Path' aktivieren -> Shift+Linksklick auf die Karte fügt Wegpunkte hinzu; Punkt-Nr. anklicken zum Auswählen/Verschieben, Rechtsklick auf Punkt löscht ihn; 'Loop/Ping-Pong', 'Spd' und 'Preview' testen die Animation live")
 	self:INFO("Pin-Editor: 'Delete' blendet das Symbol aus (im Debug-Modus schwach sichtbar, 'Restore' holt es zurück); bei Zonenübergängen 'To' = Ziel-uiMapID + Enter, 'Up'/'Down' wechselt das Höhlen-Symbol")
 	self:INFO("Pin-Änderungen: Im Dropdown die Pin-Art wählen, '+ Add pin' erstellt einen Pin in der Kartenmitte; auch auf Instanzkarten. Pin anklicken, Name/ID/Ziel setzen oder Delete/Restore verwenden. 'Select all' und Strg+C kopiert Änderungen, 'Reset all' verwirft alle; gespeichert in MAUTTAB.PINEDITS / PINADDS")
 	self:INFO("Convergences-Fenster (nur WoW Forever, links neben der Weltkarte): listet erfasste Ley Lines / Elemental Convergences, die noch nicht fest in MapUtils sind. 'Ask other players' fragt Gilde, Gruppe und den versteckten Channel MapUtils per Addon-Nachricht, Antworten anderer MapUtils-Nutzer erscheinen in der Liste; 'Select all' und Strg+C kopiert sie")

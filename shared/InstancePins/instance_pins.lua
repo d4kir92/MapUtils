@@ -12,6 +12,9 @@ local BOSS_PORTRAIT_FALLBACK = "Interface\\Icons\\INV_Misc_QuestionMark"
 local DEAD_MARK = "Interface\\RaidFrame\\ReadyCheck-NotReady"
 local ITEM_ICON_FALLBACK = 134400
 local LEVEL_SKULL_MIN = 63
+local PATROL_INTERVAL = 0.05
+local PATROL_DEFAULT_SPEED = 0.035
+local patrolCache = setmetatable({}, {__mode = "k"})
 local PIN_ICONS = {
     ["entrance"] = {{"Dungeon", "DungeonSkull", "Dungeon-Normal"}, "Interface\\Icons\\INV_Misc_Bone_Skull_02"},
     ["raid"] = {{"Raid", "Dungeon", "DungeonSkull", "Dungeon-Normal"}, "Interface\\Icons\\INV_Misc_Bone_Skull_02"},
@@ -518,6 +521,218 @@ function InstancePins:CreateToggles(parent)
     return bar
 end
 
+function D4:InvalidateInstancePatrol(path)
+    if path ~= nil then patrolCache[path] = nil end
+end
+
+local function GetPatrolMetrics(path, loop)
+    local n = type(path) == "table" and #path or 0
+    if n < 2 then return nil end
+    local closed = loop == true and n >= 3
+    local p1, pn = path[1], path[n]
+    if type(p1) ~= "table" or type(pn) ~= "table" then return nil end
+    local cached = patrolCache[path]
+    if cached ~= nil and cached.n == n and cached.closed == closed and cached.x1 == p1[1] and cached.y1 == p1[2] and cached.xn == pn[1] and cached.yn == pn[2] then
+        return cached
+    end
+    local segCount = closed and n or (n - 1)
+    local lens = {}
+    local total = 0
+    for i = 1, segCount do
+        local a = path[i]
+        local b = path[i < n and (i + 1) or 1]
+        if type(a) ~= "table" or type(b) ~= "table" or type(a[1]) ~= "number" or type(a[2]) ~= "number" or type(b[1]) ~= "number" or type(b[2]) ~= "number" then
+            return nil
+        end
+        local dx, dy = b[1] - a[1], b[2] - a[2]
+        local len = math.sqrt(dx * dx + dy * dy)
+        lens[i] = len
+        total = total + len
+    end
+    if total <= 1e-6 then return nil end
+    cached = {
+        ["n"] = n,
+        ["closed"] = closed,
+        ["segCount"] = segCount,
+        ["lens"] = lens,
+        ["total"] = total,
+        ["x1"] = p1[1],
+        ["y1"] = p1[2],
+        ["xn"] = pn[1],
+        ["yn"] = pn[2],
+    }
+    patrolCache[path] = cached
+    return cached
+end
+
+function D4:EvalInstancePatrol(path, loop, speed, now)
+    local m = GetPatrolMetrics(path, loop)
+    if m == nil then return nil end
+    local spd = tonumber(speed) or PATROL_DEFAULT_SPEED
+    if spd < 0.002 then spd = 0.002 elseif spd > 0.5 then spd = 0.5 end
+    local t = now or (GetTime ~= nil and GetTime() or 0)
+    local total = m.total
+    local dist
+    if m.closed then
+        dist = (t * spd) % total
+    else
+        local cycle = total * 2
+        dist = (t * spd) % cycle
+        if dist > total then dist = cycle - dist end
+    end
+    local acc = 0
+    local n = m.n
+    local lens = m.lens
+    for i = 1, m.segCount do
+        local len = lens[i]
+        if dist <= acc + len or i == m.segCount then
+            local a = path[i]
+            local b = path[i < n and (i + 1) or 1]
+            local f = len > 1e-6 and ((dist - acc) / len) or 0
+            if f < 0 then f = 0 elseif f > 1 then f = 1 end
+            return a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f
+        end
+        acc = acc + len
+    end
+    return path[1][1], path[1][2]
+end
+
+local function CreatePatrolDot(parent, onPointClick)
+    local dot = CreateFrame("Button", nil, parent)
+    dot:SetSize(16, 16)
+    dot:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    dot.ring = dot:CreateTexture(nil, "BACKGROUND")
+    dot.ring:SetAllPoints(dot)
+    dot.ring:SetColorTexture(1, 0.82, 0.2, 1)
+    dot.fill = dot:CreateTexture(nil, "ARTWORK")
+    dot.fill:SetPoint("TOPLEFT", dot, "TOPLEFT", 1.5, -1.5)
+    dot.fill:SetPoint("BOTTOMRIGHT", dot, "BOTTOMRIGHT", -1.5, 1.5)
+    dot.fill:SetColorTexture(0.1, 0.12, 0.16, 0.95)
+    AddMask(dot, dot.ring)
+    AddMask(dot, dot.fill)
+    dot.text = dot:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    dot.text:SetAllPoints(dot)
+    dot.text:SetJustifyH("CENTER")
+    dot.text:SetJustifyV("MIDDLE")
+    local fontFile = dot.text:GetFont()
+    if fontFile then dot.text:SetFont(fontFile, 9, "OUTLINE") end
+    dot.onPointClick = onPointClick
+    dot:SetScript("OnClick", function(sel, button)
+        if sel.onPointClick ~= nil and sel.pointIndex ~= nil then sel.onPointClick(sel.pointIndex, button, sel.ownerEntry) end
+    end)
+    dot:Hide()
+    return dot
+end
+
+local function DrawPatrolSegments(layer, item, art, w, h, project, lineCount)
+    local path = item.path
+    local n = type(path) == "table" and #path or 0
+    if layer.frame.CreateLine == nil or n < 2 then return lineCount end
+    local sel = item.selected == true
+    local segCount = (item.loop == true and n >= 3) and n or (n - 1)
+    local thickness = sel and 2.5 or 1.8
+    local r, g, b, a = 1, sel and 0.9 or 0.78, sel and 0.3 or 0.25, sel and 0.85 or 0.42
+    for i = 1, segCount do
+        local p1 = path[i]
+        local p2 = path[i < n and (i + 1) or 1]
+        local x1, y1 = p1[1], p1[2]
+        local x2, y2 = p2[1], p2[2]
+        if project ~= nil then
+            x1, y1 = project(x1, y1)
+            x2, y2 = project(x2, y2)
+        end
+        if x1 ~= nil and y1 ~= nil and x2 ~= nil and y2 ~= nil then
+            lineCount = lineCount + 1
+            local line = layer.lines[lineCount]
+            if line == nil then
+                line = layer.frame:CreateLine(nil, "ARTWORK")
+                layer.lines[lineCount] = line
+            end
+            line:SetThickness(thickness)
+            line:SetColorTexture(r, g, b, a)
+            line:ClearAllPoints()
+            line:SetStartPoint("TOPLEFT", art, w * x1, -h * y1)
+            line:SetEndPoint("TOPLEFT", art, w * x2, -h * y2)
+            line:Show()
+        end
+    end
+    return lineCount
+end
+
+local function DrawPatrolDots(layer, item, art, w, h, project, baseLevel, onPointClick, dotCount)
+    local path = item.path
+    local n = type(path) == "table" and #path or 0
+    if item.selected ~= true or n < 1 then return dotCount end
+    for i = 1, n do
+        local pt = path[i]
+        local px, py = pt[1], pt[2]
+        if project ~= nil then px, py = project(px, py) end
+        if px ~= nil and py ~= nil then
+            dotCount = dotCount + 1
+            local dot = layer.dots[dotCount]
+            if dot == nil then
+                dot = CreatePatrolDot(layer.parent, onPointClick)
+                layer.dots[dotCount] = dot
+            end
+            dot.onPointClick = onPointClick
+            dot.pointIndex = i
+            dot.ownerEntry = item.entry
+            local active = item.selectedPoint == i
+            dot.ring:SetColorTexture(active and 0.25 or 1, active and 1 or 0.82, active and 0.45 or 0.2, 1)
+            dot.fill:SetColorTexture(active and 0.12 or 0.1, active and 0.32 or 0.12, active and 0.16 or 0.16, 0.96)
+            dot.text:SetText(tostring(i))
+            dot.text:SetTextColor(active and 0.9 or 1, 1, active and 0.9 or 0.85)
+            dot:SetFrameLevel(baseLevel + 245)
+            dot:ClearAllPoints()
+            dot:SetPoint("CENTER", art, "TOPLEFT", w * px, -h * py)
+            dot:Show()
+        end
+    end
+    return dotCount
+end
+
+function D4:CreateInstancePatrolLayer(parent)
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:SetAllPoints(parent)
+    frame:EnableMouse(false)
+    frame:Hide()
+    local layer = {
+        ["parent"] = parent,
+        ["frame"] = frame,
+        ["lines"] = {},
+        ["dots"] = {},
+    }
+    function layer:Hide()
+        for i = 1, #self.lines do self.lines[i]:Hide() end
+        for i = 1, #self.dots do self.dots[i]:Hide() end
+        self.frame:Hide()
+    end
+    function layer:Update(items, art, project, baseLevel, onPointClick)
+        if items == nil or #items == 0 or art == nil then
+            self:Hide()
+            return
+        end
+        local w = art:GetWidth() or 0
+        local h = art:GetHeight() or 0
+        if w <= 0 or h <= 0 then
+            self:Hide()
+            return
+        end
+        self.frame:SetFrameLevel(baseLevel + 12)
+        self.frame:Show()
+        local lineCount = 0
+        local dotCount = 0
+        for _, item in ipairs(items) do
+            lineCount = DrawPatrolSegments(self, item, art, w, h, project, lineCount)
+            dotCount = DrawPatrolDots(self, item, art, w, h, project, baseLevel, onPointClick, dotCount)
+        end
+        for i = lineCount + 1, #self.lines do self.lines[i]:Hide() end
+        for i = dotCount + 1, #self.dots do self.dots[i]:Hide() end
+        if lineCount == 0 and dotCount == 0 then self.frame:Hide() end
+    end
+    return layer
+end
+
 function D4:GetInstancePinArtScale(baseW, baseH)
     if type(baseW) ~= "number" or type(baseH) ~= "number" or baseW <= 0 or baseH <= 0 then return 1 end
     local factor = math.sqrt(baseW * baseH) / PIN_REF_ART_SIZE
@@ -525,6 +740,41 @@ function D4:GetInstancePinArtScale(baseW, baseH)
     if factor > PIN_ART_SCALE_MAX then return PIN_ART_SCALE_MAX end
 
     return factor
+end
+
+function InstancePins:StepPatrols(now)
+    local list = self.patrolPins
+    local art = self.patrolArt
+    if list == nil or #list == 0 or art == nil or not art:IsVisible() then
+        if self.patrolTicker ~= nil then self.patrolTicker:Hide() end
+        return
+    end
+    local w = art:GetWidth() or 0
+    local h = art:GetHeight() or 0
+    if w <= 0 or h <= 0 then return end
+    local project = self.patrolProject
+    local t = now or GetTime()
+    for i = 1, #list do
+        local pin = list[i]
+        local row = pin.row
+        if pin:IsShown() and row ~= nil and type(row.path) == "table" and not pin:IsMouseOver() then
+            local px, py = D4:EvalInstancePatrol(row.path, row.loop, row.speed, t)
+            if px ~= nil then
+                if project ~= nil then px, py = project(px, py) end
+                if px ~= nil and py ~= nil then
+                    local pinScale = pin._d4PinScale or 1
+                    local ax = w * px / pinScale
+                    local ay = -h * py / pinScale
+                    if pin._d4Ax == nil or math.abs(ax - pin._d4Ax) > 0.15 or math.abs(ay - pin._d4Ay) > 0.15 then
+                        pin._d4Ax = ax
+                        pin._d4Ay = ay
+                        pin:ClearAllPoints()
+                        pin:SetPoint("CENTER", art, "TOPLEFT", ax, ay)
+                    end
+                end
+            end
+        end
+    end
 end
 
 function InstancePins:Update(rows, art, scale, project, artScale)
@@ -535,12 +785,29 @@ function InstancePins:Update(rows, art, scale, project, artScale)
     local h = art:GetHeight()
     local baseLevel = self.parent:GetFrameLevel()
     local bossScale = BOSS_PIN_BASE_SCALE * (options.getBossScale ~= nil and options.getBossScale() or 1)
+    local patrolPins = self.patrolPins
+    local patrolItems = self.patrolItems
+    wipe(patrolPins)
+    wipe(patrolItems)
+    local now = GetTime ~= nil and GetTime() or 0
+    local selEntry, selPoint, patrolPaused
+    if options.getPatrolDebug ~= nil then
+        selEntry, selPoint, patrolPaused = options.getPatrolDebug()
+    end
     local count = 0
     for _, row in ipairs(rows or {}) do
         local level = nil
         if row[1] == "level" and options.getLevel then level = options.getLevel(row) end
         if self:IsKindEnabled(row[1]) and (row[1] ~= "level" or level ~= nil) and self:IsQuestRowVisible(row) then
+            local killed = row[1] == "boss" and options.isBossKilled ~= nil and options.isBossKilled(row) == true
+            local hasPath = row[1] == "boss" and type(row.path) == "table" and #row.path >= 2
+            local isSel = selEntry ~= nil and (row.debugEntry == selEntry or row == selEntry)
+            local animate = hasPath and not killed and not (isSel and patrolPaused)
             local px, py = row[2], row[3]
+            if animate then
+                local ex, ey = D4:EvalInstancePatrol(row.path, row.loop, row.speed, now)
+                if ex ~= nil then px, py = ex, ey end
+            end
             if project ~= nil then px, py = project(px, py) end
             if px ~= nil and py ~= nil and px >= -0.15 and px <= 1.15 and py >= -0.15 and py <= 1.15 then
                 count = count + 1
@@ -563,18 +830,66 @@ function InstancePins:Update(rows, art, scale, project, artScale)
                 pin.level = level
                 local pinScale = (row[1] == "boss" and bossScale or 1) * artScale / scale
                 if pinScale <= 0 then pinScale = 1 end
+                pin._d4PinScale = pinScale
                 pin:SetScale(pinScale)
-                local killed = row[1] == "boss" and options.isBossKilled ~= nil and options.isBossKilled(row) == true
                 StylePin(pin, row, options.media, killed)
+                local ax = w * px / pinScale
+                local ay = -h * py / pinScale
+                pin._d4Ax = ax
+                pin._d4Ay = ay
                 pin:ClearAllPoints()
-                pin:SetPoint("CENTER", art, "TOPLEFT", w * px / pinScale, -h * py / pinScale)
+                pin:SetPoint("CENTER", art, "TOPLEFT", ax, ay)
                 pin:Show()
+                if animate then tinsert(patrolPins, pin) end
+            end
+            if hasPath and (not killed or isSel) then
+                tinsert(patrolItems, {
+                    ["path"] = row.path,
+                    ["loop"] = row.loop == true,
+                    ["selected"] = isSel,
+                    ["selectedPoint"] = isSel and selPoint or nil,
+                    ["entry"] = row.debugEntry or row,
+                })
+            elseif isSel and type(row.path) == "table" and #row.path == 1 then
+                tinsert(patrolItems, {
+                    ["path"] = row.path,
+                    ["loop"] = false,
+                    ["selected"] = true,
+                    ["selectedPoint"] = selPoint,
+                    ["entry"] = row.debugEntry or row,
+                })
             end
         end
     end
 
     for i = count + 1, #self.pins do
         self.pins[i]:Hide()
+    end
+
+    if #patrolItems > 0 then
+        if self.patrolLayer == nil then self.patrolLayer = D4:CreateInstancePatrolLayer(self.parent) end
+        self.patrolLayer:Update(patrolItems, art, project, baseLevel, options.onPatrolPointClick)
+    elseif self.patrolLayer ~= nil then
+        self.patrolLayer:Hide()
+    end
+
+    self.patrolArt = art
+    self.patrolProject = project
+    if #patrolPins > 0 then
+        if self.patrolTicker == nil then
+            local ticker = CreateFrame("Frame", nil, self.parent)
+            ticker.elapsed = 0
+            ticker:SetScript("OnUpdate", function(sel, elapsed)
+                sel.elapsed = sel.elapsed + elapsed
+                if sel.elapsed < PATROL_INTERVAL then return end
+                sel.elapsed = 0
+                self:StepPatrols()
+            end)
+            self.patrolTicker = ticker
+        end
+        self.patrolTicker:Show()
+    elseif self.patrolTicker ~= nil then
+        self.patrolTicker:Hide()
     end
 end
 
@@ -590,6 +905,8 @@ function InstancePins:Hide()
         pin:Hide()
     end
 
+    if self.patrolLayer ~= nil then self.patrolLayer:Hide() end
+    if self.patrolTicker ~= nil then self.patrolTicker:Hide() end
     if self.toggles ~= nil then self.toggles:Hide() end
 end
 
@@ -598,6 +915,8 @@ function D4:CreateInstancePins(parent, options)
     set.parent = parent
     set.options = options or {}
     set.pins = {}
+    set.patrolPins = {}
+    set.patrolItems = {}
 
     return set
 end

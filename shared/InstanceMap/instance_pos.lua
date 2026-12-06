@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 23
+local VERSION = 26
 local ENABLED = true
 local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
@@ -66,6 +66,8 @@ local KF = {
 	["faceTau"] = 0.06,
 	["sideMargin"] = 0.042,
 	["bootCov"] = 50,
+	["clampedWin"] = 0.07,
+	["orbitPitchW"] = 2000,
 }
 local reg = _G["D4_InstancePos"]
 if reg == nil then
@@ -219,6 +221,7 @@ local core = {
 	["covX"] = {{0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0}},
 	["covOut"] = {0, 0, 0, 0, 0, 0},
 	["obsList"] = {},
+	["cList"] = {},
 	["visList"] = {},
 	["ids"] = {},
 	["idsFor"] = nil,
@@ -334,8 +337,8 @@ end
 function core.PlayerPrior(now)
 	local s = ST.s
 	local dr = ST.dr
-	if dr ~= nil and (dr[1] ~= 0 or dr[2] ~= 0) then return s[1] + dr[1], s[2] + dr[2], s[3] + dr[3] end
 	local dtS = math.max(0, math.min(KF.drAfter, now - (ST.t or now)))
+	if dr ~= nil and (dr[1] ~= 0 or dr[2] ~= 0) then return s[1] + s[4] * dtS + dr[1], s[2] + s[5] * dtS + dr[2], s[3] + dr[3] end
 	return s[1] + s[4] * dtS, s[2] + s[5] * dtS, s[3]
 end
 
@@ -360,13 +363,24 @@ function core.ClampedErr(r, cx, cy, cz, yaw, pitch, cx0, cy0, f)
 	return (su * my - sv * mx) / math.max(1, math.sqrt(su * su + sv * sv))
 end
 
-function core.ScanCost(rs, k, px, py, pz, dist, yaw, pitch, cx0, cy0, f)
+function core.ScanCost(rs, k, px, py, pz, dist, yaw, pitch, cx0, cy0, f, wyaw, tMid, clip)
+	local cUse = clip or KF.scanClip
+	local c2 = cUse * cUse
+	local wy = wyaw or 0
 	local cp = math.cos(pitch)
-	local cx, cy, cz = px - dist * cp * math.cos(yaw), py - dist * cp * math.sin(yaw), pz - dist * math.sin(pitch)
-	local c2 = KF.scanClip * KF.scanClip
+	local sp = math.sin(pitch)
 	local cost, inl = 0, 0
+	local cx, cy, cz
+	if wy == 0 then
+		cx, cy, cz = px - dist * cp * math.cos(yaw), py - dist * cp * math.sin(yaw), pz - dist * sp
+	end
 	for i = 1, k do
-		local e = core.ClampedErr(rs[i], cx, cy, cz, yaw, pitch, cx0, cy0, f)
+		local r = rs[i]
+		local y = wy ~= 0 and (yaw + wy * (r.t - tMid)) or yaw
+		if wy ~= 0 then
+			cx, cy, cz = px - dist * cp * math.cos(y), py - dist * cp * math.sin(y), pz - dist * sp
+		end
+		local e = core.ClampedErr(r, cx, cy, cz, y, pitch, cx0, cy0, f)
 		if e ~= nil and e * e < c2 then
 			cost = cost + e * e
 			inl = inl + 1
@@ -380,32 +394,60 @@ end
 function core.ScanYaw(now, maxAge, cx0, cy0, f)
 	local rs, k = core.scanList, 0
 	for _, r in pairs(ST.cobs) do
-		if now - r.t <= maxAge and k < 16 then
+		if now - r.t <= maxAge then
 			k = k + 1
 			rs[k] = r
 		end
 	end
 	if k < 4 then return nil end
+	for i = 2, k do
+		local cur = rs[i]
+		local j = i - 1
+		while j >= 1 and rs[j].t < cur.t do
+			rs[j + 1] = rs[j]
+			j = j - 1
+		end
+		rs[j + 1] = cur
+	end
+	if k > 8 then k = 8 end
+	local tTop = rs[1].t
+	local recent = 0
+	for i = 1, k do
+		if tTop - rs[i].t <= KF.clampedWin then
+			recent = recent + 1
+		else
+			break
+		end
+	end
+	if recent >= 5 then k = recent end
+	local tMid = (rs[1].t + rs[k].t) * 0.5
 	local px, py, pz = core.PlayerPrior(now)
 	local dist = math.max(1, core.GetCameraZoomSafe() - (ST.camE or 0))
-	local p0 = ST.camPitch or -0.3
+	local p0 = ST.refPitch or ST.camPitch or -0.3
+	local coarseClip = KF.scanClip * 2.5
 	local bestC, bestY, bestP = 1e18, nil, p0
 	for pi = -1, 1 do
 		local pitch = math.max(-1.45, math.min(1.2, p0 + pi * 0.15))
 		for yi = 0, 71 do
 			local yaw = yi * math.pi / 36
-			local c = core.ScanCost(rs, k, px, py, pz, dist, yaw, pitch, cx0, cy0, f)
+			local c = core.ScanCost(rs, k, px, py, pz, dist, yaw, pitch, cx0, cy0, f, 0, tMid, coarseClip)
 			if c < bestC then bestC, bestY, bestP = c, yaw, pitch end
 		end
 	end
-	local y0 = bestY
-	for yi = -5, 5 do
-		local yaw = y0 + yi * math.pi / 180
-		local c = core.ScanCost(rs, k, px, py, pz, dist, yaw, bestP, cx0, cy0, f)
-		if c < bestC then bestC, bestY = c, yaw end
+	local y0, bestWy = bestY, 0
+	bestC = 1e18
+	local rates = {0, -2.5, 2.5, -5.0, 5.0}
+	for ri = 1, #rates do
+		local wy = rates[ri]
+		for yi = -5, 5 do
+			local yaw = y0 + yi * math.pi / 180
+			local c = core.ScanCost(rs, k, px, py, pz, dist, yaw, bestP, cx0, cy0, f, wy, tMid, KF.scanClip)
+			if c < bestC then bestC, bestY, bestWy = c, yaw, wy end
+		end
 	end
-	local _, inl = core.ScanCost(rs, k, px, py, pz, dist, bestY, bestP, cx0, cy0, f)
-	return bestY, bestP, inl, px, py, pz, dist
+	local _, inl = core.ScanCost(rs, k, px, py, pz, dist, bestY, bestP, cx0, cy0, f, bestWy, tMid, KF.scanClip)
+	local yawTop = bestY + bestWy * (tTop - tMid)
+	return yawTop, bestP, inl, px, py, pz, dist, bestWy, tTop
 end
 core.scanList = {}
 
@@ -594,6 +636,10 @@ function core.EvalCost(list, n, p, cx0, cy0, fUse, tRef, mode, prior)
 		local wx, wz = prior.wxy, prior.wz
 		local dpx, dpy, dpz = cx - prior.x, cy - prior.y, cz - prior.z
 		cost = cost + wx * (dpx * dpx + dpy * dpy) + wz * dpz * dpz
+		if prior.w5 ~= nil then
+			local dp5 = p[5] - prior.v5
+			cost = cost + prior.w5 * dp5 * dp5
+		end
 		if prior.w6 ~= nil and (mode == 1 or mode == 3) then
 			local dw = p[6] - prior.v6
 			cost = cost + prior.w6 * dw * dw
@@ -732,6 +778,12 @@ function core.AccumNormal(list, n, p, cx0, cy0, fUse, tRef, mode, prior)
 		g[3] = g[3] - wz * (cz - prior.z)
 		local dpx, dpy, dpz = cx - prior.x, cy - prior.y, cz - prior.z
 		cost = cost + wx * (dpx * dpx + dpy * dpy) + wz * dpz * dpz
+		if prior.w5 ~= nil then
+			local dp5 = p[5] - prior.v5
+			A[4 * dim + 5] = A[4 * dim + 5] + prior.w5
+			g[5] = g[5] - prior.w5 * dp5
+			cost = cost + prior.w5 * dp5 * dp5
+		end
 		if prior.w6 ~= nil and (mode == 1 or mode == 3) then
 			local dw = p[6] - prior.v6
 			A[5 * dim + 6] = A[5 * dim + 6] + prior.w6
@@ -1302,6 +1354,7 @@ function core.Restart(now)
 	ST.lastZoom = nil
 	ST.camE = 0
 	ST.bootCov = nil
+	ST.refPitch = nil
 	if ST.dr ~= nil then ST.dr[1], ST.dr[2], ST.dr[3] = 0, 0, 0 end
 	ST.drTime = 0
 	ST.rescanRejects = 0
@@ -1550,30 +1603,32 @@ function core.DeadReckon(now)
 	ST.drTime = (ST.drTime or 0) + step
 end
 
-function core.AcceptOrientation(yaw, pitch, wyaw, rms, now)
-	if ST.camYaw == nil or pitch < -1.45 or pitch > 1.2 or math.abs(wyaw or 0) > 8 then return false end
+function core.AcceptOrientation(yaw, pitch, wyaw, rms, now, keepRefPitch)
+	if ST.camYaw == nil or pitch < -1.45 or pitch > 1.2 or math.abs(wyaw or 0) > 11.5 then return false end
 	local dtc = math.max(0, math.min(0.5, now - (ST.camT or now)))
 	local pred = ST.camYaw + (ST.camWyaw or 0) * dtc
 	local dy = math.atan2(math.sin(yaw - pred), math.cos(yaw - pred))
 	if math.abs(dy) > 1.2 and ST.scanT ~= now and now - (ST.camT or 0) < 0.5 then return false end
 	ST.camYaw, ST.camPitch, ST.camWyaw, ST.camT = yaw, pitch, wyaw or 0, now
+	if (not keepRefPitch and rms <= 2.5) or ST.refPitch == nil then ST.refPitch = pitch end
 	DIAG.lastReason = format("orient(%.1fpx)", rms)
 	core.Rec("O %.3f %.5f %.5f %.4f", rms, yaw, pitch, wyaw or 0)
 	return true
 end
 
-function core.CollisionUpdate(px, py, pz, fx, fy, fz, zoom, rms, cov, covTr, now)
+function core.CollisionUpdate(px, py, pz, fx, fy, fz, zoom, rms, cov, covTr, now, drx, dry, drz, wyaw)
 	local camE = ST.camE or 0
 	local spd = core.GetPlayerSpeedSafe()
-	local still = not POS.moving and spd < 0.1 and now - (POS.motionSince or now) >= KF.snapStillAge and now - (ST.drMergedT or 0) > 1.5
+	local camStill = math.abs(wyaw or 0) <= 0.15 and math.abs(ST.camWyaw or 0) <= 0.25
+	local still = not POS.moving and spd < 0.1 and camStill and now - (POS.motionSince or now) >= KF.snapStillAge and now - (ST.drMergedT or 0) > 1.5
 	local good = ST.on and ST.confirmed and cov ~= nil and covTr < 1.0 and rms < 0.35 and (still or (ST.camOn and now - (ST.t or now) < 0.4))
 	if good then
 		local s = ST.s
 		local dtE = math.min(0.4, now - (ST.t or now))
 		local dtp = POS.moving and dtE or 0
-		local ix = px - camE * fx - (s[1] + s[4] * dtp)
-		local iy = py - camE * fy - (s[2] + s[5] * dtp)
-		local iz = pz - camE * fz - (s[3] + (s[6] or 0) * dtp)
+		local ix = px - camE * fx - (s[1] + (drx or 0) + s[4] * dtp)
+		local iy = py - camE * fy - (s[2] + (dry or 0) + s[5] * dtp)
+		local iz = pz - camE * fz - (s[3] + (drz or 0) + (s[6] or 0) * dtp)
 		local along = ix * fx + iy * fy + iz * fz
 		local qx, qy, qz = ix - along * fx, iy - along * fy, iz - along * fz
 		local perp = math.sqrt(qx * qx + qy * qy + qz * qz)
@@ -1622,9 +1677,12 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 	local covTr = cov ~= nil and (cov[1] + cov[4] + cov[6]) or -1
 	local weak = cov ~= nil and covTr > KF.weakCov
 	local drUsed = ST.drTime or 0
-	local mdx, mdy, mdz = core.MergeDeadReckon()
-	local merged = mdx ~= 0 or mdy ~= 0 or mdz ~= 0
-	local camE = core.CollisionUpdate(px, py, pz, cp * cya, cp * sya, sp, zoom, rms, cov, covTr, now)
+	local dr = ST.dr
+	local drx = dr ~= nil and dr[1] or 0
+	local dry = dr ~= nil and dr[2] or 0
+	local drz = dr ~= nil and dr[3] or 0
+	local hasDr = drx ~= 0 or dry ~= 0 or drz ~= 0
+	local camE = core.CollisionUpdate(px, py, pz, cp * cya, cp * sya, sp, zoom, rms, cov, covTr, now, drx, dry, drz, wyaw)
 	if camE > 0 then
 		px = px - camE * cp * cya
 		py = py - camE * cp * sya
@@ -1652,6 +1710,7 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 		ST.bootCov = (cov ~= nil and covTr >= 0) and covTr or 1e9
 		ST.camX, ST.camY, ST.camZ = cx, cy, cz
 		ST.camYaw, ST.camPitch = yaw, pitch
+		ST.refPitch = pitch
 		ST.camWyaw = wyaw or 0
 		ST.camT = now
 		ST.camOn = true
@@ -1681,10 +1740,15 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 	end
 	local dt = math.max(now - ST.t, 0.001)
 	local spd = core.GetPlayerSpeedSafe()
-	local dx, dy, dz = px - s[1], py - s[2], pz - s[3]
+	local dx, dy, dz = px - (s[1] + drx), py - (s[2] + dry), pz - (s[3] + drz)
 	local dist = math.sqrt(dx * dx + dy * dy)
 	if not ST.confirmed and cov ~= nil and (covTr > KF.junkCov or (covTr > KF.weakCov and covTr > (ST.bootCov or 1e9) * 2)) then
 		DIAG.lastReason = format("boot_weak(cov=%.0f)", covTr)
+		core.AcceptOrientation(yaw, pitch, wyaw, rms, now)
+		return false
+	end
+	if ST.confirmed and cov ~= nil and covTr > KF.junkCov then
+		DIAG.lastReason = format("orient_weak(cov=%.0f)", covTr)
 		core.AcceptOrientation(yaw, pitch, wyaw, rms, now)
 		return false
 	end
@@ -1704,21 +1768,13 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 				DIAG.jumpsRejected = DIAG.jumpsRejected + 1
 				DIAG.lastReason = format("weak_jump(%.0fyd,cov=%.0f)", dist, covTr)
 				DiagLog(format("REJECT WEAK n=%d dist=%.1fyd gate=%.1fyd cov=%.1f", n, dist, gate, covTr))
-				ST.drTime = drUsed
 				core.AcceptOrientation(yaw, pitch, wyaw, rms, now)
 				return false
 			end
 		end
 	end
 	ST.weakN = 0
-	if ST.confirmed and cov ~= nil and covTr > KF.junkCov then
-		-- a few far pins: the direction is fine, the distance is a guess (std > ~10 yd per axis)
-		DIAG.lastReason = format("orient_weak(cov=%.0f)", covTr)
-		ST.drTime = drUsed
-		core.AcceptOrientation(yaw, pitch, wyaw, rms, now)
-		return false
-	end
-	local spinningStill = ST.confirmed and not POS.moving and spd < 0.1 and not merged and (math.abs(wyaw or 0) > 0.20 or math.abs(ST.camWyaw or 0) > 0.40 or core.LeftButtonDown() or core.RightButtonDown() or core.Mouselooking())
+	local spinningStill = ST.confirmed and not POS.moving and spd < 0.1 and not hasDr and (math.abs(wyaw or 0) > 0.20 or math.abs(ST.camWyaw or 0) > 0.40 or core.LeftButtonDown() or core.RightButtonDown() or core.Mouselooking())
 	local maxStep = math.max(50, (spd + 15) * dt)
 	local isTeleport = false
 	if ST.confirmed and math.sqrt(dist * dist + dz * dz) > maxStep then
@@ -1761,13 +1817,14 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 	local fastSpin = not isTeleport and not (recovering and n >= 4 and rms <= 1.2) and (math.abs(wyaw or 0) > 2.2 or (rms > 0.60 and math.abs(wyaw or 0) > 0.40))
 	local noisyStep = not isTeleport and not recovering and rms > 0.55 and dist > 2.0
 	local damped = fastSpin or noisyStep
-	if ST.confirmed and not isTeleport and not POS.moving and spd < 0.1 and not merged and (spinningStill or damped or weak) then
+	if ST.confirmed and not isTeleport and not POS.moving and spd < 0.1 and not hasDr and (spinningStill or damped or weak) then
 		if core.AcceptOrientation(yaw, pitch, wyaw, rms, now) then
 			local distCam = math.max(1, zoom - (ST.camE or 0))
 			ST.camX = s[1] - distCam * cp * cya
 			ST.camY = s[2] - distCam * cp * sya
 			ST.camZ = s[3] - distCam * sp
 			ST.camOn = true
+			ST.t = now
 			ST.seen = now
 			ST.rejects = 0
 			core.Publish(now)
@@ -1778,6 +1835,9 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 		end
 		return false
 	end
+	local mdx, mdy, mdz = core.MergeDeadReckon()
+	local merged = mdx ~= 0 or mdy ~= 0 or mdz ~= 0
+	dx, dy, dz = px - s[1], py - s[2], pz - s[3]
 	ST.camYaw, ST.camPitch = yaw, pitch
 	ST.camWyaw = wyaw or 0
 	ST.camT = now
@@ -1818,6 +1878,8 @@ function core.AcceptPose(cx, cy, cz, yaw, pitch, wyaw, rms, n, now)
 			s[1], s[2], s[3], s[4], s[5], s[6] = px, py, pz, 0, 0, 0
 			if ST.trail ~= nil then wipe(ST.trail) end
 			ST.headingT = 0
+		elseif POS.moving and (drUsed > 1.5 or dt > 1.5) and not weak and rms <= 0.6 and n >= 5 then
+			s[1], s[2], s[3] = px, py, pz
 		elseif POS.moving then
 			local tauPos = (recovering or dist > 15) and 0.03 or 0.06
 			local alpha = math.min(0.85, dt / (tauPos + dt))
@@ -1920,21 +1982,23 @@ function core.AddClampedToList(list, n, now, maxAge, cx0, cy0, f)
 	local scanned = false
 	local cMaxAge = (POS.moving or math.abs(ST.camWyaw or 0) > 0.25) and math.min(maxAge, 0.14) or maxAge
 	if n <= 1 and now - (ST.camT or 0) > KF.scanStale then
-		local sy, sp, inl, px, py, pz, dist = core.ScanYaw(now, cMaxAge, cx0, cy0, f)
+		local sy, sp, inl, px, py, pz, dist, swy, tTop = core.ScanYaw(now, cMaxAge, cx0, cy0, f)
 		if sy ~= nil and inl >= 4 then
 			local cp = math.cos(sp)
 			yawP, pitchP = sy, sp
 			pX, pY, pZ = px - dist * cp * math.cos(sy), py - dist * cp * math.sin(sy), pz - dist * math.sin(sp)
-			ST.scanYaw, ST.scanPitch, ST.scanT = sy, sp, now
-			ST.camWyaw = 0
-			scanned = true
+			ST.scanYaw, ST.scanPitch, ST.scanWyaw, ST.scanT = sy, sp, swy or 0, now
+			ST.camWyaw = swy or 0
+			scanned = tTop or now
 		end
 	end
+	local cList, cCount = core.cList, 0
 	for key, r in pairs(cobs) do
 		if now - r.t > cMaxAge or ST.obs[key] ~= nil then
 			cobs[key] = nil
-		elseif m < 12 then
-			local az, df, dr, du = core.CamAzimuth(pX, pY, pZ, yawP, pitchP, r.a)
+		else
+			local yUse = scanned and (yawP + (ST.scanWyaw or 0) * (r.t - scanned)) or yawP
+			local az, df, dr, du = core.CamAzimuth(pX, pY, pZ, yUse, pitchP, r.a)
 			local ok = false
 			if r.kind == "B" then
 				ok = math.abs(az) > math.rad(70)
@@ -1942,15 +2006,40 @@ function core.AddClampedToList(list, n, now, maxAge, cx0, cy0, f)
 				ok = dr * (r.u - cx0) + du * (r.v - cy0) > 0
 			end
 			if ok and scanned then
-				local e = core.ClampedErr(r, pX, pY, pZ, yawP, pitchP, cx0, cy0, f)
+				local e = core.ClampedErr(r, pX, pY, pZ, yUse, pitchP, cx0, cy0, f)
 				ok = e ~= nil and math.abs(e) < KF.scanClip
 			end
 			if ok then
-				m = m + 1
-				list[n + m] = r
+				cCount = cCount + 1
+				cList[cCount] = r
 			end
 		end
 	end
+	for i = 2, cCount do
+		local cur = cList[i]
+		local j = i - 1
+		while j >= 1 and cList[j].t < cur.t do
+			cList[j + 1] = cList[j]
+			j = j - 1
+		end
+		cList[j + 1] = cur
+	end
+	local cap = 12
+	if n <= 1 and cCount >= 6 and math.abs(ST.camWyaw or 0) > 1.0 then
+		local tTop = cList[1].t
+		local recent = 0
+		for i = 1, cCount do
+			if tTop - cList[i].t <= KF.clampedWin then
+				recent = recent + 1
+			else
+				break
+			end
+		end
+		cap = recent >= 6 and math.min(recent, 10) or (recent >= 4 and 6 or 8)
+	end
+	m = math.min(cCount, cap)
+	for i = 1, m do list[n + i] = cList[i] end
+	for i = cCount + 1, #cList do cList[i] = nil end
 	return m
 end
 
@@ -2036,15 +2125,28 @@ function core.GainStep(dx, dy, dz, alpha, cov)
 	return k * (c11 * dx + c12 * dy + c13 * dz), k * (c12 * dx + c22 * dy + c23 * dz), k * (c13 * dx + c23 * dy + c33 * dz)
 end
 
+function core.IsAllB(list, count)
+	for i = 1, count do
+		if list[i].kind ~= "B" then return false end
+	end
+	return count > 0
+end
+
 function core.FitOrbit(list, n, yaw, pitch, cx0, cy0, f, tRef, now)
-	local s = ST.s
 	local dist = math.max(1, core.GetCameraZoomSafe() - (ST.camE or 0))
-	local dtS = math.max(0, math.min(1.0, tRef - (ST.t or tRef)))
-	local px, py, pz = s[1] + s[4] * dtS, s[2] + s[5] * dtS, s[3]
-	local dr = ST.dr
-	if dr ~= nil and (dr[1] ~= 0 or dr[2] ~= 0) then px, py, pz = s[1] + dr[1], s[2] + dr[2], s[3] + dr[3] end
+	local px, py, pz = core.PlayerPrior(tRef)
 	local wxy = POS.moving and KF.orbitMoveW or KF.orbitStillW
-	local prior = {["wxy"] = wxy, ["wz"] = wxy * 2, ["w6"] = KF.orbitRateW, ["v6"] = ST.camWyaw or 0}
+	local rateW = ST.scanT == now and 0 or KF.orbitRateW
+	local prior = {["wxy"] = wxy, ["wz"] = wxy * 2, ["w6"] = rateW, ["v6"] = ST.camWyaw or 0}
+	if core.IsAllB(list, n) then
+		local refP = ST.refPitch or pitch
+		pitch = refP
+		prior.w5 = KF.orbitPitchW
+		prior.v5 = refP
+	else
+		prior.w5 = 15
+		prior.v5 = pitch
+	end
 	local wyaw = ST.camWyaw or 0
 	local cx, cy, cz, rms
 	for _ = 1, 3 do
@@ -2176,7 +2278,17 @@ function core.Solve(now)
 		if n <= 1 and m >= 4 and ST.on then
 			solveMode = 1
 			DIAG.lastMode = 1
-			cx, cy, cz, yaw, pitch, rms, wyaw = core.FitOrbit(list, n + m, yawPred, scanned and ST.scanPitch or ST.camPitch, cx0, cy0, f, tRef, now)
+			local pInit = scanned and ST.scanPitch or ST.camPitch
+			cx, cy, cz, yaw, pitch, rms, wyaw = core.FitOrbit(list, n + m, yawPred, pInit, cx0, cy0, f, tRef, now)
+			local oriLim = KF.oriRms + 2.0 * math.min(math.abs(wyaw or 0), 5.0)
+			if (cx == nil or rms > oriLim) and m > 5 then
+				local tx, _, _, tyaw, tpitch, trms, tw = core.FitOrbit(list, n + 5, yawPred, pInit, cx0, cy0, f, tRef, now)
+				local tryLim = KF.oriRms + 2.0 * math.min(math.abs(tw or 0), 5.0)
+				if tx ~= nil and trms <= tryLim then
+					core.AcceptOrientation(tyaw, tpitch, tw, trms, now, n == 0 and core.IsAllB(list, 5))
+					return false
+				end
+			end
 		else
 			cx, cy, cz, yaw, pitch, rms, wyaw, wpitch = core.FitPnP(list, n + m, predX, predY, predZ, yawPred, ST.camPitch, cx0, cy0, f, tRef, solveMode, ST.camWyaw or 0, prior)
 		end
@@ -2194,9 +2306,13 @@ function core.Solve(now)
 			wpitch, covList, covN, covMode = twp or 0, list, n, tryMode
 		end
 	end
-	if cx ~= nil and rms > limit and n <= 1 and m >= 4 and rms <= KF.oriRms and ST.on then
-		core.AcceptOrientation(yaw, pitch, wyaw, rms, now)
-		return false
+	local oriLim = KF.oriRms + 2.0 * math.min(math.abs(wyaw or 0), 5.0)
+	if cx ~= nil and n <= 1 and m >= 4 and rms <= oriLim and ST.on then
+		local onlyB = n == 0 and core.IsAllB(list, m)
+		if rms > limit or onlyB then
+			core.AcceptOrientation(yaw, pitch, wyaw, rms, now, onlyB)
+			return false
+		end
 	end
 	if cx == nil or rms > limit then
 		if n < KF.bootMin then
@@ -2260,7 +2376,7 @@ function core.Solve(now)
 			end
 		end
 	end
-	if (cx == nil or rms > limit) and n >= 4 and not POS.moving then
+	if (cx == nil or rms > limit) and n >= 4 and not POS.moving and math.abs(ST.camWyaw or 0) <= 0.10 and not core.LeftButtonDown() and not core.RightButtonDown() and not core.Mouselooking() then
 		local fx0, fy0, fz0 = cx or (ST.camOn and ST.camX) or core.Center(POS.instID), cy or (ST.camOn and ST.camY) or select(2, core.Center(POS.instID)), cz or (ST.camOn and ST.camZ) or select(3, core.Center(POS.instID))
 		local fyaw0, fpitch0 = yaw or ST.camYaw or 0, pitch or ST.camPitch or -0.2
 		local fx, fy, fz, fyaw, fpitch, frms, fNew = core.FitPnP(list, n, fx0, fy0, fz0, fyaw0, fpitch0, cx0, cy0, f, tRef, 2, f, nil)
@@ -3141,13 +3257,13 @@ function grp.ShareTick(now)
 		return
 	end
 	local wx, wy, wz, facing, age, showArrow = impl.GetLive(GROUP_LEASE, curInst, true)
-	if wx == nil or wy == nil or (age ~= nil and age > POS_MAX_AGE) then return end
+	if wx == nil or wy == nil or (age ~= nil and age > 25.0) then return end
 	local isRaid = grp.IsRaidSize()
 	local minGap = isRaid and 2.5 or 1.2
 	local idleGap = isRaid and 10.0 or 6.0
 	local dt = now - (GROUP.lastSendTime or 0)
 	if dt < minGap then return end
-	local moving = showArrow == true
+	local moving = showArrow == true and (age == nil or age <= POS_MAX_AGE)
 	local shouldSend = GROUP.forceSend or GROUP.lastSendInst ~= curInst or dt >= idleGap or GROUP.lastSendMoving ~= moving
 	if not shouldSend and GROUP.lastSendX ~= nil and GROUP.lastSendY ~= nil then
 		local dx = wx - GROUP.lastSendX
@@ -3211,7 +3327,7 @@ function grp.NotifyWatch(instID)
 	local curInst = GetCurrentInstanceID()
 	if curInst == nil or curInst ~= instID then return end
 	local now = GetTime()
-	local watchGap = grp.IsRaidSize() and 12 or 8
+	local watchGap = grp.IsRaidSize() and 15 or 10
 	if (GROUP.lastWatchInst ~= instID or (now - (GROUP.lastWatchSent or 0)) >= watchGap) and grp.Send("W:" .. tostring(instID), now) then
 		GROUP.lastWatchSent = now
 		GROUP.lastWatchInst = instID
@@ -3231,7 +3347,7 @@ function grp.OnAddonMessage(prefix, msg, dist, sender)
 		local reqInst = tonumber(strsub(msg, 3))
 		local curInst = GetCurrentInstanceID()
 		if reqInst == nil or curInst == nil or reqInst ~= curInst then return end
-		local ttl = grp.IsRaidSize() and 22 or 15
+		local ttl = grp.IsRaidSize() and 60 or 45
 		if (now + ttl) > (GROUP.watchUntil or 0) then GROUP.watchUntil = now + ttl end
 		GROUP.forceSend = true
 		local ticker = grp.EnsureTicker()
@@ -3319,11 +3435,20 @@ function grp.EnsureEventFrame()
 		pcall(gf.RegisterEvent, gf, "CHAT_MSG_ADDON")
 		pcall(gf.RegisterEvent, gf, "GROUP_ROSTER_UPDATE")
 		pcall(gf.RegisterEvent, gf, "PLAYER_ENTERING_WORLD")
+		pcall(gf.RegisterEvent, gf, "PLAYER_REGEN_ENABLED")
 		reg.groupFrame = gf
 	end
 	reg.groupFrame:SetScript("OnEvent", function(_, event, ...)
 		if event == "CHAT_MSG_ADDON" then
 			grp.OnAddonMessage(...)
+		elseif event == "PLAYER_REGEN_ENABLED" then
+			GROUP.lastWatchSent = 0
+			GROUP.sendBackoff = 0
+			local now = GetTime()
+			if (GROUP.watchUntil or 0) > now then
+				GROUP.forceSend = true
+				grp.ShareTick(now)
+			end
 		elseif event == "GROUP_ROSTER_UPDATE" then
 			GROUP.rosterDirty = true
 			if grp.GetChannel() == nil then
@@ -3402,13 +3527,15 @@ function impl.CollectGroupMembers(instID, out)
 	local now = GetTime()
 	wipe(grpSeen)
 	local n = grp.CollectDirect(instID, out)
-	local maxAge = grp.IsRaidSize() and 30 or 20
+	local staleAge = grp.IsRaidSize() and 35 or 25
+	local dropAge = 180
 	for key, peer in pairs(GROUP.peers) do
-		if (now - (peer.time or 0)) > maxAge then
+		local age = now - (peer.time or 0)
+		local unit = grp.FindUnit(peer.sender) or grp.FindUnit(peer.name)
+		local uName, uClass, uDead, uLeader, uOnline, uRace, uSex, uFaction, uTaxi, uGhost = grp.GetUnitMeta(unit, peer.name, peer.class, peer.race, peer.sex)
+		if age > dropAge or (age > staleAge and (unit == nil or not uOnline)) then
 			GROUP.peers[key] = nil
 		elseif peer.instID == instID and not grpSeen[key] then
-			local unit = grp.FindUnit(peer.sender) or grp.FindUnit(peer.name)
-			local uName, uClass, uDead, uLeader, uOnline, uRace, uSex, uFaction, uTaxi, uGhost = grp.GetUnitMeta(unit, peer.name, peer.class, peer.race, peer.sex)
 			if uOnline and not grpSeen[strlower(uName or key)] then
 				local ix = peer.targetX
 				local iy = peer.targetY
@@ -3417,6 +3544,7 @@ function impl.CollectGroupMembers(instID, out)
 					ix = peer.prevX + (peer.targetX - peer.prevX) * f
 					iy = peer.prevY + (peer.targetY - peer.prevY) * f
 				end
+				local isStale = age > staleAge
 				n = n + 1
 				local row = out[n]
 				if row == nil then
@@ -3435,9 +3563,10 @@ function impl.CollectGroupMembers(instID, out)
 				row.y = iy
 				row.z = peer.z or 0
 				row.facing = peer.facing
-				row.moving = peer.moving == true
+				row.moving = not isStale and peer.moving == true
 				row.dead = uDead
 				row.leader = uLeader
+				row.stale = isStale
 			end
 		end
 	end
@@ -3861,6 +3990,7 @@ local function ApplyPortraitPin(pin, row)
 	pin._d4Dead = isDead
 	pin._d4Ghost = isGhost
 	pin._d4Leader = row.leader == true
+	pin:SetAlpha(row.stale == true and 0.65 or 1)
 end
 
 function D4:InstanceArtUV(bounds, wx, wy)
@@ -4084,6 +4214,12 @@ function D4:GetInstanceGroupMembers(out)
 	return #out
 end
 
+function grp.NormName(name)
+	if type(name) ~= "string" or name == "" then return nil end
+	local short = strmatch(name, "^([^%-]+)") or name
+	return strlower(short)
+end
+
 function D4:FindInstanceMemberPoint(arrow, layer, member)
 	if member == nil then return nil end
 	if member.isPlayer then
@@ -4091,9 +4227,11 @@ function D4:FindInstanceMemberPoint(arrow, layer, member)
 		return nil
 	end
 	if layer == nil then return nil end
+	local target = grp.NormName(member.name)
+	if target == nil then return nil end
 	for i = 1, layer.activeCount or 0 do
 		local pin = layer.pins[i]
-		if pin ~= nil and pin:IsShown() and pin._d4X ~= nil and pin._d4Name == member.name then return pin._d4X, pin._d4Y end
+		if pin ~= nil and pin:IsShown() and pin._d4X ~= nil and grp.NormName(pin._d4Name) == target then return pin._d4X, pin._d4Y end
 	end
 	return nil
 end
@@ -4101,20 +4239,21 @@ end
 function D4:IsSameInstanceMember(a, b)
 	if a == nil or b == nil then return false end
 	if a.isPlayer or b.isPlayer then return a.isPlayer == b.isPlayer end
-	return a.name == b.name
+	local na, nb = grp.NormName(a.name), grp.NormName(b.name)
+	return na ~= nil and na == nb
 end
 
 local function ShowGroupListRowTooltip(row)
 	local member = row.member
 	if member == nil then return end
 	local host = row._d4List.host
+	local following = host.isFollowing(member)
 	GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
 	GameTooltip:SetText(member.name or "", row.r or 1, row.g or 1, row.b or 1)
 	if row.hasPos then
 		GameTooltip:AddLine(D4:Trans("LID_MAPCENTERMEMBER"), 0.25, 1, 0.25)
-		GameTooltip:AddLine(D4:Trans(host.isFollowing(member) and "LID_MAPUNFOLLOWMEMBER" or "LID_MAPFOLLOWMEMBER"), 0.25, 1, 0.25)
 	else
-		local key = member.key or (member.name and strlower(member.name))
+		local key = member.key or grp.NormName(member.name)
 		local textKey = "LID_MAPNOPOSITION"
 		if member.isPlayer then
 			textKey = "LID_MAPNOPOSITIONSELF"
@@ -4123,6 +4262,7 @@ local function ShowGroupListRowTooltip(row)
 		end
 		GameTooltip:AddLine(D4:Trans(textKey), 0.65, 0.65, 0.65, true)
 	end
+	GameTooltip:AddLine(D4:Trans(following and "LID_MAPUNFOLLOWMEMBER" or "LID_MAPFOLLOWMEMBER"), 0.25, 1, 0.25)
 	GameTooltip:Show()
 end
 
@@ -4136,7 +4276,7 @@ local function OnGroupListRowClick(row, button)
 	if button == "RightButton" then
 		if host.isFollowing(row.member) then
 			host.setFollowing(nil)
-		elseif row.hasPos then
+		else
 			host.setFollowing(row.member)
 		end
 	else
@@ -4197,15 +4337,19 @@ local function UpdateGroupList(list, force)
 		if color then row.r, row.g, row.b = color.r, color.g, color.b end
 		D4:ApplyInstancePortraitPin(row.pin, member)
 		row.name:SetText(member.name or "")
+		local following = host.isFollowing(member)
 		if row.hasPos then
 			row.name:SetTextColor(row.r, row.g, row.b)
 			row:SetAlpha(1)
+		elseif following then
+			row.name:SetTextColor(row.r, row.g, row.b)
+			row:SetAlpha(0.85)
 		else
 			row.name:SetTextColor(0.55, 0.55, 0.55)
 			row:SetAlpha(0.55)
 		end
 		if row.pin.portrait and row.pin.portrait.SetDesaturated then row.pin.portrait:SetDesaturated(not row.hasPos or member.dead == true) end
-		if host.isFollowing(member) then
+		if following then
 			row.bg:SetColorTexture(0.55, 0.42, 0.05, 0.7)
 		else
 			row.bg:SetColorTexture(0, 0, 0, 0.45)

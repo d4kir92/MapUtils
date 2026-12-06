@@ -34,7 +34,13 @@ local function BuildRow(art, entry)
 		local boss = arg and bosses[arg]
 		if boss == nil then return nil end
 		if boss[5] ~= nil then MapUtils:AddName("deDE", boss[1], boss[5]) end
-		return {"boss", x, y, arg, boss[1], boss[2], boss[3], boss[4]}
+		local row = {"boss", x, y, arg, boss[1], boss[2], boss[3], boss[4]}
+		if type(entry.path) == "table" and #entry.path >= 2 then
+			row.path = entry.path
+			row.loop = entry.loop == true
+			row.speed = entry.speed
+		end
+		return row
 	end
 
 	return nil
