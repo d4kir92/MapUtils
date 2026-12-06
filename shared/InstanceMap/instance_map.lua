@@ -137,11 +137,15 @@ function D4:CreateInstanceLevelPanel(parent, options)
     panel:EnableMouse(true)
     panel:EnableMouseWheel(true)
     ApplyHudChrome(panel, 0.84, 0.85)
-    panel.pad = 5
-    panel.headerH = 20
-    panel.btnH = 22
-    panel.gap = 2
-    panel.margin = 8
+    panel.pad = 3
+    panel.headerH = 13
+    panel.btnH = 14
+    panel.gap = 1
+    panel.margin = 6
+    local function ScalePanelFont(fs, factor)
+        local font, size, flags = fs:GetFont()
+        if font ~= nil and type(size) == "number" and size > 0 then fs:SetFont(font, max(8, math.floor(size * factor + 0.5)), flags) end
+    end
     local header = CreateFrame("Frame", nil, panel)
     header:SetPoint("TOPLEFT", panel, "TOPLEFT", 1, -1)
     header:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -1, -1)
@@ -159,32 +163,33 @@ function D4:CreateInstanceLevelPanel(parent, options)
     for col = 0, 1 do
         for row = -1, 1 do
             local dot = header:CreateTexture(nil, "ARTWORK")
-            dot:SetSize(2, 2)
-            dot:SetPoint("LEFT", header, "LEFT", 6 + col * 4, row * 4)
+            dot:SetSize(1.5, 1.5)
+            dot:SetPoint("LEFT", header, "LEFT", 4 + col * 3, row * 3)
             dot:SetColorTexture(0.72, 0.66, 0.52, 0.9)
             tinsert(header.dots, dot)
         end
     end
 
-    local titleRight = options.onSwitchToNav ~= nil and -38 or -22
+    local titleRight = options.onSwitchToNav ~= nil and -26 or -14
     header.title = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    header.title:SetPoint("LEFT", header, "LEFT", 17, 0)
+    ScalePanelFont(header.title, 0.72)
+    header.title:SetPoint("LEFT", header, "LEFT", 11, 0)
     header.title:SetPoint("RIGHT", header, "RIGHT", titleRight, 0)
     header.title:SetJustifyH("LEFT")
     header.title:SetWordWrap(false)
     header.title:SetTextColor(1, 0.82, 0)
     local toggle = CreateFrame("Button", nil, header)
-    toggle:SetSize(16, 16)
+    toggle:SetSize(11, 11)
     toggle:SetPoint("RIGHT", header, "RIGHT", -2, 0)
     toggle.bg = toggle:CreateTexture(nil, "BACKGROUND")
     toggle.bg:SetAllPoints(toggle)
     toggle.bg:SetColorTexture(1, 1, 1, 0)
     toggle.hBar = toggle:CreateTexture(nil, "ARTWORK")
-    toggle.hBar:SetSize(8, 2)
+    toggle.hBar:SetSize(6, 1.5)
     toggle.hBar:SetPoint("CENTER", toggle, "CENTER", 0, 0)
     toggle.hBar:SetColorTexture(0.72, 0.66, 0.52, 0.95)
     toggle.vBar = toggle:CreateTexture(nil, "ARTWORK")
-    toggle.vBar:SetSize(2, 8)
+    toggle.vBar:SetSize(1.5, 6)
     toggle.vBar:SetPoint("CENTER", toggle, "CENTER", 0, 0)
     toggle.vBar:SetColorTexture(0.72, 0.66, 0.52, 0.95)
     toggle.vBar:Hide()
@@ -206,13 +211,13 @@ function D4:CreateInstanceLevelPanel(parent, options)
     header.toggle = toggle
     if options.onSwitchToNav ~= nil then
         local dock = CreateFrame("Button", nil, header)
-        dock:SetSize(16, 16)
-        dock:SetPoint("RIGHT", toggle, "LEFT", -2, 0)
+        dock:SetSize(11, 11)
+        dock:SetPoint("RIGHT", toggle, "LEFT", -1, 0)
         dock.bg = dock:CreateTexture(nil, "BACKGROUND")
         dock.bg:SetAllPoints(dock)
         dock.bg:SetColorTexture(1, 1, 1, 0)
         dock.icon = dock:CreateTexture(nil, "ARTWORK")
-        dock.icon:SetSize(12, 12)
+        dock.icon:SetSize(9, 9)
         dock.icon:SetPoint("CENTER", dock, "CENTER", 0, 0)
         dock.icon:SetTexture(MAP_DOCK_ICON)
         dock.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -269,6 +274,7 @@ function D4:CreateInstanceLevelPanel(parent, options)
     panel.scroll = scroll
     panel.content = content
     panel.measure = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ScalePanelFont(panel.measure, 0.72)
     panel.measure:Hide()
     panel.buttons = {}
     local function ClampScroll(value)
@@ -395,8 +401,9 @@ function D4:CreateInstanceLevelPanel(parent, options)
         btn.highlight:SetColorTexture(1, 1, 1, 0.14)
         btn.highlight:SetBlendMode("ADD")
         btn.label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        btn.label:SetPoint("LEFT", btn, "LEFT", 8, 0)
-        btn.label:SetPoint("RIGHT", btn, "RIGHT", -8, 0)
+        ScalePanelFont(btn.label, 0.72)
+        btn.label:SetPoint("LEFT", btn, "LEFT", 5, 0)
+        btn.label:SetPoint("RIGHT", btn, "RIGHT", -5, 0)
         btn.label:SetJustifyH("LEFT")
         btn.label:SetWordWrap(false)
         btn:SetScript("OnClick", function(sel)
@@ -540,11 +547,11 @@ function D4:CreateInstanceLevelPanel(parent, options)
 
         self.measure:SetText(title)
         local titleW = self.measure:GetStringWidth() or 0
-        local extraHeader = options.onSwitchToNav ~= nil and 18 or 0
-        local headerW = titleW + 34 + extraHeader
+        local extraHeader = options.onSwitchToNav ~= nil and 12 or 0
+        local headerW = titleW + 22 + extraHeader
         if headerW > maxW then maxW = headerW end
-        self.collapsedWidth = max(84 + extraHeader, min(200, ceil(titleW) + 46 + extraHeader))
-        self.innerWidth = max(110, min(200, ceil(maxW) + 20))
+        self.collapsedWidth = max(54 + extraHeader, min(130, ceil(titleW) + 30 + extraHeader))
+        self.innerWidth = max(68, min(130, ceil(maxW) + 12))
         self:Layout()
     end
 

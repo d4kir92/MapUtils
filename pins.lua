@@ -4738,9 +4738,30 @@ function PinCache.GetSuperTrackedTurnInSpec()
 	}
 end
 
+function PinCache.IsPlayerDeadOrTrackingCorpse()
+	if UnitIsDeadOrGhost ~= nil then
+		local dead = UnitIsDeadOrGhost("player")
+		if not MapUtils:IsSecret(dead) and dead == true then return true end
+	end
+	if C_SuperTrack ~= nil and C_SuperTrack.GetHighestPrioritySuperTrackingType ~= nil and Enum ~= nil and Enum.SuperTrackingType ~= nil and Enum.SuperTrackingType.Corpse ~= nil then
+		local top = C_SuperTrack.GetHighestPrioritySuperTrackingType()
+		if not MapUtils:IsSecret(top) and top == Enum.SuperTrackingType.Corpse then return true end
+	end
+	return false
+end
+
+function PinCache.IsUserWaypointTopPriority()
+	if not MapUtils:IsWaypointTracked() then return false end
+	if C_SuperTrack ~= nil and C_SuperTrack.GetHighestPrioritySuperTrackingType ~= nil and Enum ~= nil and Enum.SuperTrackingType ~= nil and Enum.SuperTrackingType.UserWaypoint ~= nil then
+		local top = C_SuperTrack.GetHighestPrioritySuperTrackingType()
+		if not MapUtils:IsSecret(top) and top ~= nil then return top == Enum.SuperTrackingType.UserWaypoint end
+	end
+	return true
+end
+
 function MapUtils:UpdateWaypointPinBadge()
 	local badge = PinCache.waypointBadge
-	if (MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("NAVIGATION")) or not MapUtils:GetConfig("WAYPOINTPINICON", true) or (MapUtils.IsInstancePositionScanning ~= nil and MapUtils:IsInstancePositionScanning()) then
+	if (MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("NAVIGATION")) or not MapUtils:GetConfig("WAYPOINTPINICON", true) or (MapUtils.IsInstancePositionScanning ~= nil and MapUtils:IsInstancePositionScanning()) or PinCache.IsPlayerDeadOrTrackingCorpse() then
 		PinCache.SetBlizzardWaypointIconHidden(false)
 		if badge ~= nil then badge:Hide() end
 
@@ -4753,7 +4774,7 @@ function MapUtils:UpdateWaypointPinBadge()
 		local point = MapUtils:HasUserWaypoint() and MapUtils:GetUserWaypoint() or nil
 		if point == nil or point.position == nil or point.uiMapID ~= saved.mapID or math.abs(point.position.x - saved.x) > WAYPOINT_TOLERANCE or math.abs(point.position.y - saved.y) > WAYPOINT_TOLERANCE then
 			PinCache.waypointBadgeSpec = nil
-		elseif MapUtils:IsWaypointTracked() then
+		elseif PinCache.IsUserWaypointTopPriority() then
 			spec = saved.spec
 		end
 	end
@@ -4818,6 +4839,9 @@ local function FixSuperTrackedFrame()
 	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "USER_WAYPOINT_UPDATED")
 	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "QUEST_LOG_UPDATE")
 	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "QUEST_TURNED_IN")
+	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "PLAYER_DEAD")
+	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "PLAYER_ALIVE")
+	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "PLAYER_UNGHOST")
 	superTrackWatcher:SetScript("OnEvent", function()
 		forceState.time = -1
 		MapUtils:UpdateWaypointPinBadge()
