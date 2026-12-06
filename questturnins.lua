@@ -259,6 +259,20 @@ function MapUtils:GetQuestInstanceKind(questID, quest, allowTagFallback)
 	return nil
 end
 
+MapUtils.QuestAreaNames = {}
+function MapUtils:GetQuestInstanceName(questID, quest)
+	if quest == nil and MapUtils.QUESTINFO ~= nil then quest = MapUtils.QUESTINFO[questID] end
+	local area = quest and quest[26]
+	if type(area) ~= "number" or area <= 0 then return nil end
+	local cached = MapUtils.QuestAreaNames[area]
+	if cached ~= nil then return cached or nil end
+	local name = C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(area)
+	if type(name) ~= "string" or name == "" or self:IsSecret(name) then name = false end
+	MapUtils.QuestAreaNames[area] = name
+
+	return name or nil
+end
+
 function MapUtils:IsPvPQuest(questID, quest, allowTagFallback)
 	if quest == nil and MapUtils.QUESTINFO ~= nil then quest = MapUtils.QUESTINFO[questID] end
 	if quest and quest[23] and math.floor(quest[23] / 2) % 2 == 1 then return true end

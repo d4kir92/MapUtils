@@ -641,13 +641,14 @@ function QG.GetColoredTitle(questID, quest)
 end
 
 QG.chainKindCache = {}
+QG.chainQuestCache = {}
 function QG.GetChainInstanceKind(questID, quest)
 	if quest == nil then quest = INFO[questID] end
 	if quest == nil then return 0 end
 	if MapUtils:GetQuestInstanceKind(questID, quest, true) ~= nil then return 0 end
 	local cached = QG.chainKindCache[questID]
-	if cached ~= nil then return cached end
-	local best = 0
+	if cached ~= nil then return cached, QG.chainQuestCache[questID] end
+	local best, bestID = 0, nil
 	local nextID = quest[18]
 	local seen = {
 		[questID] = true
@@ -658,18 +659,26 @@ function QG.GetChainInstanceKind(questID, quest)
 		local nextQuest = INFO[nextID]
 		local kind = MapUtils:GetQuestInstanceKind(nextID, nextQuest, true)
 		if kind == 2 then
-			best = 2
+			best, bestID = 2, nextID
 			break
-		elseif kind == 1 then
-			best = 1
+		elseif kind == 1 and best == 0 then
+			best, bestID = 1, nextID
 		end
 
 		nextID = nextQuest[18]
 	end
 
 	QG.chainKindCache[questID] = best
+	QG.chainQuestCache[questID] = bestID
 
-	return best
+	return best, bestID
+end
+
+function QG.InstanceTag(label, questID)
+	local name = questID and MapUtils:GetQuestInstanceName(questID)
+	if name then return label .. ": " .. name end
+
+	return label
 end
 
 function QG.GetXP(quest)
@@ -819,12 +828,12 @@ function QG.AddQuestLines(quests)
 		local tag = ""
 		local instanceKind = MapUtils:GetQuestInstanceKind(questID, quest, true)
 		if instanceKind then
-			tag = " |cff9d9d9d(" .. MapUtils:Trans(INSTANCE_TAGS[instanceKind]) .. ")|r"
+			tag = " |cff9d9d9d(" .. QG.InstanceTag(MapUtils:Trans(INSTANCE_TAGS[instanceKind]), questID) .. ")|r"
 		else
-			local chainKind = QG.GetChainInstanceKind(questID, quest)
+			local chainKind, chainQuestID = QG.GetChainInstanceKind(questID, quest)
 			if chainKind > 0 then
 				local preColor = chainKind == 2 and MapUtils.QUEST_RAID_COLOR or MapUtils.QUEST_DUNGEON_COLOR
-				tag = " " .. preColor .. "(" .. MapUtils:Trans(PREQUEST_TAGS[chainKind]) .. ")|r"
+				tag = " " .. preColor .. "(" .. QG.InstanceTag(MapUtils:Trans(PREQUEST_TAGS[chainKind]), chainQuestID) .. ")|r"
 			end
 		end
 		if QG.IsPvP(questID, quest) then tag = tag .. " |cff9d9d9d(" .. MapUtils:Trans("LID_QUESTTAGPVP") .. ")|r" end
