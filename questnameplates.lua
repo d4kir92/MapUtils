@@ -283,10 +283,12 @@ function QN.LayoutText(fontString, icon, size, level, text)
 	fontString:SetShown(shown)
 	if not shown then return end
 	local font = fontString:GetFont() or STANDARD_TEXT_FONT
-	fontString:SetFont(font, math.max(8, math.floor(size * 0.6 + 0.5)), "OUTLINE")
+	fontString:SetFont(font, math.max(7, math.floor(size * 0.45 + 0.5)), "OUTLINE")
 	fontString:SetText(text)
 	fontString:ClearAllPoints()
 	fontString:SetPoint("BOTTOM", icon, "TOP", 0, 1)
+
+	return fontString:GetStringWidth() or 0
 end
 
 function QN.Layout(container, plate, kill, loot, killText, lootText)
@@ -301,15 +303,16 @@ function QN.Layout(container, plate, kill, loot, killText, lootText)
 	container.loot:SetShown(loot > 0)
 	container.kill:SetAlpha(kill == 2 and 1 or 0.5)
 	container.loot:SetAlpha(loot == 2 and 1 or 0.5)
-	container:SetSize(size * #shown + 2 * (#shown - 1), size)
+	local killWidth = QN.LayoutText(container.killText, container.kill, size, kill, killText)
+	local lootWidth = QN.LayoutText(container.lootText, container.loot, size, loot, lootText)
+	local gap = 2
+	if killWidth ~= nil and lootWidth ~= nil and #shown == 2 then gap = math.max(gap, math.ceil((killWidth + lootWidth) / 2 - size) + 4) end
+	container:SetSize(size * #shown + gap * (#shown - 1), size)
 	for index, texture in ipairs(shown) do
 		texture:SetSize(size, size)
 		texture:ClearAllPoints()
-		texture:SetPoint("LEFT", container, "LEFT", (index - 1) * (size + 2), 0)
+		texture:SetPoint("LEFT", container, "LEFT", (index - 1) * (size + gap), 0)
 	end
-
-	QN.LayoutText(container.killText, container.kill, size, kill, killText)
-	QN.LayoutText(container.lootText, container.loot, size, loot, lootText)
 
 	local anchor = QN.GetAnchor(plate)
 	container:ClearAllPoints()

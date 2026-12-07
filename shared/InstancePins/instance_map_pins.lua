@@ -96,6 +96,10 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.544, 0.810, 264172}, -- Umbra
         {"level", 0.565, 0.580, 900001002},
         {"level", 0.580, 0.830, 900001002},
+        {"item", 0.193, 0.541, 270311}, -- The Fourth Tablet of I'lalai
+        {"item", 0.506, 0.683, 270309}, -- The Second Tablet of I'lalai
+        {"item", 0.550, 0.383, 270310}, -- The Third Tablet of I'lalai
+        {"item", 0.630, 0.630, 270308}, -- The First Tablet of I'lalai
     },
     [900002] = {
         {"entrance", 0.205, 0.807},
@@ -115,13 +119,13 @@ Addon.INSTANCEMAPPINS = {
     },
     [2999] = { -- Ruins of Lordaeron
         {"entrance", 0.612, 0.216},
-        {"boss", 0.704, 0.389, 250483}, -- Witherfang
+        {"boss", 0.704, 0.499, 250483, ["path"] = {{0.704, 0.499}, {0.704, 0.309}}}, -- Witherfang
         {"boss", 0.606, 0.696, 250660}, -- The Baron
         {"boss", 0.382, 0.670, 256035}, -- Viktor the Vile
         {"boss", 0.406, 0.534, 250631}, -- The Abandoned
-        {"boss", 0.424, 0.385, 256097}, -- Bjork
+        {"boss", 0.404, 0.425, 256097, ["path"] = {{0.404, 0.425}, {0.404, 0.285}, {0.374, 0.235}}}, -- Bjork
         {"boss", 0.463, 0.623, 250657}, -- Rath'mael
-        {"boss", 0.344, 0.429, 255699}, -- Lordaeron Captain
+        {"boss", 0.344, 0.579, 255699, ["path"] = {{0.344, 0.579}, {0.344, 0.409}}}, -- Lordaeron Captain
         {"item", 0.347, 0.207, 275521}, -- Crest of Lordaeron
         {"item", 0.370, 0.493, 275521}, -- Crest of Lordaeron
         {"item", 0.433, 0.290, 275521}, -- Crest of Lordaeron
@@ -133,7 +137,7 @@ Addon.INSTANCEMAPPINS = {
         {"entrance", 0.889, 0.258},
         {"boss", 0.550, 0.360, 260322}, -- Saltspine
         {"boss", 0.325, 0.700, 260326}, -- Relic Guardian
-        {"boss", 0.305, 0.480, 260325}, -- Shadetooth
+        {"boss", 0.285, 0.450, 260325, ["path"] = {{0.285, 0.450}, {0.315, 0.530}, {0.335, 0.490}, {0.365, 0.480}, {0.415, 0.490}}}, -- Shadetooth
     },
     [2959] = { -- City of Dalaran
         {"level", 0.616, 0.542, 2959002},
@@ -143,7 +147,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.565, 0.230, 246020}, -- Shade of the Archmage
         {"boss", 0.517, 0.551, 246003}, -- Fel Ancient
         {"boss", 0.613, 0.424, 246017}, -- Unstable Sentinel
-        {"boss", 0.668, 0.516, 246016}, -- Arcanic Enigma
+        {"boss", 0.668, 0.516, 246016, ["path"] = {{0.668, 0.516}, {0.658, 0.506}, {0.658, 0.486}, {0.672, 0.483}, {0.682, 0.493}, {0.690, 0.508}}}, -- Arcanic Enigma
         {"boss", 0.418, 0.729, 246008}, -- Mana Devourer
     },
     [2959002] = { -- City of Dalaran - Dalaran Sewers
@@ -190,7 +194,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.310, 0.430, 3671}, -- Lady Anacondra
         {"boss", 0.460, 0.440, 3671}, -- Lady Anacondra
         {"boss", 0.156, 0.585, 3669},
-        {"boss", 0.418, 0.356, 3653},
+        {"boss", 0.298, 0.366, 3653, ["path"] = {{0.298, 0.366}, {0.338, 0.356}, {0.418, 0.356}, {0.468, 0.386}, {0.510, 0.415}}}, -- Kresh
         {"boss", 0.856, 0.299, 3670},
         {"boss", 0.924, 0.782, 3674},
         {"boss", 0.613, 0.537, 3673},
@@ -530,7 +534,7 @@ Addon.INSTANCEMAPPINS = {
     [229] = { -- Gnomeregan - Tinkers' Court
         {"level", 0.481, 0.540, 228, true},
         {"level", 0.710, 0.773, 228, true},
-        {"boss", 0.465, 0.640, 6228},
+        {"boss", 0.285, 0.560, 6228, ["path"] = {{0.285, 0.560}, {0.285, 0.593}, {0.295, 0.621}, {0.413, 0.666}, {0.430, 0.653}}}, -- Dark Iron Ambassador
         {"boss", 0.313, 0.300, 7800},
         {"questend", 0.350, 0.180, 2841}, -- Rig Wars
     },

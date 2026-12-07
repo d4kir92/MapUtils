@@ -466,6 +466,16 @@ function MapUtils:LayoutQuestDetails(inset)
 	details.ScrollFrame:SetHeight(max(1, MAP_SIZE.detailsScrollHeight + delta))
 end
 
+function MAP_SIZE.StretchQuestBackground(scrollFrame)
+	local background = scrollFrame.Background
+	local atlas = background:GetAtlas()
+	local info = atlas and C_Texture.GetAtlasInfo(atlas)
+	local frameHeight = scrollFrame:GetHeight()
+	if info == nil or info.height == nil or info.height <= 0 or frameHeight == nil or frameHeight <= 0 then return end
+	background:SetHeight(frameHeight)
+	background:SetTexCoord(0, 1, 0, math.min(1, frameHeight / info.height))
+end
+
 local function NormalizePoint(point, relativeTo, relativePoint, x, y)
 	if type(relativeTo) == "number" then return point, frame:GetParent(), point, relativeTo, relativePoint or 0 end
 
@@ -1336,6 +1346,8 @@ if frame ~= nil then
 		QuestMapFrame:HookScript("OnShow", UpdateGrip)
 		QuestMapFrame:HookScript("OnHide", UpdateGrip)
 	end
+
+	if QuestScrollFrame ~= nil and QuestScrollFrame.ResizeBackground ~= nil and QuestScrollFrame.Background ~= nil then hooksecurefunc(QuestScrollFrame, "ResizeBackground", MAP_SIZE.StretchQuestBackground) end
 	fader = MapUtils:CreateMoveFader(
 		frame,
 		{

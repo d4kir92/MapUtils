@@ -129,6 +129,7 @@ function Discovery.Scan()
 		local info = C_Map.GetMapInfo(mapID)
 		if info == nil or info.mapType == nil or info.mapType < 2 then break end
 		Discovery.ScanMap(mapID, wx, wy, store, changed)
+		if MapUtils.ScanQuestGiverDiscovery ~= nil then MapUtils:ScanQuestGiverDiscovery(mapID, Discovery.radius) end
 		mapID = info.parentMapID
 		depth = depth + 1
 	end

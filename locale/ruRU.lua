@@ -244,6 +244,7 @@ MapUtils:AddTrans("ruRU", "LID_QUESTGIVERPVP", "Показывать PvP-зад�
 MapUtils:AddTrans("ruRU", "LID_QUESTGIVERRAID", "Показывать рейдовые задания")
 MapUtils:AddTrans("ruRU", "LID_QUESTGIVERREP", "Показывать повторяемые задания")
 MapUtils:AddTrans("ruRU", "LID_QUESTGIVERS", "Задания")
+MapUtils:AddTrans("ruRU", "LID_QUESTGIVERSHOWUNEXPLOREDDESC", "Если выключено, задания показываются только у тех НИП, рядом с которыми этот персонаж уже был. Сдача заданий остаётся видимой.")
 MapUtils:AddTrans("ruRU", "LID_QUESTGIVERTURNIN", "Показывать сдачу заданий на карте мира")
 MapUtils:AddTrans("ruRU", "LID_QUESTGIVERTURNINDESC", "Показывает \"?\" у персонажа, которому сдаётся выполненное задание из журнала, также на отдалённых картах.")
 MapUtils:AddTrans("ruRU", "LID_QUESTGIVERWORLDMAPPINS", "Показывать доступные задания на карте мира")

@@ -542,6 +542,78 @@ function QG.BuildSourceGivers(sourceID, available, showStarts, showEnds)
 	return active
 end
 
+function QG.HidesUnexplored()
+	return MapUtils:GetConfig("QUESTGIVERSHOWUNEXPLORED", true) ~= true and not MapUtils:IsDebug()
+end
+
+function QG.GetSeenStore()
+	if type(MAUTTABPC) ~= "table" then MAUTTABPC = {} end
+	if type(MAUTTABPC.QUESTGIVERSEEN) ~= "table" then MAUTTABPC.QUESTGIVERSEEN = {} end
+
+	return MAUTTABPC.QUESTGIVERSEEN
+end
+
+QG.noSeen = {}
+function QG.GetSeen(mapID)
+	return QG.GetSeenStore()[mapID] or QG.noSeen
+end
+
+QG.mapYards = {}
+function QG.GetMapYards(mapID)
+	local cached = QG.mapYards[mapID]
+	if cached ~= nil then return cached end
+	cached = false
+	local firstInstance, first = C_Map.GetWorldPosFromMapPos(mapID, CreateVector2D(0, 0))
+	local lastInstance, last = C_Map.GetWorldPosFromMapPos(mapID, CreateVector2D(1, 1))
+	if first ~= nil and last ~= nil and firstInstance == lastInstance then
+		local north, west = first:GetXY()
+		local south, east = last:GetXY()
+		if north > south and west > east then cached = {west - east, north - south} end
+	end
+
+	QG.mapYards[mapID] = cached
+
+	return cached
+end
+
+function MapUtils:ScanQuestGiverDiscovery(mapID, radius)
+	local givers = GIVERS[mapID]
+	if givers == nil then return false end
+	local yards = QG.GetMapYards(mapID)
+	local pos = yards and C_Map.GetPlayerMapPosition(mapID, "player")
+	if pos == nil then return false end
+	local px, py = pos:GetXY()
+	if px == nil or py == nil or MapUtils:IsSecret(px) or MapUtils:IsSecret(py) then return false end
+	local store = QG.GetSeenStore()
+	local seen = store[mapID]
+	local width, height = yards[1], yards[2]
+	local radiusSq = radius * radius
+	local changed = false
+	for _, giver in ipairs(givers) do
+		local coords = giver[2]
+		for j = 1, #coords do
+			local coord = coords[j]
+			if seen == nil or not seen[coord] then
+				local dx = (math.floor(coord / 1000) / 1000 - px) * width
+				local dy = ((coord % 1000) / 1000 - py) * height
+				if dx * dx + dy * dy <= radiusSq then
+					if seen == nil then
+						seen = {}
+						store[mapID] = seen
+					end
+
+					seen[coord] = true
+					changed = true
+				end
+			end
+		end
+	end
+
+	if changed and QG.HidesUnexplored() then MapUtils:RefreshQuestGivers() end
+
+	return changed
+end
+
 function QG.Collect(mapID)
 	local pool = QG.spotPool
 	for i = 1, #spots do
@@ -569,6 +641,7 @@ function QG.Collect(mapID)
 	local showStarts = QG.showStarts
 	local showEnds = QG.showEnds and hasComplete
 	local sourceGivers = QG.sourceGivers
+	local hideUnexplored = QG.HidesUnexplored()
 	for _, source in ipairs(QG.GetSources(mapID)) do
 		local sourceID, left, right, top, bottom, outside = source[1], source[2], source[3], source[4], source[5], source[6]
 		local active = sourceGivers[sourceID]
@@ -581,15 +654,18 @@ function QG.Collect(mapID)
 		end
 
 		local dx, dy = right - left, bottom - top
+		local seen = hideUnexplored and QG.GetSeen(sourceID) or nil
 		for i = 1, #active do
 			local item = active[i]
 			local giver, quests, turnins = item[1], item[2], item[3]
 			local coords = giver[2]
+			local exempt = seen == nil or giver[6] == QG.KIND_ITEMWORLD
 			for j = 1, #coords do
 				local coord = coords[j]
 				local localX, localY = math.floor(coord / 1000) / 1000, (coord % 1000) / 1000
 				local x, y = left + localX * dx, top + localY * dy
-				if outside or x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+				local spotQuests = (exempt or seen[coord]) and quests or nil
+				if (spotQuests or turnins) and (outside or x >= 0 and x <= 1 and y >= 0 and y <= 1) then
 					local pn = #pool
 					local spot
 					if pn > 0 then
@@ -898,6 +974,77 @@ QG.KIND_ITEMDROP = 2
 QG.KIND_ITEMINSTANCE = 3
 QG.KIND_ITEMWORLD = 4
 QG.KIND_ITEMVENDOR = 5
+QG.localNames = {}
+function QG.ReadCreatureName(npcID)
+	if IsInInstance ~= nil and IsInInstance() then return nil end
+	local link = "unit:Creature-0-0-0-0-" .. npcID .. "-0000000000"
+	local text = nil
+	if C_TooltipInfo ~= nil and C_TooltipInfo.GetHyperlink ~= nil then
+		local ok, data = pcall(C_TooltipInfo.GetHyperlink, link)
+		local line = ok and type(data) == "table" and data.lines and data.lines[1] or nil
+		text = line and line.leftText
+	end
+
+	if MapUtils:IsSecret(text) then return nil end
+	if type(text) ~= "string" or text == "" then
+		local tooltip = QG.scanTooltip
+		if tooltip == nil then
+			tooltip = CreateFrame("GameTooltip", nil, UIParent, "GameTooltipTemplate")
+			QG.scanTooltip = tooltip
+		end
+
+		tooltip:SetOwner(UIParent, "ANCHOR_NONE")
+		tooltip:ClearLines()
+		pcall(tooltip.SetHyperlink, tooltip, link)
+		text = nil
+		for _, region in ipairs({tooltip:GetRegions()}) do
+			if region:GetObjectType() == "FontString" then
+				local value = region:GetText()
+				if type(value) == "string" and value ~= "" and not MapUtils:IsSecret(value) then
+					text = value
+					break
+				end
+			end
+		end
+
+		tooltip:Hide()
+	end
+
+	if MapUtils:IsSecret(text) or type(text) ~= "string" or text == "" or text == RETRIEVING_DATA or text == RETRIEVING_ITEM_INFO then return nil end
+
+	return text
+end
+
+function QG.LocalName(ref, fallback)
+	if type(ref) ~= "number" or ref == 0 then return fallback end
+	local name = QG.localNames[ref]
+	if name ~= nil then return name end
+	if ref > 0 then
+		name = QG.ReadCreatureName(ref)
+	elseif C_Item ~= nil and C_Item.GetItemNameByID ~= nil then
+		name = C_Item.GetItemNameByID(-ref)
+	elseif GetItemInfo ~= nil then
+		name = GetItemInfo(-ref)
+	end
+
+	if type(name) ~= "string" or name == "" or MapUtils:IsSecret(name) then return fallback end
+	QG.localNames[ref] = name
+
+	return name
+end
+
+function QG.SourceNames(giver)
+	local names, ids = giver[7], giver[10]
+	if names == nil then return nil end
+	if ids == nil then return table.concat(names, ", ") end
+	local list = {}
+	for index, name in ipairs(names) do
+		list[index] = QG.LocalName(ids[index], name)
+	end
+
+	return table.concat(list, ", ")
+end
+
 function QG.AddSourceLines(giver)
 	local kind = giver[6]
 	if kind == nil or kind == QG.KIND_OBJECT then return end
@@ -907,7 +1054,7 @@ function QG.AddSourceLines(giver)
 		return
 	end
 
-	local names = giver[7] and table.concat(giver[7], ", ") or nil
+	local names = QG.SourceNames(giver)
 	if kind == QG.KIND_ITEMVENDOR then
 		if names then QG.AddWrapped(format(MapUtils:Trans("LID_QUESTITEMSOLDBY"), names), QG.INDENT, 0.7, 0.7, 0.7) end
 
@@ -937,12 +1084,13 @@ function QG.OnEnter(pin)
 			hidden = hidden + 1
 		else
 			shown = shown + 1
+			local title = QG.LocalName(entry.givers[1] and entry.givers[1][11], entry.name)
 			if first then
-				GameTooltip:SetText(entry.name, 1, 0.82, 0)
+				GameTooltip:SetText(title, 1, 0.82, 0)
 				first = false
 			else
 				GameTooltip:AddLine(" ")
-				GameTooltip:AddLine(entry.name, 1, 0.82, 0)
+				GameTooltip:AddLine(title, 1, 0.82, 0)
 			end
 
 			for _, giver in ipairs(entry.givers) do
