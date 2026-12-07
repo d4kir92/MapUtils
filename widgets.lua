@@ -159,6 +159,15 @@ local Toggles = {
 			available = function() return MapUtils.RefreshFriendMembers ~= nil end
 		},
 		{
+			key = "COMMUNITYMEMBERPINS",
+			label = "LID_COMMUNITYMEMBERS",
+			default = true,
+			community = true,
+			refresh = "RefreshCommunityMembers",
+			file = "Interface\\Icons\\UI_Chat",
+			available = function() return MapUtils.RefreshCommunityMembers ~= nil end
+		},
+		{
 			key = "CUSTOMMARKERWORLDMAPPINS",
 			label = "LID_CUSTOMMARKERS",
 			default = true,
@@ -476,6 +485,17 @@ function MapUtils:GetPinToggleEntries()
 						["checked"] = function() return MapUtils:GetConfig("GUILDMEMBERZONES", true) == true end,
 						["func"] = function()
 							MapUtils:SetGuildOption("GUILDMEMBERZONES", not MapUtils:GetConfig("GUILDMEMBERZONES", true))
+						end,
+					},
+				}
+			elseif category.community then
+				entry.children = {
+					{
+						["text"] = MapUtils:Trans("LID_COMMUNITYMEMBERZONES"),
+						["checked"] = function() return MapUtils:GetConfig("COMMUNITYMEMBERZONES", true) == true end,
+						["func"] = function()
+							MapUtils:SV(MAUTTAB, "COMMUNITYMEMBERZONES", not MapUtils:GetConfig("COMMUNITYMEMBERZONES", true))
+							MapUtils:RefreshCommunityMembers()
 						end,
 					},
 				}

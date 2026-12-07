@@ -36,6 +36,7 @@ local PinVisibility = {
 		["QUESTTURNINWORLDMAPPINS"] = true,
 		["GUILDMEMBERPINS"] = true,
 		["FRIENDMEMBERPINS"] = true,
+		["COMMUNITYMEMBERPINS"] = true,
 		["PARTYMEMBERPINS"] = true,
 		["DUNGEONWORLDMAPPINS"] = false,
 		["TOWNPOIS"] = false,
@@ -72,6 +73,7 @@ local PinVisibility = {
 		["PARTYMEMBERPINS"] = "SOCIAL",
 		["GUILDMEMBERPINS"] = "SOCIAL",
 		["FRIENDMEMBERPINS"] = "SOCIAL",
+		["COMMUNITYMEMBERPINS"] = "SOCIAL",
 		["CUSTOMMARKERWORLDMAPPINS"] = "SOCIAL",
 	},
 }

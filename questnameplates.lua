@@ -478,7 +478,7 @@ function QN.Layout(container, plate, entries)
 	local offsetY = MapUtils:GetConfig("QUESTNAMEPLATEY", 0)
 	local showText = MapUtils:GetConfig("QUESTNAMEPLATETEXT", true) == true
 	local showBar = MapUtils:GetConfig("QUESTNAMEPLATEBAR", false) == true
-	local barGap = MapUtils:GetConfig("QUESTNAMEPLATEBARGAP", 2)
+	local barGap = MapUtils:GetConfig("QUESTNAMEPLATEBARGAP", 4)
 	local fontSize = math.max(7, math.floor(size * 0.45 + 0.5))
 	local textBarH = math.max(fontSize + 4, math.floor(size * 0.65 + 0.5))
 	local plainBarH = math.max(6, math.floor(size * 0.4 + 0.5))

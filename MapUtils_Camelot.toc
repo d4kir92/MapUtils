@@ -78,6 +78,7 @@ questitems.lua
 questnameplates.lua
 guildmembers.lua
 friendmembers.lua
+communitymembers.lua
 partymembers.lua
 custommarkers.lua
 legacyprogress.lua

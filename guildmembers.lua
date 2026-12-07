@@ -6,6 +6,7 @@ local Guild = MapUtils:CreateGuildMap({
 	isHidden = function(mapID, kind)
 		if MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown() then return true end
 		if kind == "friend" then return not MapUtils:IsPinCategoryEnabled("FRIENDMEMBERPINS") or not MapUtils:GetPinScopeShown("FRIENDMEMBERPINS", true, MapUtils:IsPinScopeAzeroth(mapID)) end
+		if kind == "community" then return not MapUtils:IsPinCategoryEnabled("COMMUNITYMEMBERPINS") or not MapUtils:GetPinScopeShown("COMMUNITYMEMBERPINS", true, MapUtils:IsPinScopeAzeroth(mapID)) end
 		if not MapUtils:IsPinCategoryEnabled("GUILDMEMBERPINS") then return true end
 
 		return not MapUtils:GetGuildPinScopeShown(MapUtils:IsPinScopeAzeroth(mapID))
@@ -19,10 +20,14 @@ local Guild = MapUtils:CreateGuildMap({
 		if MapUtils.IsZoneDetailMap ~= nil and MapUtils.GetZoneDetailSpace ~= nil and MapUtils:IsZoneDetailMap(mapID) then return MapUtils:GetZoneDetailSpace(mapID) end
 	end,
 	setPinScale = function(pin, scale) if MapUtils.SetCanvasPinScale ~= nil then MapUtils:SetCanvasPinScale(pin, scale) end end,
-	getPinSizeFactor = function(kind) return MapUtils:GetPinSizeFactor(kind == "friend" and "FRIENDMEMBERPINS" or "GUILDMEMBERPINS") end,
+	getPinSizeFactor = function(kind) return MapUtils:GetPinSizeFactor(kind == "friend" and "FRIENDMEMBERPINS" or (kind == "community" and "COMMUNITYMEMBERPINS" or "GUILDMEMBERPINS")) end,
 	getFriends = function() return MapUtils.FriendMembers ~= nil and MapUtils.FriendMembers.members or nil end,
 	isFriend = function(name) return MapUtils.FriendMembers ~= nil and MapUtils.FriendMembers.online[name] ~= nil end,
 	friendLabel = function() return MapUtils:Trans("LID_FRIEND") end,
+	getCommunities = function() return MapUtils.CommunityMembers ~= nil and MapUtils.CommunityMembers.members or nil end,
+	getCommunityZones = function() return MapUtils.CommunityMembers ~= nil and MapUtils.CommunityMembers.IsZoneShown() and MapUtils.CommunityMembers.rosterZones or nil end,
+	isCommunity = function(name) return MapUtils.CommunityMembers ~= nil and MapUtils.CommunityMembers.clubNames[name] or false end,
+	communityLabel = function() return MapUtils:Trans("LID_COMMUNITY") end,
 	attach = function(guild)
 		if MapUtils.CanvasPinLists ~= nil then tinsert(MapUtils.CanvasPinLists, guild.pins) end
 		if MapUtils.RegisterRenderLayer ~= nil then MapUtils:RegisterRenderLayer("Guild pins", function() return guild.pins end) end
