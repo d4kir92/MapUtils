@@ -302,6 +302,11 @@ function QG.ReadPlayer()
 	player.side = faction == "Alliance" and 1 or faction == "Horde" and 2 or 0
 	player.race = select(3, UnitRace("player"))
 	player.class = select(3, UnitClass("player"))
+	local identity = format("%d:%d:%d", player.side or 0, player.race or 0, player.class or 0)
+	if QG.chainPlayerIdentity ~= identity then
+		QG.chainPlayerIdentity = identity
+		if QG.chainInfoCache ~= nil then wipe(QG.chainInfoCache) end
+	end
 	local range = GetQuestGreenRange and GetQuestGreenRange("player")
 	if type(range) ~= "number" then
 		if player.level <= 5 then
@@ -746,43 +751,86 @@ function QG.GetColoredTitle(questID, quest)
 	return title, nil
 end
 
-QG.chainKindCache = {}
-QG.chainQuestCache = {}
-function QG.GetChainInstanceKind(questID, quest)
+function QG.MatchesPlayer(quest)
+	if quest == nil then return false end
+	if player.side and player.side ~= 0 and quest[4] and quest[4] ~= player.side then return false end
+	if quest[7] and player.race and not QG.HasBit(quest[7], player.race) then return false end
+	if quest[8] and player.class and not QG.HasBit(quest[8], player.class) then return false end
+
+	return true
+end
+
+QG.chainInfoCache = {}
+function QG.GetChainInstanceInfo(questID, quest)
 	if quest == nil then quest = INFO[questID] end
-	if quest == nil then return 0 end
-	if MapUtils:GetQuestInstanceKind(questID, quest, true) ~= nil then return 0 end
-	local cached = QG.chainKindCache[questID]
-	if cached ~= nil then return cached, QG.chainQuestCache[questID] end
-	local best, bestID = 0, nil
-	local nextID = quest[18]
+	if quest == nil then return nil end
+	local cached = QG.chainInfoCache[questID]
+	if cached ~= nil then return cached end
+	local best = 0
+	local raids = {}
+	local dungeons = {}
+	local queue = {}
+	local head = 1
 	local seen = {
 		[questID] = true
 	}
 
-	while nextID and INFO[nextID] and not seen[nextID] do
-		seen[nextID] = true
-		local nextQuest = INFO[nextID]
-		local kind = MapUtils:GetQuestInstanceKind(nextID, nextQuest, true)
-		if kind == 2 then
-			if best ~= 2 or (MapUtils:GetQuestInstanceName(bestID) == nil and MapUtils:GetQuestInstanceName(nextID, nextQuest) ~= nil) then
-				best, bestID = 2, nextID
+	local function Enqueue(parentID)
+		local list = MapUtils.GetQuestFollowUps and MapUtils:GetQuestFollowUps(parentID)
+		if list == nil then
+			local nextID = INFO[parentID] and INFO[parentID][18]
+			if nextID ~= nil and INFO[nextID] ~= nil and not seen[nextID] and QG.MatchesPlayer(INFO[nextID]) then
+				seen[nextID] = true
+				tinsert(queue, nextID)
 			end
 
-			if MapUtils:GetQuestInstanceName(bestID) ~= nil then break end
-		elseif kind == 1 then
-			if best == 0 or (best == 1 and MapUtils:GetQuestInstanceName(bestID) == nil and MapUtils:GetQuestInstanceName(nextID, nextQuest) ~= nil) then
-				best, bestID = 1, nextID
-			end
+			return
 		end
 
-		nextID = nextQuest[18]
+		for _, childID in ipairs(list) do
+			if not seen[childID] and QG.MatchesPlayer(INFO[childID]) then
+				seen[childID] = true
+				tinsert(queue, childID)
+			end
+		end
 	end
 
-	QG.chainKindCache[questID] = best
-	QG.chainQuestCache[questID] = bestID
+	Enqueue(questID)
+	while head <= #queue do
+		local nextID = queue[head]
+		head = head + 1
+		local nextQuest = INFO[nextID]
+		if nextQuest ~= nil then
+			local kind = MapUtils:GetQuestInstanceKind(nextID, nextQuest, true)
+			if kind == 2 then
+				best = 2
+				tinsert(raids, nextID)
+			elseif kind == 1 then
+				if best == 0 then best = 1 end
+				tinsert(dungeons, nextID)
+			end
 
-	return best, bestID
+			Enqueue(nextID)
+		end
+	end
+
+	local entry = {
+		["kind"] = best,
+		["raids"] = raids,
+		["dungeons"] = dungeons
+	}
+	QG.chainInfoCache[questID] = entry
+
+	return entry
+end
+
+function QG.GetChainInstanceKind(questID, quest)
+	if quest == nil then quest = INFO[questID] end
+	if quest == nil then return 0 end
+	if MapUtils:GetQuestInstanceKind(questID, quest, true) ~= nil then return 0 end
+	local entry = QG.GetChainInstanceInfo(questID, quest)
+
+	return entry and entry.kind or 0
 end
 
 function QG.InstanceTag(label, questID)
@@ -790,6 +838,61 @@ function QG.InstanceTag(label, questID)
 	if name then return label .. ": " .. name end
 
 	return label
+end
+
+function QG.CollectInstanceNames(questIDs, skipNames)
+	local names = {}
+	local seen = {}
+	for _, id in ipairs(questIDs) do
+		local name = MapUtils:GetQuestInstanceName(id)
+		if name ~= nil and not seen[name] and (skipNames == nil or not skipNames[name]) then
+			seen[name] = true
+			tinsert(names, name)
+		end
+	end
+
+	return names
+end
+
+function QG.FormatPreQuestTags(questID, quest, ownKind)
+	local entry = QG.GetChainInstanceInfo(questID, quest)
+	if entry == nil or entry.kind == 0 then return "" end
+	local skip = nil
+	if ownKind ~= nil then
+		local ownName = MapUtils:GetQuestInstanceName(questID, quest)
+		if ownName == nil then return "" end
+		skip = {
+			[ownName] = true
+		}
+	end
+
+	local raidNames = QG.CollectInstanceNames(entry.raids, skip)
+	local used = {}
+	if skip ~= nil then
+		for name in pairs(skip) do
+			used[name] = true
+		end
+	end
+
+	for _, name in ipairs(raidNames) do
+		used[name] = true
+	end
+
+	local dungeonNames = QG.CollectInstanceNames(entry.dungeons, used)
+	local tag = ""
+	if #dungeonNames > 0 then
+		tag = tag .. " " .. MapUtils.QUEST_DUNGEON_COLOR .. "(" .. MapUtils:Trans(PREQUEST_TAGS[1]) .. ": " .. table.concat(dungeonNames, ", ") .. ")|r"
+	elseif ownKind == nil and #entry.dungeons > 0 and #entry.raids == 0 then
+		tag = tag .. " " .. MapUtils.QUEST_DUNGEON_COLOR .. "(" .. MapUtils:Trans(PREQUEST_TAGS[1]) .. ")|r"
+	end
+
+	if #raidNames > 0 then
+		tag = tag .. " " .. MapUtils.QUEST_RAID_COLOR .. "(" .. MapUtils:Trans(PREQUEST_TAGS[2]) .. ": " .. table.concat(raidNames, ", ") .. ")|r"
+	elseif ownKind == nil and #entry.raids > 0 then
+		tag = tag .. " " .. MapUtils.QUEST_RAID_COLOR .. "(" .. MapUtils:Trans(PREQUEST_TAGS[2]) .. ")|r"
+	end
+
+	return tag
 end
 
 function QG.GetXP(quest)
@@ -909,22 +1012,53 @@ function QG.AddQuestDetails(questID, quest)
 		if #parts > 0 then QG.AddWrapped(format("|cffffd100%s:|r %s", MapUtils:Trans("LID_QUESTREPUTATION"), table.concat(parts, ", ")), QG.INDENT, 0.55, 0.65, 1) end
 	end
 
-	local nextID = quest[18]
+	local queue = {}
+	local head = 1
 	local seen = {
 		[questID] = true
 	}
 
-	local first = true
-	while nextID and INFO[nextID] and not seen[nextID] do
-		seen[nextID] = true
-		if first then
-			GameTooltip:AddLine(format("%s%s:", QG.INDENT, MapUtils:Trans("LID_QUESTNEXT")), 1, 0.82, 0)
-			first = false
+	local function EnqueueNext(parentID)
+		local list = MapUtils.GetQuestFollowUps and MapUtils:GetQuestFollowUps(parentID)
+		if list == nil then
+			local nextID = INFO[parentID] and INFO[parentID][18]
+			if nextID ~= nil and INFO[nextID] ~= nil and not seen[nextID] and QG.MatchesPlayer(INFO[nextID]) then
+				seen[nextID] = true
+				tinsert(queue, nextID)
+			end
+
+			return
 		end
 
-		GameTooltip:AddLine(QG.CHAIN_INDENT .. QG.GetColoredTitle(nextID, INFO[nextID]), 0.75, 0.75, 0.75)
-		nextID = INFO[nextID][18]
+		for _, childID in ipairs(list) do
+			if not seen[childID] and QG.MatchesPlayer(INFO[childID]) then
+				seen[childID] = true
+				tinsert(queue, childID)
+			end
+		end
 	end
+
+	EnqueueNext(questID)
+	local shown = 0
+	local extra = 0
+	while head <= #queue do
+		local nextID = queue[head]
+		head = head + 1
+		local nextQuest = INFO[nextID]
+		if nextQuest ~= nil then
+			if shown < 8 then
+				if shown == 0 then GameTooltip:AddLine(format("%s%s:", QG.INDENT, MapUtils:Trans("LID_QUESTNEXT")), 1, 0.82, 0) end
+				GameTooltip:AddLine(QG.CHAIN_INDENT .. QG.GetColoredTitle(nextID, nextQuest), 0.75, 0.75, 0.75)
+				shown = shown + 1
+			else
+				extra = extra + 1
+			end
+
+			EnqueueNext(nextID)
+		end
+	end
+
+	if extra > 0 then GameTooltip:AddLine(format("%s+%d", QG.CHAIN_INDENT, extra), 0.6, 0.6, 0.6) end
 end
 
 function QG.FormatQuestLine(questID, quest, indent)
@@ -936,13 +1070,9 @@ function QG.FormatQuestLine(questID, quest, indent)
 	local tag = ""
 	local instanceKind = MapUtils:GetQuestInstanceKind(questID, quest, true)
 	if instanceKind then
-		tag = " |cff9d9d9d(" .. QG.InstanceTag(MapUtils:Trans(INSTANCE_TAGS[instanceKind]), questID) .. ")|r"
+		tag = " |cff9d9d9d(" .. QG.InstanceTag(MapUtils:Trans(INSTANCE_TAGS[instanceKind]), questID) .. ")|r" .. QG.FormatPreQuestTags(questID, quest, instanceKind)
 	else
-		local chainKind, chainQuestID = QG.GetChainInstanceKind(questID, quest)
-		if chainKind > 0 then
-			local preColor = chainKind == 2 and MapUtils.QUEST_RAID_COLOR or MapUtils.QUEST_DUNGEON_COLOR
-			tag = " " .. preColor .. "(" .. QG.InstanceTag(MapUtils:Trans(PREQUEST_TAGS[chainKind]), chainQuestID) .. ")|r"
-		end
+		tag = QG.FormatPreQuestTags(questID, quest, nil)
 	end
 	if QG.IsPvP(questID, quest) then tag = tag .. " |cff9d9d9d(" .. MapUtils:Trans("LID_QUESTTAGPVP") .. ")|r" end
 	local category = quest[5] or (repeatable and 3)

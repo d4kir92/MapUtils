@@ -368,6 +368,64 @@ function MapUtils:ResolveDirectInstanceName(questID, quest)
 	return nil
 end
 
+function MapUtils:GetQuestFollowUps(questID)
+	local info = self.QUESTINFO
+	if info == nil or questID == nil then return nil end
+	local followUps = self.questFollowUps
+	if followUps == nil then
+		followUps = {}
+		local seen = {}
+		local function AddEdge(parentID, childID)
+			if parentID == nil or childID == nil or parentID == childID or info[parentID] == nil or info[childID] == nil then return end
+			local edgeSeen = seen[parentID]
+			if edgeSeen == nil then
+				edgeSeen = {}
+				seen[parentID] = edgeSeen
+				followUps[parentID] = {}
+			end
+
+			if not edgeSeen[childID] then
+				edgeSeen[childID] = true
+				tinsert(followUps[parentID], childID)
+			end
+		end
+
+		for qid, quest in pairs(info) do
+			if type(quest) == "table" then
+				if type(quest[18]) == "number" then AddEdge(qid, quest[18]) end
+				if type(quest[12]) == "number" then AddEdge(qid, quest[12]) end
+				if type(quest[9]) == "table" then
+					for _, prereqID in ipairs(quest[9]) do
+						AddEdge(prereqID, qid)
+					end
+				end
+
+				if type(quest[10]) == "table" then
+					for _, prereqID in ipairs(quest[10]) do
+						AddEdge(prereqID, qid)
+					end
+				end
+			end
+		end
+
+		for parentID, list in pairs(followUps) do
+			if #list > 1 then
+				local primary = info[parentID] and info[parentID][18]
+				table.sort(list, function(a, b)
+					if a == primary then return true end
+					if b == primary then return false end
+
+					return a < b
+				end)
+			end
+		end
+
+		self.questFollowUps = followUps
+	end
+
+	return followUps[questID]
+end
+
 function MapUtils:GetQuestInstanceName(questID, quest)
 	if questID == nil then return nil end
 	local cached = MapUtils.QuestInstanceNames[questID]
@@ -375,17 +433,33 @@ function MapUtils:GetQuestInstanceName(questID, quest)
 	if quest == nil and MapUtils.QUESTINFO ~= nil then quest = MapUtils.QUESTINFO[questID] end
 	local name = self:ResolveDirectInstanceName(questID, quest)
 	if name == nil and quest ~= nil and MapUtils.QUESTINFO ~= nil then
-		local curID = quest[18]
+		local queue = {}
+		local head = 1
 		local seen = {[questID] = true}
-		while curID and MapUtils.QUESTINFO[curID] and not seen[curID] do
-			seen[curID] = true
-			local nextQuest = MapUtils.QUESTINFO[curID]
-			if self:GetQuestInstanceKind(curID, nextQuest, true) ~= nil then
-				name = self:ResolveDirectInstanceName(curID, nextQuest)
-				if name ~= nil then break end
+		local function Enqueue(parentID)
+			local list = self:GetQuestFollowUps(parentID)
+			if list == nil then return end
+			for _, childID in ipairs(list) do
+				if not seen[childID] then
+					seen[childID] = true
+					tinsert(queue, childID)
+				end
 			end
+		end
 
-			curID = nextQuest[18]
+		Enqueue(questID)
+		while head <= #queue do
+			local curID = queue[head]
+			head = head + 1
+			local nextQuest = MapUtils.QUESTINFO[curID]
+			if nextQuest ~= nil then
+				if self:GetQuestInstanceKind(curID, nextQuest, true) ~= nil then
+					name = self:ResolveDirectInstanceName(curID, nextQuest)
+					if name ~= nil then break end
+				end
+
+				Enqueue(curID)
+			end
 		end
 	end
 
