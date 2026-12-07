@@ -24,6 +24,184 @@ function QI.IsSecret(value)
 	return MapUtils.IsSecret ~= nil and MapUtils:IsSecret(value)
 end
 
+function QI.HasBit(mask, bit)
+	return math.floor(mask / 2 ^ (bit - 1)) % 2 == 1
+end
+
+function QI.AllDone(list)
+	for _, questID in ipairs(list) do
+		if not QI.IsQuestDone(questID) then return false end
+	end
+
+	return true
+end
+
+function QI.AnyDone(list)
+	for _, questID in ipairs(list) do
+		if QI.IsQuestDone(questID) then return true end
+	end
+
+	return false
+end
+
+function QI.AnyTaken(list)
+	for _, questID in ipairs(list) do
+		if QI.active[questID] ~= nil or QI.IsQuestDone(questID) then return true end
+	end
+
+	return false
+end
+
+function QI.KnowsSpell(spellID)
+	if IsPlayerSpell and IsPlayerSpell(spellID) then return true end
+	if IsSpellKnown and IsSpellKnown(spellID) then return true end
+
+	return false
+end
+
+function QI.NpcIDFromGUID(guid)
+	if type(guid) ~= "string" or QI.IsSecret(guid) then return nil end
+	local unitType, _, _, _, _, npcID = strsplit("-", guid)
+	if unitType ~= "Creature" and unitType ~= "Vehicle" then return nil end
+
+	return tonumber(npcID)
+end
+
+function QI.GetUnitNpcID(tooltip, data)
+	if type(data) == "table" then
+		local npcID = QI.NpcIDFromGUID(data.guid)
+		if npcID ~= nil then return npcID end
+	end
+
+	if tooltip.GetUnit then
+		local ok, _, unit = pcall(tooltip.GetUnit, tooltip)
+		if ok and type(unit) == "string" and not QI.IsSecret(unit) and UnitGUID then
+			local okGuid, guid = pcall(UnitGUID, unit)
+			if okGuid then return QI.NpcIDFromGUID(guid) end
+		end
+	end
+
+	return nil
+end
+
+function QI.GetGiverItemName(itemID)
+	local cache = QI.giverItemNames
+	if cache == nil then
+		cache = {}
+		local givers = MapUtils.QUESTGIVERS
+		if type(givers) == "table" then
+			for _, rows in pairs(givers) do
+				for _, row in ipairs(rows) do
+					local ref = row[11]
+					if type(ref) == "number" and ref < 0 and type(row[1]) == "string" and row[1] ~= "" then cache[-ref] = row[1] end
+				end
+			end
+		end
+
+		QI.giverItemNames = cache
+	end
+
+	return cache[itemID]
+end
+
+function QI.GetItemName(itemID)
+	if C_Item and C_Item.GetItemNameByID then
+		local name = C_Item.GetItemNameByID(itemID)
+		if type(name) == "string" and name ~= "" and not QI.IsSecret(name) then return name end
+	end
+
+	if C_Item and C_Item.GetItemInfo then
+		local name = C_Item.GetItemInfo(itemID)
+		if type(name) == "string" and name ~= "" and not QI.IsSecret(name) then return name end
+	elseif GetItemInfo then
+		local name = GetItemInfo(itemID)
+		if type(name) == "string" and name ~= "" and not QI.IsSecret(name) then return name end
+	end
+
+	if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, itemID) end
+	local fallback = QI.GetGiverItemName(itemID)
+	if fallback ~= nil then return fallback end
+
+	return "#" .. tostring(itemID)
+end
+
+function QI.GetItemIcon(itemID)
+	if C_Item and C_Item.GetItemIconByID then
+		local icon = C_Item.GetItemIconByID(itemID)
+		if icon and not QI.IsSecret(icon) then return icon end
+	elseif GetItemIcon then
+		local icon = GetItemIcon(itemID)
+		if icon and not QI.IsSecret(icon) then return icon end
+	end
+
+	return nil
+end
+
+function QI.CanStartQuest(questID, quest, playerSide, playerRace, playerClass, playerLevel)
+	if QI.active[questID] ~= nil or QI.IsQuestDone(questID) then return false end
+	if quest == nil then return true end
+	if quest[6] and playerLevel and playerLevel > quest[6] then return false end
+	if playerSide > 0 and quest[4] and quest[4] ~= playerSide then return false end
+	if quest[7] and playerRace and not QI.HasBit(quest[7], playerRace) then return false end
+	if quest[8] and playerClass and not QI.HasBit(quest[8], playerClass) then return false end
+	if quest[9] and not QI.AllDone(quest[9]) then return false end
+	if quest[10] and not QI.AnyDone(quest[10]) then return false end
+	if quest[11] and QI.AnyTaken(quest[11]) then return false end
+	if quest[12] and (QI.active[quest[12]] ~= nil or QI.IsQuestDone(quest[12])) then return false end
+	if quest[16] and QI.KnowsSpell(math.abs(quest[16])) ~= (quest[16] > 0) then return false end
+	if quest[17] and QI.active[quest[17]] == nil then return false end
+
+	return true
+end
+
+function QI.CollectUnitStarters(npcID)
+	local npcs = MapUtils.QUESTNPCS
+	local row = npcs and npcs[npcID]
+	local raw = row and row[3]
+	if raw == nil or #raw == 0 then return nil end
+	QI.EnsureLog()
+	local infoTable = MapUtils.QUESTINFO
+	local playerSide = QI.GetPlayerSide()
+	local playerRace = UnitRace and select(3, UnitRace("player")) or nil
+	local playerClass = UnitClass and select(3, UnitClass("player")) or nil
+	local playerLevel = UnitLevel and UnitLevel("player") or nil
+	local items, byItem = {}, {}
+	for i = 1, #raw, 2 do
+		local questID, itemID = raw[i], raw[i + 1]
+		if type(questID) == "number" and type(itemID) == "number" then
+			local quest = infoTable and infoTable[questID]
+			if QI.CanStartQuest(questID, quest, playerSide, playerRace, playerClass, playerLevel) then
+				local group = byItem[itemID]
+				if group == nil then
+					group = {
+						["itemID"] = itemID,
+						["quests"] = {},
+						["seen"] = {}
+					}
+					byItem[itemID] = group
+					tinsert(items, group)
+				end
+
+				if not group.seen[questID] then
+					group.seen[questID] = true
+					local level = quest and quest[1]
+					if type(level) ~= "number" or level <= 0 then level = nil end
+					tinsert(group.quests, {
+						["questID"] = questID,
+						["quest"] = quest,
+						["title"] = QI.GetQuestTitle(questID, nil, quest),
+						["level"] = level
+					})
+				end
+			end
+		end
+	end
+
+	if #items == 0 then return nil end
+
+	return items
+end
+
 function QI.ItemIDFromLink(link)
 	if type(link) ~= "string" or QI.IsSecret(link) then return nil end
 	local id = string.match(link, "item:(%d+)")
@@ -502,6 +680,33 @@ function QI.OnTooltipSetItem(tooltip, data)
 	if overflow > 0 then tooltip:AddLine(prefix .. MUTED_TITLE_COLOR .. "+" .. overflow .. "|r") end
 end
 
+function QI.OnTooltipSetUnit(tooltip, data)
+	if tooltip == nil or (tooltip.IsForbidden and tooltip:IsForbidden()) then return end
+	if tooltip ~= GameTooltip then return end
+	if (MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("QUESTS")) or not MapUtils:GetConfig("QUESTITEMTOOLTIP", true) then return end
+	if QI.stamped[tooltip] then return end
+	local npcID = QI.GetUnitNpcID(tooltip, data)
+	if npcID == nil then return end
+	local items = QI.CollectUnitStarters(npcID)
+	if items == nil or #items == 0 then return end
+	QI.stamped[tooltip] = true
+	local icon = MapUtils.GetAddonIcon and MapUtils:GetAddonIcon()
+	local prefix = icon and ("|T" .. icon .. ":14:14:0:0|t ") or ""
+	local startsLabel = ACTIVE_COLOR .. MapUtils:Trans("LID_QUESTITEMSTARTS") .. "|r"
+	for _, group in ipairs(items) do
+		local itemIcon = QI.GetItemIcon(group.itemID)
+		local itemIconText = itemIcon and ("|T" .. itemIcon .. ":14:14:0:0|t ") or ""
+		local itemText = itemIconText .. "|cffffffff" .. QI.GetItemName(group.itemID) .. "|r"
+		local left = prefix .. format(MapUtils:Trans("LID_QUESTITEMDROPS"), itemText)
+		tooltip:AddDoubleLine(left, startsLabel, 0.7, 0.7, 0.7)
+		for _, entry in ipairs(group.quests) do
+			local color = QI.GetQuestColor(entry.questID, entry.quest, false)
+			local levelText = entry.level and ("[" .. entry.level .. "] ") or ""
+			tooltip:AddLine("   " .. color .. levelText .. entry.title .. "|r")
+		end
+	end
+end
+
 function QI.ClearStamp(tooltip)
 	QI.stamped[tooltip] = nil
 end
@@ -586,4 +791,10 @@ if ItemRefTooltip and GameTooltip and ItemRefTooltip:HasScript("OnTooltipSetItem
 	GameTooltip:HookScript("OnTooltipSetItem", function(tooltip) QI.OnTooltipSetItem(tooltip) end)
 elseif TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item then
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, QI.OnTooltipSetItem)
+end
+
+if GameTooltip and GameTooltip:HasScript("OnTooltipSetUnit") then
+	GameTooltip:HookScript("OnTooltipSetUnit", function(tooltip) QI.OnTooltipSetUnit(tooltip) end)
+elseif TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Unit then
+	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, QI.OnTooltipSetUnit)
 end
