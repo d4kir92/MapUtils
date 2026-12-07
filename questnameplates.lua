@@ -3,11 +3,46 @@ if C_NamePlate == nil or C_NamePlate.GetNamePlateForUnit == nil or MapUtils.QUES
 local NPCS = MapUtils.QUESTNPCS
 local KILL_ICON = "Interface\\Cursor\\Attack"
 local LOOT_ICON = "Interface\\AddOns\\MapUtils\\media\\nameplate_quest_loot"
+local DEFAULT_BAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
+
+local function BuildSubjectAffixes(template)
+	if type(template) ~= "string" then return "", "" end
+	local s = string.gsub(template, "：", ":")
+	s = string.gsub(s, "%%%d+%$d", "0")
+	s = string.gsub(s, "%%d", "0")
+	s = string.gsub(s, "%%%d+%$s", "\1")
+	s = string.gsub(s, "%%s", "\1")
+	s = string.gsub(s, "%s*:?%s*0%s*/%s*0%s*$", "")
+	s = string.gsub(s, "^%s*0%s*/%s*0%s*", "")
+	s = string.match(s, "^%s*(.-)%s*$") or ""
+	local prefix, suffix = string.match(s, "^(.-)\1(.-)$")
+	if prefix == nil then return "", "" end
+
+	return string.lower(prefix), string.lower(suffix)
+end
+
+local MONSTER_PREFIX, MONSTER_SUFFIX = BuildSubjectAffixes(QUEST_MONSTERS_KILLED)
+
+local function IsBoundaryByte(str, pos)
+	if pos < 1 or pos > #str then return true end
+	local b = string.byte(str, pos)
+
+	return not ((b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or b >= 128)
+end
+
+local function IsEndBoundary(str, afterPos)
+	if IsBoundaryByte(str, afterPos) then return true end
+	local rest = string.sub(str, afterPos)
+
+	return string.find(rest, "^e?s$") ~= nil or string.find(rest, "^e?s[^a-zA-Z0-9]") ~= nil
+end
+
 local QN = {
 	["containers"] = setmetatable({}, {__mode = "k"}),
 	["units"] = {},
 	["log"] = {},
 	["logIndex"] = {},
+	["questTitles"] = {},
 	["partyQuests"] = {},
 	["objectiveTypes"] = {},
 	["logDirty"] = true,
@@ -43,43 +78,70 @@ function QN.Clean(text)
 	cleaned = string.gsub(cleaned, "^%s*%d+%s*/%s*%d+%s*", "")
 	cleaned = string.match(cleaned, "^%s*(.-)%s*$") or ""
 	if cleaned == "" then return nil end
+	local withoutPct = string.gsub(cleaned, "%s*:?%s*%(?%d+%%%)?%s*$", "")
+	withoutPct = string.gsub(withoutPct, "^%s*%d+%%%s*", "")
+	withoutPct = string.match(withoutPct, "^%s*(.-)%s*$") or ""
+	if withoutPct ~= "" then cleaned = withoutPct end
 
 	return string.lower(cleaned)
+end
+
+function QN.StripAffixes(key, objType)
+	if objType ~= "monster" then return key end
+	local s = key
+	if MONSTER_PREFIX ~= "" and string.sub(s, 1, #MONSTER_PREFIX) == MONSTER_PREFIX then s = string.sub(s, #MONSTER_PREFIX + 1) end
+	if MONSTER_SUFFIX ~= "" and #s >= #MONSTER_SUFFIX and string.sub(s, -#MONSTER_SUFFIX) == MONSTER_SUFFIX then s = string.sub(s, 1, #s - #MONSTER_SUFFIX) end
+	s = string.match(s, "^%s*(.-)%s*$") or ""
+	if s == "" then return key end
+
+	return s
 end
 
 function QN.Progress(text, have, need)
 	if type(text) == "string" and not QN.IsSecret(text) then
 		local a, b = string.match(text, "(%d+)%s*/%s*(%d+)")
-		if a then return a .. "/" .. b end
+		if a then
+			local numA, numB = tonumber(a), tonumber(b)
+
+			return a .. "/" .. b, numA, numB
+		end
+
 		local percent = string.match(text, "(%d+)%%")
-		if percent then return percent .. "%" end
+		if percent then return percent .. "%", tonumber(percent), 100 end
 	end
 
-	if type(have) == "number" and type(need) == "number" and not QN.IsSecret(have) and not QN.IsSecret(need) and need > 0 then return have .. "/" .. need end
+	if type(have) == "number" and type(need) == "number" and not QN.IsSecret(have) and not QN.IsSecret(need) and need > 0 then return have .. "/" .. need, have, need end
 
-	return nil
+	return nil, nil, nil
 end
 
-function QN.AddObjective(list, text, objType, finished, have, need)
+function QN.AddObjective(list, questTitle, text, objType, finished, have, need)
 	local key = QN.Clean(text)
 	if key == nil then return end
+	local progress, numHave, numNeed = QN.Progress(text, have, need)
 	tinsert(list, {
 		["key"] = key,
+		["subject"] = QN.StripAffixes(key, objType),
 		["type"] = objType,
 		["finished"] = finished,
-		["progress"] = QN.Progress(text, have, need)
+		["progress"] = progress,
+		["have"] = numHave,
+		["need"] = numNeed
 	})
 
-	if objType ~= nil then QN.objectiveTypes[key] = objType end
+	if objType ~= nil then
+		QN.objectiveTypes[key] = objType
+		if questTitle ~= nil then QN.objectiveTypes[questTitle .. "\0" .. key] = objType end
+	end
 end
 
-function QN.ReadObjectives(questID, logIndex)
+function QN.ReadObjectives(questID, logIndex, questTitle)
 	local list = {}
 	if C_QuestLog and C_QuestLog.GetQuestObjectives then
 		local ok, objectives = pcall(C_QuestLog.GetQuestObjectives, questID)
 		if ok and type(objectives) == "table" then
 			for _, obj in ipairs(objectives) do
-				if type(obj) == "table" then QN.AddObjective(list, obj.text, obj.type, obj.finished == true, obj.numFulfilled, obj.numRequired) end
+				if type(obj) == "table" then QN.AddObjective(list, questTitle, obj.text, obj.type, obj.finished == true, obj.numFulfilled, obj.numRequired) end
 			end
 
 			return list
@@ -89,7 +151,7 @@ function QN.ReadObjectives(questID, logIndex)
 	if logIndex and GetNumQuestLeaderBoards and GetQuestLogLeaderBoard then
 		for i = 1, GetNumQuestLeaderBoards(logIndex) or 0 do
 			local text, objType, finished = GetQuestLogLeaderBoard(i, logIndex)
-			QN.AddObjective(list, text, objType, finished == true or finished == 1)
+			QN.AddObjective(list, questTitle, text, objType, finished == true or finished == 1)
 		end
 	end
 
@@ -101,21 +163,26 @@ function QN.ReadLog()
 	QN.logDirty = false
 	wipe(QN.log)
 	wipe(QN.logIndex)
+	wipe(QN.questTitles)
 	wipe(QN.partyQuests)
 	wipe(QN.objectiveTypes)
 	if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
 		for index = 1, C_QuestLog.GetNumQuestLogEntries() or 0 do
 			local info = C_QuestLog.GetInfo(index)
 			if info and not info.isHeader and info.questID then
-				QN.log[info.questID] = QN.ReadObjectives(info.questID, index)
+				local title = type(info.title) == "string" and not QN.IsSecret(info.title) and string.lower(info.title) or nil
+				QN.questTitles[info.questID] = title
+				QN.log[info.questID] = QN.ReadObjectives(info.questID, index, title)
 				QN.logIndex[info.questID] = index
 			end
 		end
 	elseif GetNumQuestLogEntries and GetQuestLogTitle then
 		for index = 1, GetNumQuestLogEntries() or 0 do
-			local _, _, _, isHeader, _, _, _, questID = GetQuestLogTitle(index)
+			local rawTitle, _, _, isHeader, _, _, _, questID = GetQuestLogTitle(index)
 			if not isHeader and questID then
-				QN.log[questID] = QN.ReadObjectives(questID, index)
+				local title = type(rawTitle) == "string" and not QN.IsSecret(rawTitle) and string.lower(rawTitle) or nil
+				QN.questTitles[questID] = title
+				QN.log[questID] = QN.ReadObjectives(questID, index, title)
 				QN.logIndex[questID] = index
 			end
 		end
@@ -148,15 +215,6 @@ function QN.IsPartyOnQuest(questID)
 	return found
 end
 
-function QN.Need(objectives, questID, objType, name)
-	local obj, exact
-	if objectives then obj, exact = QN.FindOpen(objectives, objType, name) end
-	if obj then return 2, exact and obj.progress or nil end
-	if not MapUtils:IsForever() and QN.IsPartyOnQuest(questID) then return 1 end
-
-	return 0
-end
-
 function QN.GetItemName(itemID)
 	local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)
 	if name == nil and GetItemInfo then name = GetItemInfo(itemID) end
@@ -165,82 +223,156 @@ function QN.GetItemName(itemID)
 	return string.lower(name)
 end
 
+function QN.MatchScore(subject, name)
+	if subject == nil or name == nil or name == "" then return 0, 0 end
+	if subject == name then return 4, 0 end
+	local nameLen = #name
+	local subjLen = #subject
+	if subjLen < nameLen then return 0, 0 end
+	if string.sub(subject, 1, nameLen) == name and IsEndBoundary(subject, nameLen + 1) then return 3, subjLen - nameLen end
+	local startPos = 1
+	while true do
+		local s, e = string.find(subject, name, startPos, true)
+		if s == nil then break end
+		if IsBoundaryByte(subject, s - 1) and IsEndBoundary(subject, e + 1) then return 2, subjLen - nameLen end
+		startPos = s + 1
+	end
+
+	return 0, 0
+end
+
 function QN.FindOpen(objectives, objType, name)
-	local matched, open, count = false, nil, 0
+	local bestObj, bestScore, bestExtra
+	local open, count = nil, 0
 	for _, obj in ipairs(objectives) do
 		if obj.type == objType then
-			if name ~= nil and string.find(obj.key, name, 1, true) then
-				matched = true
-				if not obj.finished then return obj, true end
-			elseif not obj.finished then
+			if name ~= nil then
+				local score, extra = QN.MatchScore(obj.subject, name)
+				if score == 0 and obj.key ~= obj.subject then score, extra = QN.MatchScore(obj.key, name) end
+				if score > 0 and (bestObj == nil or score > bestScore or (score == bestScore and (extra < bestExtra or (extra == bestExtra and bestObj.finished and not obj.finished)))) then
+					bestObj, bestScore, bestExtra = obj, score, extra
+				end
+			end
+
+			if not obj.finished then
 				open = open or obj
 				count = count + 1
 			end
 		end
 	end
 
-	if matched then return nil end
+	if bestObj ~= nil then
+		if bestObj.finished then return nil, false, true end
 
-	return open, count == 1
+		return bestObj, true, true
+	end
+
+	return open, count == 1, false
 end
 
-function QN.FromData(npcID, unitName)
+function QN.Need(objectives, questID, objType, name)
+	local obj, exact, matched
+	if objectives then obj, exact, matched = QN.FindOpen(objectives, objType, name) end
+	if obj then return 2, exact and obj.progress or nil, exact and obj.have or nil, exact and obj.need or nil, obj.key, matched end
+	if not MapUtils:IsForever() and QN.IsPartyOnQuest(questID) then return 1, nil, nil, nil, nil, false end
+
+	return 0
+end
+
+function QN.AddEntry(entries, seen, kind, level, progress, have, need, dedupeKey)
+	if dedupeKey ~= nil and seen[dedupeKey] ~= nil then
+		local existing = seen[dedupeKey]
+		if level > existing.level then existing.level = level end
+		if existing.progress == nil and progress ~= nil then existing.progress = progress end
+		if existing.have == nil and have ~= nil and need ~= nil then
+			existing.have = have
+			existing.need = need
+		end
+
+		return
+	end
+
+	local entry = {
+		["kind"] = kind,
+		["level"] = level,
+		["progress"] = progress,
+		["have"] = have,
+		["need"] = need
+	}
+	tinsert(entries, entry)
+	if dedupeKey ~= nil then seen[dedupeKey] = entry end
+end
+
+function QN.FromTooltip(unit, entries, seen, tipMine)
+	if not MapUtils:IsForever() or C_TooltipInfo == nil or C_TooltipInfo.GetUnit == nil then return end
+	local types = Enum and Enum.TooltipDataLineType
+	if types == nil or types.QuestObjective == nil then return end
+	local ok, data = pcall(C_TooltipInfo.GetUnit, unit)
+	if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return end
+	local me = QN.Plain(UnitName, "player")
+	local mine = true
+	local questTitle = nil
+	for _, line in ipairs(data.lines) do
+		local kind, text = line.type, line.leftText
+		if not QN.IsSecret(kind) and not QN.IsSecret(text) and type(text) == "string" then
+			if kind == types.QuestTitle then
+				questTitle = string.lower(text)
+				mine = true
+			elseif kind == types.QuestPlayer then
+				mine = me ~= nil and text == me
+			elseif kind == types.QuestObjective then
+				local progress, have, need = QN.Progress(text)
+				local objKey = QN.Clean(text)
+				local objType = (questTitle and objKey and QN.objectiveTypes[questTitle .. "\0" .. objKey]) or (objKey and QN.objectiveTypes[objKey])
+				local entryKind = objType == "item" and "loot" or "kill"
+				if mine and questTitle ~= nil then tipMine[questTitle .. "\0" .. entryKind] = true end
+				if have ~= nil and need ~= nil and have < need then
+					local level = mine and 2 or 1
+					local dedupeKey = (questTitle or "") .. "\0" .. (objKey or text)
+					QN.AddEntry(entries, seen, entryKind, level, mine and progress or nil, mine and have or nil, mine and need or nil, dedupeKey)
+				end
+			end
+		end
+	end
+end
+
+function QN.FromData(npcID, unitName, entries, seen, tipMine)
 	local row = NPCS[npcID]
-	if row == nil then return 0, 0 end
-	local kill, loot, killText, lootText = 0, 0, nil, nil
+	if row == nil then return end
 	for _, questID in ipairs(row[1] or {}) do
-		local level, text = QN.Need(QN.log[questID], questID, "monster", unitName)
-		if level > kill then kill, killText = level, text end
-		if kill == 2 then break end
+		local level, progress, have, need, objKey, matched = QN.Need(QN.log[questID], questID, "monster", unitName)
+		local questTitle = QN.questTitles[questID]
+		if level > 0 and not (level == 2 and not matched and questTitle ~= nil and tipMine[questTitle .. "\0kill"]) then
+			local dedupeKey = objKey ~= nil and ((questTitle or tostring(questID)) .. "\0" .. objKey) or (tostring(questID) .. "\0kill")
+			QN.AddEntry(entries, seen, "kill", level, progress, have, need, dedupeKey)
+		end
 	end
 
 	local drops = row[2]
 	if drops then
 		for i = 1, #drops, 2 do
-			local level, text = QN.Need(QN.log[drops[i]], drops[i], "item", QN.GetItemName(drops[i + 1]))
-			if level > loot then loot, lootText = level, text end
-			if loot == 2 then break end
-		end
-	end
-
-	return kill, loot, killText, lootText
-end
-
-function QN.FromTooltip(unit)
-	if not MapUtils:IsForever() or C_TooltipInfo == nil or C_TooltipInfo.GetUnit == nil then return 0, 0 end
-	local types = Enum and Enum.TooltipDataLineType
-	if types == nil or types.QuestObjective == nil then return 0, 0 end
-	local ok, data = pcall(C_TooltipInfo.GetUnit, unit)
-	if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return 0, 0 end
-	local me = QN.Plain(UnitName, "player")
-	local mine = true
-	local kill, loot, killText, lootText = 0, 0, nil, nil
-	for _, line in ipairs(data.lines) do
-		local kind, text = line.type, line.leftText
-		if not QN.IsSecret(kind) and not QN.IsSecret(text) and type(text) == "string" then
-			if kind == types.QuestTitle then
-				mine = true
-			elseif kind == types.QuestPlayer then
-				mine = me ~= nil and text == me
-			elseif kind == types.QuestObjective then
-				local have, need = string.match(text, "(%d+)%s*/%s*(%d+)")
-				local percent = string.match(text, "(%d+)%%")
-				if have and tonumber(have) < tonumber(need) or percent and percent ~= "100" then
-					local level = mine and 2 or 1
-					local progress = mine and QN.Progress(text) or nil
-					if QN.objectiveTypes[QN.Clean(text) or ""] == "item" then
-						loot = math.max(loot, level)
-						lootText = lootText or progress
-					else
-						kill = math.max(kill, level)
-						killText = killText or progress
-					end
-				end
+			local questID, itemID = drops[i], drops[i + 1]
+			local level, progress, have, need, objKey, matched = QN.Need(QN.log[questID], questID, "item", QN.GetItemName(itemID))
+			local questTitle = QN.questTitles[questID]
+			if level > 0 and not (level == 2 and not matched and questTitle ~= nil and tipMine[questTitle .. "\0loot"]) then
+				local dedupeKey = objKey ~= nil and ((questTitle or tostring(questID)) .. "\0" .. objKey) or (tostring(questID) .. "\0loot\0" .. tostring(itemID))
+				QN.AddEntry(entries, seen, "loot", level, progress, have, need, dedupeKey)
 			end
 		end
 	end
+end
 
-	return kill, loot, killText, lootText
+function QN.OrderEntries(entries)
+	local ordered = {}
+	for _, entry in ipairs(entries) do
+		if entry.kind == "kill" then tinsert(ordered, entry) end
+	end
+
+	for _, entry in ipairs(entries) do
+		if entry.kind ~= "kill" then tinsert(ordered, entry) end
+	end
+
+	return ordered
 end
 
 function QN.GetNpcID(unit)
@@ -257,18 +389,67 @@ function QN.GetContainer(plate)
 	if container ~= nil then return container end
 	container = CreateFrame("Frame", nil, plate)
 	container:SetFrameStrata(plate:GetFrameStrata())
-	container.kill = container:CreateTexture(nil, "OVERLAY")
-	container.kill:SetTexture(KILL_ICON)
-	container.loot = container:CreateTexture(nil, "OVERLAY")
-	container.loot:SetTexture(LOOT_ICON)
-	for _, key in ipairs({"killText", "lootText"}) do
-		container[key] = container:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		container[key]:SetJustifyH("CENTER")
-	end
-
+	container.textLayer = CreateFrame("Frame", nil, container)
+	container.textLayer:SetAllPoints(container)
+	container.textLayer:SetFrameLevel(container:GetFrameLevel() + 2)
+	container.slots = {}
 	QN.containers[plate] = container
 
 	return container
+end
+
+function QN.GetSlot(container, index)
+	local slot = container.slots[index]
+	if slot ~= nil then return slot end
+	local icon = container:CreateTexture(nil, "OVERLAY")
+	local bar = CreateFrame("StatusBar", nil, container)
+	bar:SetFrameLevel(container:GetFrameLevel() + 1)
+	bar:SetStatusBarTexture(DEFAULT_BAR_TEXTURE)
+	local border = bar:CreateTexture(nil, "BACKGROUND", nil, 0)
+	border:SetPoint("TOPLEFT", bar, "TOPLEFT", -1, 1)
+	border:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 1, -1)
+	border:SetColorTexture(0, 0, 0, 0.95)
+	local bg = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
+	bg:SetAllPoints(bar)
+	bg:SetColorTexture(0.06, 0.06, 0.06, 0.85)
+	local text = container.textLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	text:SetJustifyH("CENTER")
+	text:SetJustifyV("MIDDLE")
+	slot = {
+		["icon"] = icon,
+		["bar"] = bar,
+		["text"] = text
+	}
+	container.slots[index] = slot
+
+	return slot
+end
+
+function QN.GetHealthBar(plate)
+	local unitFrame = plate.UnitFrame
+	if unitFrame == nil or unitFrame:IsForbidden() then return nil end
+	local bar = unitFrame.healthBar
+	if bar == nil and unitFrame.HealthBarsContainer ~= nil then bar = unitFrame.HealthBarsContainer.healthBar end
+
+	return bar
+end
+
+function QN.ApplyBarStyle(bar, plate)
+	local healthBar = QN.GetHealthBar(plate)
+	local tex = healthBar and healthBar.GetStatusBarTexture and healthBar:GetStatusBarTexture()
+	if tex ~= nil then
+		local okAtlas, atlas = pcall(tex.GetAtlas, tex)
+		if okAtlas and type(atlas) == "string" and atlas ~= "" and not QN.IsSecret(atlas) then
+			if bar.SetStatusBarAtlas ~= nil and pcall(bar.SetStatusBarAtlas, bar, atlas) then return end
+			local fill = bar:GetStatusBarTexture()
+			if fill ~= nil and fill.SetAtlas ~= nil and pcall(fill.SetAtlas, fill, atlas) then return end
+		end
+
+		local okTex, path = pcall(tex.GetTexture, tex)
+		if okTex and path ~= nil and not QN.IsSecret(path) and path ~= "" and pcall(bar.SetStatusBarTexture, bar, path) then return end
+	end
+
+	bar:SetStatusBarTexture(DEFAULT_BAR_TEXTURE)
 end
 
 function QN.GetAnchor(plate)
@@ -278,40 +459,102 @@ function QN.GetAnchor(plate)
 	return plate
 end
 
-function QN.LayoutText(fontString, icon, size, level, text)
-	local shown = level == 2 and text ~= nil
-	fontString:SetShown(shown)
-	if not shown then return end
-	local font = fontString:GetFont() or STANDARD_TEXT_FONT
-	fontString:SetFont(font, math.max(7, math.floor(size * 0.45 + 0.5)), "OUTLINE")
-	fontString:SetText(text)
-	fontString:ClearAllPoints()
-	fontString:SetPoint("BOTTOM", icon, "TOP", 0, 1)
+function QN.BarColor(ratio)
+	if ratio <= 0.5 then
+		local t = ratio * 2
 
-	return fontString:GetStringWidth() or 0
+		return 0.9, 0.22 + 0.5 * t, 0.12 - 0.04 * t
+	end
+
+	local t = (ratio - 0.5) * 2
+
+	return 0.9 - 0.72 * t, 0.72 + 0.13 * t, 0.08 + 0.14 * t
 end
 
-function QN.Layout(container, plate, kill, loot, killText, lootText)
+function QN.Layout(container, plate, entries)
 	local size = MapUtils:GetConfig("QUESTNAMEPLATESIZE", 18)
 	local side = MapUtils:GetConfig("QUESTNAMEPLATEANCHOR", "LEFT")
 	local offsetX = MapUtils:GetConfig("QUESTNAMEPLATEX", -25)
 	local offsetY = MapUtils:GetConfig("QUESTNAMEPLATEY", 0)
-	local shown = {}
-	if kill > 0 then tinsert(shown, container.kill) end
-	if loot > 0 then tinsert(shown, container.loot) end
-	container.kill:SetShown(kill > 0)
-	container.loot:SetShown(loot > 0)
-	container.kill:SetAlpha(kill == 2 and 1 or 0.5)
-	container.loot:SetAlpha(loot == 2 and 1 or 0.5)
-	local killWidth = QN.LayoutText(container.killText, container.kill, size, kill, killText)
-	local lootWidth = QN.LayoutText(container.lootText, container.loot, size, loot, lootText)
-	local gap = 2
-	if killWidth ~= nil and lootWidth ~= nil and #shown == 2 then gap = math.max(gap, math.ceil((killWidth + lootWidth) / 2 - size) + 4) end
-	container:SetSize(size * #shown + gap * (#shown - 1), size)
-	for index, texture in ipairs(shown) do
-		texture:SetSize(size, size)
-		texture:ClearAllPoints()
-		texture:SetPoint("LEFT", container, "LEFT", (index - 1) * (size + gap), 0)
+	local showText = MapUtils:GetConfig("QUESTNAMEPLATETEXT", true) == true
+	local showBar = MapUtils:GetConfig("QUESTNAMEPLATEBAR", true) == true
+	local barGap = MapUtils:GetConfig("QUESTNAMEPLATEBARGAP", 2)
+	local fontSize = math.max(7, math.floor(size * 0.45 + 0.5))
+	local textBarH = math.max(fontSize + 4, math.floor(size * 0.65 + 0.5))
+	local plainBarH = math.max(6, math.floor(size * 0.4 + 0.5))
+	local baseLevel = container:GetFrameLevel()
+	container.textLayer:SetFrameLevel(baseLevel + 2)
+	local widths = {}
+	local hasExtra = false
+	for index, entry in ipairs(entries) do
+		local slot = QN.GetSlot(container, index)
+		slot.bar:SetFrameLevel(baseLevel + 1)
+		slot.icon:SetTexture(entry.kind == "loot" and LOOT_ICON or KILL_ICON)
+		slot.icon:SetSize(size, size)
+		slot.icon:SetAlpha(entry.level == 2 and 1 or 0.5)
+		slot.icon:Show()
+		local hasText = showText and entry.level == 2 and entry.progress ~= nil
+		slot.text:SetShown(hasText)
+		local textW = 0
+		if hasText then
+			local font = slot.text:GetFont() or STANDARD_TEXT_FONT
+			slot.text:SetFont(font, fontSize, "OUTLINE")
+			slot.text:SetText(entry.progress)
+			textW = math.ceil(slot.text:GetStringWidth() or 0)
+		end
+
+		local hasBar = showBar and entry.level == 2 and entry.have ~= nil and entry.need ~= nil and entry.need > 0
+		slot.bar:SetShown(hasBar)
+		local barTotalW = 0
+		if hasBar then
+			local barW = hasText and math.max(size + 6, textW + 6) or math.max(size + 4, 22)
+			local barH = hasText and textBarH or plainBarH
+			local ratio = math.max(0, math.min(1, entry.have / entry.need))
+			QN.ApplyBarStyle(slot.bar, plate)
+			slot.bar:SetMinMaxValues(0, entry.need)
+			slot.bar:SetValue(math.max(0, math.min(entry.need, entry.have)))
+			local r, g, b = QN.BarColor(ratio)
+			slot.bar:SetStatusBarColor(r, g, b, 1)
+			slot.bar:SetSize(barW, barH)
+			slot.bar:ClearAllPoints()
+			slot.bar:SetPoint("BOTTOM", slot.icon, "TOP", 0, barGap)
+			barTotalW = barW + 2
+		end
+
+		if hasText then
+			slot.text:ClearAllPoints()
+			if hasBar then
+				slot.text:SetPoint("CENTER", slot.bar, "CENTER", 0, 0)
+			else
+				slot.text:SetPoint("BOTTOM", slot.icon, "TOP", 0, 1)
+			end
+		end
+
+		widths[index] = math.max(size, textW, barTotalW)
+		if hasText or hasBar then hasExtra = true end
+	end
+
+	for index = #entries + 1, #container.slots do
+		local slot = container.slots[index]
+		slot.icon:Hide()
+		slot.bar:Hide()
+		slot.text:Hide()
+	end
+
+	local gap = hasExtra and 4 or 2
+	local totalWidth = 0
+	for index, w in ipairs(widths) do
+		totalWidth = totalWidth + w
+		if index > 1 then totalWidth = totalWidth + gap end
+	end
+
+	container:SetSize(totalWidth, size)
+	local x = 0
+	for index, w in ipairs(widths) do
+		local slot = container.slots[index]
+		slot.icon:ClearAllPoints()
+		slot.icon:SetPoint("CENTER", container, "LEFT", x + w / 2, 0)
+		x = x + w + gap
 	end
 
 	local anchor = QN.GetAnchor(plate)
@@ -328,30 +571,31 @@ end
 function QN.UpdateUnit(unit)
 	local plate = C_NamePlate.GetNamePlateForUnit(unit)
 	if plate == nil or plate:IsForbidden() then return end
-	local kill, loot, killText, lootText = 0, 0, nil, nil
+	local entries = {}
 	if QN.IsEnabled() and QN.Plain(UnitIsPlayer, unit) == false and not QN.Plain(UnitIsDead, unit) then
 		QN.ReadLog()
+		local seen = {}
+		local tipMine = {}
+		QN.FromTooltip(unit, entries, seen, tipMine)
 		local npcID = QN.GetNpcID(unit)
 		if npcID ~= nil then
 			local name = QN.Plain(UnitName, unit)
 			name = type(name) == "string" and not QN.IsSecret(name) and string.lower(name) or nil
-			kill, loot, killText, lootText = QN.FromData(npcID, name)
+			QN.FromData(npcID, name, entries, seen, tipMine)
 		end
 
-		local tipKill, tipLoot, tipKillText, tipLootText = QN.FromTooltip(unit)
-		kill, loot = math.max(kill, tipKill), math.max(loot, tipLoot)
-		killText, lootText = killText or tipKillText, lootText or tipLootText
+		entries = QN.OrderEntries(entries)
 	end
 
 	local container = QN.containers[plate]
-	if kill == 0 and loot == 0 then
+	if #entries == 0 then
 		if container ~= nil then container:Hide() end
 
 		return
 	end
 
 	container = QN.GetContainer(plate)
-	QN.Layout(container, plate, kill, loot, killText, lootText)
+	QN.Layout(container, plate, entries)
 	container:Show()
 end
 
