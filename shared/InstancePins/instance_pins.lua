@@ -13,7 +13,7 @@ local DEAD_MARK = "Interface\\RaidFrame\\ReadyCheck-NotReady"
 local ITEM_ICON_FALLBACK = 134400
 local LEVEL_SKULL_MIN = 63
 local PATROL_INTERVAL = 0.05
-local PATROL_DEFAULT_SPEED = 0.035
+local PATROL_DEFAULT_SPEED = 0.015
 local patrolCache = setmetatable({}, {__mode = "k"})
 local PIN_ICONS = {
     ["entrance"] = {{"Dungeon", "DungeonSkull", "Dungeon-Normal"}, "Interface\\Icons\\INV_Misc_Bone_Skull_02"},

@@ -506,6 +506,58 @@ function QI.ClearStamp(tooltip)
 	QI.stamped[tooltip] = nil
 end
 
+function QI.AddQuestItemMap(map, itemID, raw)
+	if type(raw) == "number" then
+		local qid = math.abs(raw)
+		map[qid] = map[qid] or {}
+		tinsert(map[qid], itemID)
+		return
+	end
+
+	if type(raw) ~= "table" then return end
+	for _, v in ipairs(raw) do
+		if type(v) == "number" then
+			local qid = math.abs(v)
+			map[qid] = map[qid] or {}
+			tinsert(map[qid], itemID)
+		end
+	end
+end
+
+function QI.GetItemsForQuests(questSet)
+	local out = {}
+	if type(questSet) ~= "table" then return out end
+	local map = QI.questToItems
+	if map == nil then
+		map = {}
+		local dbItems = MapUtils.QUESTITEMS
+		if type(dbItems) == "table" then
+			for itemID, raw in pairs(dbItems) do
+				QI.AddQuestItemMap(map, itemID, raw)
+			end
+		end
+		QI.questToItems = map
+	end
+
+	for questID in pairs(questSet) do
+		local list = map[questID]
+		if list ~= nil then
+			for _, itemID in ipairs(list) do
+				tinsert(out, {itemID, questID})
+			end
+		end
+	end
+
+	return out
+end
+
+function QI.RegisterCompendiumProvider()
+	local api = _G["AzerothCompendiumAPI"]
+	if type(api) == "table" and type(api.RegisterQuestItemProvider) == "function" then
+		api.RegisterQuestItemProvider("MapUtils", QI.GetItemsForQuests)
+	end
+end
+
 local eventFrame = CreateFrame("Frame")
 for _, event in ipairs({"PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "UNIT_QUEST_LOG_CHANGED", "BAG_UPDATE_DELAYED"}) do
 	if MapUtils.RegisterEvent then
@@ -515,9 +567,12 @@ for _, event in ipairs({"PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "QUEST_ACCE
 	end
 end
 
-eventFrame:SetScript("OnEvent", function()
+eventFrame:SetScript("OnEvent", function(_, event)
 	QI.dirty = true
+	if event == "PLAYER_ENTERING_WORLD" then QI.RegisterCompendiumProvider() end
 end)
+
+QI.RegisterCompendiumProvider()
 
 for _, tip in ipairs({GameTooltip, ItemRefTooltip}) do
 	if tip then

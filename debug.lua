@@ -151,7 +151,7 @@ function PinEdit.FormatPatrol(path, loop, speed)
 	end
 	local out = "path = {" .. table.concat(pts, ", ") .. "}"
 	if loop == true then out = out .. ", loop = true" end
-	if type(speed) == "number" and math.abs(speed - 0.035) > 0.0005 then out = out .. format(", speed = %.3f", speed) end
+	if type(speed) == "number" and math.abs(speed - 0.015) > 0.0005 then out = out .. format(", speed = %.3f", speed) end
 
 	return out
 end
@@ -1206,7 +1206,7 @@ function PinEdit.Refresh()
 	if isBoss then
 		local pts = type(entry.path) == "table" and #entry.path or 0
 		local modeLabel = entry.loop == true and "Loop" or "Ping-Pong"
-		local spd = tonumber(entry.speed) or 0.035
+		local spd = tonumber(entry.speed) or 0.015
 		local statusText = pts > 0 and format("Patrol: %d pts | %s | %.3f%s", pts, modeLabel, spd, PinEdit.patrolPoint ~= nil and format(" | Pt %d", PinEdit.patrolPoint) or "") or "Patrol: none"
 		if PinEdit.patrolMode then statusText = "|cff40ff70[ADD PT]|r " .. statusText end
 		patrol.status:SetText(statusText)
