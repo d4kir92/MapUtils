@@ -260,17 +260,138 @@ function MapUtils:GetQuestInstanceKind(questID, quest, allowTagFallback)
 end
 
 MapUtils.QuestAreaNames = {}
-function MapUtils:GetQuestInstanceName(questID, quest)
+MapUtils.QuestInstanceNames = {}
+MapUtils.InstanceDisplayNames = {}
+
+function MapUtils:GetInstanceNamePatterns()
+	if self.instanceNamePatterns ~= nil then return self.instanceNamePatterns end
+	local patterns = {}
+	local seenPattern = {}
+	local function AddPattern(pat, instID, fallback)
+		if type(pat) ~= "string" or #pat < 5 or seenPattern[pat] then return end
+		seenPattern[pat] = true
+		tinsert(patterns, {pat, instID, fallback})
+	end
+
+	local art = self.INSTANCEDATA and self.INSTANCEDATA.art
+	if type(art) == "table" then
+		local realByTable = {}
+		for id, entry in pairs(art) do
+			if type(id) == "number" and id < 900000 and type(entry) == "table" then realByTable[entry] = id end
+		end
+
+		for id, entry in pairs(art) do
+			if type(id) == "number" and type(entry) == "table" and type(entry[1]) == "string" then
+				local instID = realByTable[entry] or id
+				if instID < 900000 and instID == id then
+					local name = entry[1]
+					local lower = string.lower(name)
+					AddPattern(lower, instID, name)
+					local noThe = string.match(lower, "^the%s+(.+)$")
+					if noThe then AddPattern(noThe, instID, name) end
+					local beforeColon = string.match(lower, "^([^:]+):")
+					if beforeColon then AddPattern(beforeColon, instID, name) end
+				end
+			end
+		end
+
+		if art[3039] then AddPattern("krol'dok", 3039, art[3039][1]) end
+		if art[2974] then AddPattern("blackmaw", 2974, art[2974][1]) end
+		if art[2970] then AddPattern("atal'byzal", 2970, art[2970][1]) end
+	end
+
+	table.sort(patterns, function(a, b) return #a[1] > #b[1] end)
+	self.instanceNamePatterns = patterns
+
+	return patterns
+end
+
+function MapUtils:GetInstanceDisplayName(instanceMapID, fallbackName)
+	if type(instanceMapID) ~= "number" or instanceMapID <= 0 then return fallbackName end
+	local cached = self.InstanceDisplayNames[instanceMapID]
+	if cached ~= nil then return cached or fallbackName end
+	local name = nil
+	local uiMapID = self.INSTANCEDATA and self.INSTANCEDATA.instanceToMap and self.INSTANCEDATA.instanceToMap[instanceMapID]
+	if uiMapID and C_Map and C_Map.GetMapInfo then
+		local info = C_Map.GetMapInfo(uiMapID)
+		if info and type(info.name) == "string" and info.name ~= "" and not self:IsSecret(info.name) then name = info.name end
+	end
+
+	if name == nil and GetRealZoneText ~= nil then
+		local ok, localized = pcall(GetRealZoneText, instanceMapID)
+		if ok and type(localized) == "string" and localized ~= "" and not self:IsSecret(localized) then
+			local okCur, current = pcall(GetRealZoneText)
+			local curInst = GetInstanceInfo and select(8, GetInstanceInfo())
+			if not okCur or localized ~= current or curInst == instanceMapID then name = localized end
+		end
+	end
+
+	self.InstanceDisplayNames[instanceMapID] = name or false
+
+	return name or fallbackName
+end
+
+function MapUtils:ResolveDirectInstanceName(questID, quest)
 	if quest == nil and MapUtils.QUESTINFO ~= nil then quest = MapUtils.QUESTINFO[questID] end
 	local area = quest and quest[26]
-	if type(area) ~= "number" or area <= 0 then return nil end
-	local cached = MapUtils.QuestAreaNames[area]
-	if cached ~= nil then return cached or nil end
-	local name = C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(area)
-	if type(name) ~= "string" or name == "" or self:IsSecret(name) then name = false end
-	MapUtils.QuestAreaNames[area] = name
+	if type(area) == "number" and area > 0 then
+		local cached = MapUtils.QuestAreaNames[area]
+		if cached == nil then
+			local name = C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(area)
+			if type(name) ~= "string" or name == "" or self:IsSecret(name) then name = false end
+			MapUtils.QuestAreaNames[area] = name
+			cached = name
+		end
 
-	return name or nil
+		if cached then return cached end
+	end
+
+	if GetQuestUiMapID ~= nil and C_Map ~= nil and C_Map.GetMapInfo ~= nil then
+		local ok, uiMapID = pcall(GetQuestUiMapID, questID)
+		if ok and type(uiMapID) == "number" and uiMapID > 0 and not self:IsSecret(uiMapID) then
+			local info = C_Map.GetMapInfo(uiMapID)
+			local instData = self.INSTANCEDATA
+			local isDungeonMap = (info and Enum and Enum.UIMapType and info.mapType == Enum.UIMapType.Dungeon) or (instData and ((instData.dungeonMaps and instData.dungeonMaps[uiMapID]) or (instData.raidMaps and instData.raidMaps[uiMapID])))
+			if isDungeonMap and info and type(info.name) == "string" and info.name ~= "" and not self:IsSecret(info.name) then return info.name end
+		end
+	end
+
+	if quest ~= nil then
+		local text = string.lower((quest[3] or "") .. " " .. (quest[20] or ""))
+		if text ~= " " then
+			for _, pat in ipairs(self:GetInstanceNamePatterns()) do
+				if string.find(text, pat[1], 1, true) ~= nil then return self:GetInstanceDisplayName(pat[2], pat[3]) end
+			end
+		end
+	end
+
+	return nil
+end
+
+function MapUtils:GetQuestInstanceName(questID, quest)
+	if questID == nil then return nil end
+	local cached = MapUtils.QuestInstanceNames[questID]
+	if cached ~= nil then return cached or nil end
+	if quest == nil and MapUtils.QUESTINFO ~= nil then quest = MapUtils.QUESTINFO[questID] end
+	local name = self:ResolveDirectInstanceName(questID, quest)
+	if name == nil and quest ~= nil and MapUtils.QUESTINFO ~= nil then
+		local curID = quest[18]
+		local seen = {[questID] = true}
+		while curID and MapUtils.QUESTINFO[curID] and not seen[curID] do
+			seen[curID] = true
+			local nextQuest = MapUtils.QUESTINFO[curID]
+			if self:GetQuestInstanceKind(curID, nextQuest, true) ~= nil then
+				name = self:ResolveDirectInstanceName(curID, nextQuest)
+				if name ~= nil then break end
+			end
+
+			curID = nextQuest[18]
+		end
+	end
+
+	MapUtils.QuestInstanceNames[questID] = name or false
+
+	return name
 end
 
 function MapUtils:IsPvPQuest(questID, quest, allowTagFallback)
@@ -292,6 +413,34 @@ function MapUtils:GetQuestPinKind(questID, quest, allowTagFallback)
 	if self:IsPvPQuest(questID, quest, allowTagFallback) then return 1 end
 
 	return 0
+end
+
+function MapUtils:GetQuestLevel(questID, fallbackLevel)
+	if type(fallbackLevel) == "number" and fallbackLevel > 0 then return fallbackLevel end
+	if C_QuestLog and C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetInfo then
+		local idx = C_QuestLog.GetLogIndexForQuestID(questID)
+		local info = idx and C_QuestLog.GetInfo(idx)
+		if info and type(info.level) == "number" and info.level > 0 and not self:IsSecret(info.level) then return info.level end
+	end
+
+	local quest = MapUtils.QUESTINFO and MapUtils.QUESTINFO[questID]
+	if quest and type(quest[1]) == "number" and quest[1] > 0 then return quest[1] end
+
+	return UnitLevel and UnitLevel("player") or 1
+end
+
+function MapUtils:FormatQuestTitleWithLevel(questID, fallbackTitle, fallbackLevel)
+	local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)
+	if type(title) ~= "string" or title == "" or self:IsSecret(title) then title = fallbackTitle or QUESTS_LABEL or tostring(questID) end
+	local level = self:GetQuestLevel(questID, fallbackLevel)
+	local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
+	local r, g, b = 1, 0.82, 0
+	if color then r, g, b = color.r, color.g, color.b end
+	local kind = self:GetQuestPinKind(questID, nil, true)
+	local titleColor = kind == 3 and self.QUEST_RAID_COLOR or kind == 2 and self.QUEST_DUNGEON_COLOR or kind == 1 and self.QUEST_PVP_COLOR or nil
+	if titleColor then return format("%s[|r%d%s]|r %s%s|r", titleColor, level, titleColor, titleColor, title), r, g, b end
+
+	return format("[%d] %s", level, title), r, g, b
 end
 
 if WorldMapFrame == nil or C_Map == nil or C_QuestLog == nil then return end
@@ -462,16 +611,8 @@ local function CreatePin(canvas)
 		for index, item in ipairs(self.cluster) do
 			local entry = item.entry
 			if index > 1 then GameTooltip:AddLine(" ") end
-			local title = C_QuestLog.GetTitleForQuestID(entry.questID) or QUESTS_LABEL
-			local kind = MapUtils:GetQuestPinKind(entry.questID, nil, true)
-			if kind == 3 then
-				title = MapUtils.QUEST_RAID_COLOR .. title .. "|r"
-			elseif kind == 2 then
-				title = MapUtils.QUEST_DUNGEON_COLOR .. title .. "|r"
-			elseif kind == 1 then
-				title = MapUtils.QUEST_PVP_COLOR .. title .. "|r"
-			end
-			GameTooltip:AddLine(title, 1, 0.82, 0)
+			local title, r, g, b = MapUtils:FormatQuestTitleWithLevel(entry.questID)
+			GameTooltip:AddLine(title, r, g, b)
 			GameTooltip:AddLine(entry.name or "", 1, 1, 1)
 		end
 		GameTooltip:Show()

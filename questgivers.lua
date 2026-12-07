@@ -189,6 +189,7 @@ function QG.GetStanding(factionID)
 	return nil
 end
 
+QG.logByTitle = QG.logByTitle or {}
 function QG.ReadLog(force)
 	local now = GetTime()
 	if not force and QG.logDirty == false and QG.logReadTime ~= nil and now - QG.logReadTime < 5 then return end
@@ -196,6 +197,7 @@ function QG.ReadLog(force)
 	QG.logReadTime = now
 	wipe(inLog)
 	wipe(complete)
+	wipe(QG.logByTitle)
 	if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
 		for index = 1, C_QuestLog.GetNumQuestLogEntries() or 0 do
 			local info = C_QuestLog.GetInfo(index)
@@ -203,15 +205,43 @@ function QG.ReadLog(force)
 				inLog[info.questID] = true
 				local done = C_QuestLog.IsComplete and C_QuestLog.IsComplete(info.questID)
 				if done == nil then done = info.isComplete end
-				if done == true or done == 1 then complete[info.questID] = true end
+				local ready = done == true or done == 1
+				if ready then complete[info.questID] = true end
+				local title = info.title
+				if type(title) == "string" and title ~= "" and not MapUtils:IsSecret(title) then
+					local key = string.lower(title)
+					local prev = QG.logByTitle[key]
+					if prev == nil or (ready and not prev.ready) then
+						local lvl = type(info.level) == "number" and not MapUtils:IsSecret(info.level) and info.level or nil
+						QG.logByTitle[key] = {
+							["questID"] = info.questID,
+							["title"] = title,
+							["level"] = lvl,
+							["ready"] = ready
+						}
+					end
+				end
 			end
 		end
 	elseif GetNumQuestLogEntries and GetQuestLogTitle then
 		for index = 1, GetNumQuestLogEntries() or 0 do
-			local _, _, _, isHeader, _, isComplete, _, questID = GetQuestLogTitle(index)
+			local title, level, _, isHeader, _, isComplete, _, questID = GetQuestLogTitle(index)
 			if not isHeader and questID then
 				inLog[questID] = true
-				if isComplete == 1 or isComplete == true then complete[questID] = true end
+				local ready = isComplete == 1 or isComplete == true
+				if ready then complete[questID] = true end
+				if type(title) == "string" and title ~= "" and not MapUtils:IsSecret(title) then
+					local key = string.lower(title)
+					local prev = QG.logByTitle[key]
+					if prev == nil or (ready and not prev.ready) then
+						QG.logByTitle[key] = {
+							["questID"] = questID,
+							["title"] = title,
+							["level"] = type(level) == "number" and level or nil,
+							["ready"] = ready
+						}
+					end
+				end
 			end
 		end
 	end
@@ -735,10 +765,15 @@ function QG.GetChainInstanceKind(questID, quest)
 		local nextQuest = INFO[nextID]
 		local kind = MapUtils:GetQuestInstanceKind(nextID, nextQuest, true)
 		if kind == 2 then
-			best, bestID = 2, nextID
-			break
-		elseif kind == 1 and best == 0 then
-			best, bestID = 1, nextID
+			if best ~= 2 or (MapUtils:GetQuestInstanceName(bestID) == nil and MapUtils:GetQuestInstanceName(nextID, nextQuest) ~= nil) then
+				best, bestID = 2, nextID
+			end
+
+			if MapUtils:GetQuestInstanceName(bestID) ~= nil then break end
+		elseif kind == 1 then
+			if best == 0 or (best == 1 and MapUtils:GetQuestInstanceName(bestID) == nil and MapUtils:GetQuestInstanceName(nextID, nextQuest) ~= nil) then
+				best, bestID = 1, nextID
+			end
 		end
 
 		nextID = nextQuest[18]
@@ -892,36 +927,39 @@ function QG.AddQuestDetails(questID, quest)
 	end
 end
 
+function QG.FormatQuestLine(questID, quest, indent)
+	local level = QG.GetLevel(quest)
+	local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
+	local title, titleColor = QG.GetColoredTitle(questID, quest)
+	local repeatable = quest and QG.IsRepeatable(questID, quest)
+	local levelLabel = titleColor and format("%s[|r%d%s]|r", titleColor, level, titleColor) or format("[%d]", level)
+	local tag = ""
+	local instanceKind = MapUtils:GetQuestInstanceKind(questID, quest, true)
+	if instanceKind then
+		tag = " |cff9d9d9d(" .. QG.InstanceTag(MapUtils:Trans(INSTANCE_TAGS[instanceKind]), questID) .. ")|r"
+	else
+		local chainKind, chainQuestID = QG.GetChainInstanceKind(questID, quest)
+		if chainKind > 0 then
+			local preColor = chainKind == 2 and MapUtils.QUEST_RAID_COLOR or MapUtils.QUEST_DUNGEON_COLOR
+			tag = " " .. preColor .. "(" .. QG.InstanceTag(MapUtils:Trans(PREQUEST_TAGS[chainKind]), chainQuestID) .. ")|r"
+		end
+	end
+	if QG.IsPvP(questID, quest) then tag = tag .. " |cff9d9d9d(" .. MapUtils:Trans("LID_QUESTTAGPVP") .. ")|r" end
+	local category = quest[5] or (repeatable and 3)
+	if category then tag = tag .. " |cff9d9d9d(" .. MapUtils:Trans(CATEGORY_TAGS[category]) .. ")|r" end
+	local r, g, b = 1, 1, 1
+	if color then r, g, b = color.r, color.g, color.b end
+
+	return format("%s%s %s%s", indent or QG.INDENT, levelLabel, title, tag), r, g, b
+end
+
 function QG.AddQuestLines(quests)
 	local details = IsShiftKeyDown()
 	for index, questID in ipairs(quests) do
 		local quest = INFO[questID]
-		local level = QG.GetLevel(quest)
-		local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
-		local title, titleColor = QG.GetColoredTitle(questID, quest)
-		local repeatable = quest and QG.IsRepeatable(questID, quest)
-		local levelLabel = titleColor and format("%s[|r%d%s]|r", titleColor, level, titleColor) or format("[%d]", level)
-		local tag = ""
-		local instanceKind = MapUtils:GetQuestInstanceKind(questID, quest, true)
-		if instanceKind then
-			tag = " |cff9d9d9d(" .. QG.InstanceTag(MapUtils:Trans(INSTANCE_TAGS[instanceKind]), questID) .. ")|r"
-		else
-			local chainKind, chainQuestID = QG.GetChainInstanceKind(questID, quest)
-			if chainKind > 0 then
-				local preColor = chainKind == 2 and MapUtils.QUEST_RAID_COLOR or MapUtils.QUEST_DUNGEON_COLOR
-				tag = " " .. preColor .. "(" .. QG.InstanceTag(MapUtils:Trans(PREQUEST_TAGS[chainKind]), chainQuestID) .. ")|r"
-			end
-		end
-		if QG.IsPvP(questID, quest) then tag = tag .. " |cff9d9d9d(" .. MapUtils:Trans("LID_QUESTTAGPVP") .. ")|r" end
-		local category = quest[5] or (repeatable and 3)
-		if category then tag = tag .. " |cff9d9d9d(" .. MapUtils:Trans(CATEGORY_TAGS[category]) .. ")|r" end
 		if details and index > 1 then GameTooltip:AddLine(" ") end
-		if color then
-			GameTooltip:AddLine(format("%s%s %s%s", QG.INDENT, levelLabel, title, tag), color.r, color.g, color.b, true)
-		else
-			GameTooltip:AddLine(format("%s%s %s%s", QG.INDENT, levelLabel, title, tag), 1, 1, 1, true)
-		end
-
+		local line, r, g, b = QG.FormatQuestLine(questID, quest, QG.INDENT)
+		GameTooltip:AddLine(line, r, g, b, true)
 		if details then QG.AddQuestDetails(questID, quest) end
 	end
 
@@ -1683,6 +1721,7 @@ function MapUtils:RefreshQuestGivers()
 	QG.skillsDirty = true
 	QG.collectSignature = nil
 	QG.sourceGiversKey = nil
+	QG.minimapCacheKey = nil
 	lastCollect = 0
 	QG.HidePins()
 end
@@ -1710,6 +1749,7 @@ updater:SetScript(
 		if event == "QUEST_LOG_UPDATE" then
 			dirty = true
 			QG.logDirty = true
+			QG.minimapCacheKey = nil
 			QG.ScheduleWarm()
 
 			return
@@ -1719,6 +1759,7 @@ updater:SetScript(
 			dirty = true
 			QG.stale = true
 			QG.staleBy = event
+			QG.minimapCacheKey = nil
 			if event == "QUEST_TURNED_IN" then QG.logDirty = true end
 			if event == "SKILL_LINES_CHANGED" or event == "LEARNED_SPELL_IN_TAB" or event == "PLAYER_LEVEL_UP" then QG.skillsDirty = true end
 			QG.ScheduleWarm()
@@ -1750,4 +1791,453 @@ WorldMapFrame:HookScript(
 )
 
 WorldMapFrame:HookScript("OnHide", QG.HidePins)
+
+function QG.CleanMinimapLine(text)
+	if type(text) ~= "string" or MapUtils:IsSecret(text) then return nil end
+	local clean = string.gsub(text, "|T.-|t", "")
+	clean = string.gsub(clean, "|A.-|a", "")
+	clean = string.gsub(clean, "|c%x%x%x%x%x%x%x%x", "")
+	clean = string.gsub(clean, "|r", "")
+	clean = string.match(clean, "^%s*(.-)%s*$") or ""
+	if clean == "" then return nil end
+
+	return clean
+end
+
+function QG.SplitLines(str)
+	local out = {}
+	local start = 1
+	while true do
+		local pos = string.find(str, "\n", start, true)
+		if pos == nil then
+			tinsert(out, string.sub(str, start))
+			break
+		end
+
+		tinsert(out, string.sub(str, start, pos - 1))
+		start = pos + 1
+	end
+
+	return out
+end
+
+function QG.GetMinimapSearchMaps()
+	local maps = {}
+	local seen = {}
+	local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+	local steps = 0
+	while mapID ~= nil and mapID > 0 and not MapUtils:IsSecret(mapID) and not seen[mapID] and steps < 5 do
+		seen[mapID] = true
+		steps = steps + 1
+		if GIVERS[mapID] ~= nil then tinsert(maps, mapID) end
+		local info = C_Map.GetMapInfo and C_Map.GetMapInfo(mapID)
+		if info == nil or info.mapType == nil or (Enum and Enum.UIMapType and info.mapType <= Enum.UIMapType.Zone) then break end
+		mapID = info.parentMapID
+	end
+
+	return maps
+end
+
+function QG.AddMinimapGiverQuests(cache, seenMap, name, quests)
+	if type(name) ~= "string" or name == "" then return end
+	local key = string.lower(name)
+	local list = cache[key]
+	if list == nil then
+		list = {}
+		cache[key] = list
+		seenMap[key] = {}
+	end
+
+	QG.MergeUnique(list, seenMap[key], quests)
+end
+
+function QG.GetMinimapGiverLookup()
+	QG.ReadLog()
+	QG.ReadSkills()
+	QG.ReadPlayer()
+	local available = QG.GetAvailableCache()
+	local maps = QG.GetMinimapSearchMaps()
+	local key = (QG.availableKey or "") .. ":" .. table.concat(maps, ",")
+	local now = GetTime()
+	if QG.minimapCache ~= nil and QG.minimapCacheKey == key and (not QG.minimapHasUnresolved or now - (QG.minimapCacheTime or 0) < 2) then return QG.minimapCache end
+	local cache = {}
+	local seenMap = {}
+	local unresolved = false
+	for _, mapID in ipairs(maps) do
+		local active = QG.BuildSourceGivers(mapID, available, true, false)
+		for _, item in ipairs(active) do
+			local giver, quests = item[1], item[2]
+			if quests ~= nil and (giver[6] == nil or giver[6] == QG.KIND_OBJECT) then
+				QG.AddMinimapGiverQuests(cache, seenMap, giver[1], quests)
+				if giver[11] ~= nil then
+					local localName = QG.LocalName(giver[11], giver[1])
+					if QG.localNames[giver[11]] == nil then unresolved = true end
+					if localName ~= giver[1] then QG.AddMinimapGiverQuests(cache, seenMap, localName, quests) end
+				end
+			end
+		end
+	end
+
+	QG.minimapCache = cache
+	QG.minimapCacheKey = key
+	QG.minimapHasUnresolved = unresolved
+	QG.minimapCacheTime = now
+
+	return cache
+end
+
+function QG.GetMinimapTooltipSignature(tooltip, prefix, numLines)
+	local parts = {}
+	local hasSecret = false
+	for index = 1, numLines do
+		local fs = _G[prefix .. "TextLeft" .. index]
+		local text = fs ~= nil and fs:GetText() or nil
+		if MapUtils:IsSecret(text) then
+			hasSecret = true
+		elseif type(text) == "string" then
+			tinsert(parts, text)
+		end
+	end
+
+	return table.concat(parts, "\0"), hasSecret
+end
+
+function QG.GetMinimapViewYards()
+	if C_Minimap ~= nil and C_Minimap.GetViewRadius ~= nil then
+		local radius = C_Minimap.GetViewRadius()
+		if type(radius) == "number" and not MapUtils:IsSecret(radius) and radius > 0 then return radius * 2 end
+	end
+
+	if MapUtils.GetMinimapYards ~= nil then return MapUtils:GetMinimapYards() end
+
+	return nil
+end
+
+function QG.GetMinimapCursorMapPos()
+	local maps = QG.GetMinimapSearchMaps()
+	local mapID = maps[1]
+	if mapID == nil then return nil end
+	local mapYards = QG.GetMapYards(mapID)
+	local pos = mapYards and C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(mapID, "player")
+	if pos == nil then return nil end
+	local px, py = pos:GetXY()
+	if px == nil or py == nil or MapUtils:IsSecret(px) or MapUtils:IsSecret(py) then return nil end
+	local viewYards = QG.GetMinimapViewYards()
+	local width = Minimap:GetWidth()
+	local centerX, centerY = Minimap:GetCenter()
+	local scale = Minimap:GetEffectiveScale()
+	if viewYards == nil or viewYards <= 0 or width == nil or width <= 0 or centerX == nil or centerY == nil or scale == nil or scale <= 0 then return nil end
+	local cursorX, cursorY = GetCursorPosition()
+	if cursorX == nil or cursorY == nil or MapUtils:IsSecret(cursorX) or MapUtils:IsSecret(cursorY) then return nil end
+	local offsetX = cursorX / scale - centerX
+	local offsetY = cursorY / scale - centerY
+	local unitsPerYard = width / viewYards
+	local a = offsetX / unitsPerYard
+	local b = offsetY / unitsPerYard
+	local facing = 0
+	if GetPlayerFacing ~= nil and ((C_CVar and C_CVar.GetCVarBool and C_CVar.GetCVarBool("rotateMinimap")) or (GetCVar and GetCVar("rotateMinimap") == "1")) then
+		local f = GetPlayerFacing()
+		if type(f) == "number" and not MapUtils:IsSecret(f) then facing = f end
+	end
+
+	local cosF = math.cos(facing)
+	local sinF = math.sin(facing)
+	local dx = sinF * a + cosF * b
+	local dy = sinF * b - cosF * a
+	local cx = px - dy / mapYards[1]
+	local cy = py - dx / mapYards[2]
+	if cx < 0 or cx > 1 or cy < 0 or cy > 1 then return nil end
+
+	return mapID, cx, cy, mapYards[1], mapYards[2], unitsPerYard, cursorX, cursorY
+end
+
+function QG.FindMinimapAtCursor(mapID, cx, cy, mapW, mapH, unitsPerYard)
+	QG.ReadLog()
+	QG.ReadSkills()
+	QG.ReadPlayer()
+	local hitPx = math.max(12, 6 * unitsPerYard)
+	local hitSq = hitPx * hitPx
+	local turnins = {}
+	local seenTurnins = {}
+	if C_QuestLog and C_QuestLog.GetQuestsOnMap and C_QuestLog.ReadyForTurnIn then
+		for _, poi in ipairs(C_QuestLog.GetQuestsOnMap(mapID) or {}) do
+			local qid = poi.questID
+			if qid and not seenTurnins[qid] and not MapUtils:IsSecret(qid) and C_QuestLog.ReadyForTurnIn(qid) and type(poi.x) == "number" and type(poi.y) == "number" then
+				local dx = (poi.x - cx) * mapW * unitsPerYard
+				local dy = (poi.y - cy) * mapH * unitsPerYard
+				local d2 = dx * dx + dy * dy
+				if d2 <= hitSq then
+					seenTurnins[qid] = true
+					tinsert(turnins, {["questID"] = qid, ["dist"] = d2})
+				end
+			end
+		end
+	end
+
+	local available = QG.GetAvailableCache()
+	local active = QG.BuildSourceGivers(mapID, available, true, false)
+	local giverQuests = {}
+	local seenGiverQuests = {}
+	for _, item in ipairs(active) do
+		local giver, quests = item[1], item[2]
+		if quests ~= nil and (giver[6] == nil or giver[6] == QG.KIND_OBJECT) then
+			local coords = giver[2]
+			for j = 1, #coords do
+				local coord = coords[j]
+				local gx = math.floor(coord / 1000) / 1000
+				local gy = (coord % 1000) / 1000
+				local dx = (gx - cx) * mapW * unitsPerYard
+				local dy = (gy - cy) * mapH * unitsPerYard
+				if dx * dx + dy * dy <= hitSq then
+					QG.MergeUnique(giverQuests, seenGiverQuests, quests)
+					break
+				end
+			end
+		end
+	end
+
+	for _, giver in ipairs(GIVERS[mapID] or {}) do
+		local ends = giver[5]
+		if ends ~= nil and (giver[6] == nil or giver[6] == QG.KIND_OBJECT) then
+			local hitDist = nil
+			local coords = giver[2]
+			for j = 1, #coords do
+				local coord = coords[j]
+				local dx = (math.floor(coord / 1000) / 1000 - cx) * mapW * unitsPerYard
+				local dy = ((coord % 1000) / 1000 - cy) * mapH * unitsPerYard
+				local d2 = dx * dx + dy * dy
+				if d2 <= hitSq and (hitDist == nil or d2 < hitDist) then hitDist = d2 end
+			end
+
+			if hitDist ~= nil then
+				for _, qid in ipairs(ends) do
+					if complete[qid] and not seenTurnins[qid] then
+						seenTurnins[qid] = true
+						tinsert(turnins, {["questID"] = qid, ["dist"] = hitDist})
+					end
+				end
+			end
+		end
+	end
+
+	if #turnins > 1 then table.sort(turnins, function(a, b) return a.dist < b.dist end) end
+
+	return turnins, giverQuests
+end
+
+function QG.EnhanceSecretMinimapTooltip(tooltip, prefix, numLines, skipShow)
+	local mapID, cx, cy, mapW, mapH, unitsPerYard, cursorX, cursorY = QG.GetMinimapCursorMapPos()
+	if mapID == nil then return end
+	QG.lastMinimapCursorX, QG.lastMinimapCursorY = cursorX, cursorY
+	local turnins, giverQuests = QG.FindMinimapAtCursor(mapID, cx, cy, mapW, mapH, unitsPerYard)
+	if #turnins == 0 and #giverQuests == 0 then
+		QG.minimapStamped = "none"
+		QG.minimapExpectedLines = numLines
+
+		return
+	end
+
+	QG.minimapBusy = true
+	if #giverQuests > 0 then
+		for _, questID in ipairs(giverQuests) do
+			local quest = INFO[questID]
+			if quest ~= nil then
+				local qLine, qr, qg, qb = QG.FormatQuestLine(questID, quest, QG.INDENT)
+				tooltip:AddLine(qLine, qr, qg, qb, true)
+			end
+		end
+
+		for _, item in ipairs(turnins) do
+			local formatted, qr, qg, qb = MapUtils:FormatQuestTitleWithLevel(item.questID)
+			tooltip:AddLine(formatted, qr, qg, qb)
+		end
+	else
+		local first = turnins[1]
+		local formatted, qr, qg, qb = MapUtils:FormatQuestTitleWithLevel(first.questID)
+		local fs = numLines == 1 and _G[prefix .. "TextLeft1"] or nil
+		if fs ~= nil and pcall(fs.SetText, fs, formatted) then
+			pcall(fs.SetTextColor, fs, qr, qg, qb)
+		else
+			tooltip:AddLine(formatted, qr, qg, qb)
+		end
+
+		for i = 2, #turnins do
+			local line, r, g, b = MapUtils:FormatQuestTitleWithLevel(turnins[i].questID)
+			tooltip:AddLine(line, r, g, b)
+		end
+	end
+
+	if not skipShow then tooltip:Show() end
+	QG.minimapStamped = "hit"
+	QG.minimapExpectedLines = tooltip:NumLines() or numLines
+	QG.minimapBusy = false
+end
+
+function QG.EnhanceMinimapTooltip(tooltip, skipShow)
+	if QG.minimapBusy or tooltip == nil or tooltip ~= GameTooltip or Minimap == nil then return end
+	if not MapUtils:IsModuleEnabled("QUESTS") then return end
+	local numLines = tooltip:NumLines()
+	if numLines == nil or numLines <= 0 then return end
+	local prefix = tooltip:GetName()
+	if prefix == nil then return end
+	local sig, hasSecret = QG.GetMinimapTooltipSignature(tooltip, prefix, numLines)
+	if hasSecret then
+		if QG.minimapStamped == "hit" and numLines >= (QG.minimapExpectedLines or 0) then return end
+		QG.EnhanceSecretMinimapTooltip(tooltip, prefix, numLines, skipShow)
+
+		return
+	end
+
+	if sig == "" or sig == QG.lastMinimapSig then return end
+	local rawItems = {}
+	local hasMultiPart = false
+	for index = 1, numLines do
+		local fs = _G[prefix .. "TextLeft" .. index]
+		local raw = fs ~= nil and fs:GetText() or nil
+		if type(raw) == "string" and not MapUtils:IsSecret(raw) then
+			local r, g, b = fs:GetTextColor()
+			local parts = QG.SplitLines(raw)
+			if #parts > 1 then hasMultiPart = true end
+			for _, part in ipairs(parts) do
+				tinsert(rawItems, {["text"] = part, ["r"] = r, ["g"] = g, ["b"] = b, ["clean"] = QG.CleanMinimapLine(part), ["lineIndex"] = index})
+			end
+		end
+	end
+
+	if #rawItems == 0 then return end
+	local giverLookup = QG.GetMinimapGiverLookup()
+	local outLines = {}
+	local changed = false
+	local insertedMid = false
+	local appendedAfterLast = nil
+	for index, item in ipairs(rawItems) do
+		local clean = item.clean
+		if clean ~= nil and string.find(clean, "^%[%d+%]") == nil then
+			local lower = string.lower(clean)
+			local logEntry = QG.logByTitle[lower]
+			local nextClean = rawItems[index + 1] and rawItems[index + 1].clean
+			local hasQuestsBelow = nextClean ~= nil and string.find(nextClean, "^%[%d+%]") ~= nil
+			local giverQuests = logEntry == nil and not hasQuestsBelow and giverLookup[lower] or nil
+			if logEntry ~= nil then
+				local formatted, qr, qg, qb = MapUtils:FormatQuestTitleWithLevel(logEntry.questID, logEntry.title, logEntry.level)
+				tinsert(outLines, {["text"] = formatted, ["r"] = qr, ["g"] = qg, ["b"] = qb, ["wrap"] = false, ["lineIndex"] = item.lineIndex, ["replaced"] = true})
+				changed = true
+			elseif giverQuests ~= nil and #giverQuests > 0 then
+				tinsert(outLines, {["text"] = item.text, ["r"] = item.r, ["g"] = item.g, ["b"] = item.b, ["wrap"] = false, ["lineIndex"] = item.lineIndex})
+				local added = {}
+				for _, questID in ipairs(giverQuests) do
+					local quest = INFO[questID]
+					if quest ~= nil then
+						local qLine, qr, qg, qb = QG.FormatQuestLine(questID, quest, QG.INDENT)
+						local entry = {["text"] = qLine, ["r"] = qr, ["g"] = qg, ["b"] = qb, ["wrap"] = true}
+						tinsert(outLines, entry)
+						tinsert(added, entry)
+						changed = true
+					end
+				end
+
+				if #added > 0 then
+					if index < #rawItems then
+						insertedMid = true
+					else
+						appendedAfterLast = added
+					end
+				end
+			else
+				tinsert(outLines, {["text"] = item.text, ["r"] = item.r, ["g"] = item.g, ["b"] = item.b, ["wrap"] = false, ["lineIndex"] = item.lineIndex})
+			end
+		else
+			tinsert(outLines, {["text"] = item.text, ["r"] = item.r, ["g"] = item.g, ["b"] = item.b, ["wrap"] = false, ["lineIndex"] = item.lineIndex})
+		end
+	end
+
+	if not changed or #outLines == 0 then
+		QG.lastMinimapSig = sig
+
+		return
+	end
+
+	QG.minimapBusy = true
+	if not hasMultiPart and not insertedMid then
+		for _, item in ipairs(outLines) do
+			if item.replaced and item.lineIndex ~= nil then
+				local fs = _G[prefix .. "TextLeft" .. item.lineIndex]
+				if fs ~= nil then
+					fs:SetText(item.text)
+					fs:SetTextColor(item.r, item.g, item.b)
+				end
+			end
+		end
+
+		if appendedAfterLast ~= nil then
+			for _, item in ipairs(appendedAfterLast) do
+				tooltip:AddLine(item.text, item.r, item.g, item.b, item.wrap)
+			end
+		end
+
+		if not skipShow then tooltip:Show() end
+	else
+		tooltip:ClearLines()
+		for i, item in ipairs(outLines) do
+			if i == 1 then
+				tooltip:SetText(item.text, item.r, item.g, item.b)
+			else
+				tooltip:AddLine(item.text, item.r, item.g, item.b, item.wrap)
+			end
+		end
+
+		if not skipShow then tooltip:Show() end
+	end
+
+	QG.lastMinimapSig = QG.GetMinimapTooltipSignature(tooltip, prefix, tooltip:NumLines() or 0)
+	QG.minimapBusy = false
+end
+
+function QG.ClearMinimapTooltipSig()
+	QG.lastMinimapSig = nil
+	QG.minimapStamped = nil
+	QG.minimapExpectedLines = 0
+	QG.lastMinimapCursorX = nil
+	QG.lastMinimapCursorY = nil
+end
+
+function QG.OnMinimapTooltipPostCall(tooltip)
+	QG.minimapStamped = nil
+	QG.minimapExpectedLines = 0
+	QG.EnhanceMinimapTooltip(tooltip, true)
+end
+
+function QG.OnMinimapTooltipHover(tooltip)
+	if QG.minimapBusy or tooltip ~= GameTooltip or Minimap == nil or not tooltip:IsShown() or not Minimap:IsMouseOver() then return end
+	local owner = tooltip:GetOwner()
+	if owner ~= Minimap and owner ~= UIParent then return end
+	if QG.minimapStamped == "none" then
+		local cx, cy = GetCursorPosition()
+		if cx ~= nil and cy ~= nil and QG.lastMinimapCursorX ~= nil and math.abs(cx - QG.lastMinimapCursorX) < 3 and math.abs(cy - QG.lastMinimapCursorY) < 3 then return end
+		QG.minimapStamped = nil
+	elseif QG.minimapStamped == "hit" and (tooltip:NumLines() or 0) < (QG.minimapExpectedLines or 0) then
+		QG.minimapStamped = nil
+	end
+
+	QG.EnhanceMinimapTooltip(tooltip, false)
+end
+
+if GameTooltip ~= nil then
+	if GameTooltip:HasScript("OnHide") then GameTooltip:HookScript("OnHide", QG.ClearMinimapTooltipSig) end
+	if GameTooltip:HasScript("OnTooltipCleared") then GameTooltip:HookScript("OnTooltipCleared", QG.ClearMinimapTooltipSig) end
+	if TooltipDataProcessor ~= nil and TooltipDataProcessor.AddTooltipPostCall ~= nil and Enum ~= nil and Enum.TooltipDataType ~= nil and Enum.TooltipDataType.MinimapMouseover ~= nil then
+		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.MinimapMouseover, QG.OnMinimapTooltipPostCall)
+	end
+
+	if GameTooltip.SetMinimapMouseover ~= nil then
+		hooksecurefunc(GameTooltip, "SetMinimapMouseover", MapUtils.Profile("questgivers minimap tooltip", function(tooltip)
+			QG.minimapStamped = nil
+			QG.EnhanceMinimapTooltip(tooltip, false)
+		end))
+	end
+
+	if GameTooltip:HasScript("OnShow") then GameTooltip:HookScript("OnShow", QG.OnMinimapTooltipHover) end
+	if GameTooltip:HasScript("OnUpdate") then GameTooltip:HookScript("OnUpdate", QG.OnMinimapTooltipHover) end
+end
+
 MapUtils.ProfileTable("QG", QG)
