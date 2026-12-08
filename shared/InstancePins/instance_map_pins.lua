@@ -109,6 +109,8 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.611, 0.440, 264773}, -- Bossman Toof
         {"boss", 0.623, 0.526, 259281}, -- War Handler Ashka
         {"boss", 0.683, 0.243, 258968}, -- Overlord Mugg
+        {"boss", 0.513, 0.382, 262716}, -- Kroog
+        {"item", 0.690, 0.500, 267137, hint = "Dropped by Tunk"}, -- Krol'dok Moulding
     },
     [3065] = { -- The Hall of Thanes
         {"entrance", 0.511, 0.948},

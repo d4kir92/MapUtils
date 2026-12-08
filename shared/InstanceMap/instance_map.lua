@@ -1157,10 +1157,12 @@ function D4:CreateInstanceMap(provider)
             else
                 GameTooltip:SetHyperlink("item:" .. row[4])
             end
+            if row.hint ~= nil and row.hint ~= "" then GameTooltip:AddLine(row.hint, 0.6, 0.9, 1, true) end
         elseif row[1] == "queststart" or row[1] == "questend" then
             GameTooltip:SetText(provider.getQuestName and provider.getQuestName(row) or row[5] or "")
             local text = provider.getQuestKindText and provider.getQuestKindText(row)
             if text then GameTooltip:AddLine(text, 1, 0.82, 0) end
+            if row.hint ~= nil and row.hint ~= "" then GameTooltip:AddLine(row.hint, 0.6, 0.9, 1, true) end
         elseif row[1] == "level" then
             local levelLabel = GetLabel(shownLevels, shownLevels[pin.level]) or ""
             local pairLabel = D4.GetInstanceLevelPairLabel ~= nil and D4:GetInstanceLevelPairLabel(row[2], row[3]) or nil
