@@ -1589,6 +1589,8 @@ function D4:CreateInstanceMap(provider)
             if row[1] == "queststart" or row[1] == "questend" then
                 local visible = provider.isQuestPinVisible ~= nil and provider.isQuestPinVisible(row) or provider.isQuestPinVisible == nil and D4:IsInstanceQuestPinVisible(row)
                 tinsert(questKey, visible and "1" or "0")
+            elseif row[1] == "item" and D4.IsInstanceItemQuestCompleted ~= nil then
+                tinsert(questKey, D4:IsInstanceItemQuestCompleted(row[4]) and "1" or "0")
             elseif row[1] == "boss" and provider.isBossKilled ~= nil then
                 tinsert(killedKey, provider.isBossKilled(row) and "1" or "0")
             end
@@ -1633,7 +1635,8 @@ function D4:CreateInstanceMap(provider)
             mapPinSet:Update(rows, pinArt, scale, project, artScale)
             if provider.getPinAlpha ~= nil then
                 for _, pin in ipairs(mapPinSet.pins) do
-                    if pin:IsShown() and pin.row ~= nil then pin:SetAlpha(provider.getPinAlpha(pin.row)) end
+                    local alpha = pin:IsShown() and pin.row ~= nil and provider.getPinAlpha(pin.row) or nil
+                    if alpha ~= nil then pin:SetAlpha(alpha) end
                 end
             end
         end

@@ -29,6 +29,121 @@ local QUEST_KINDS = {
     ["questend"] = true,
 }
 
+local ITEM_PIN_QUESTS = {
+    [5535] = {1049},
+    [5861] = {1160},
+    [267137] = {94973, 94980},
+    [267138] = {94973, 94980},
+    [268579] = {95189, 95204},
+    [270308] = {95775, 95787},
+    [270309] = {95775, 95787},
+    [270310] = {95775, 95787},
+    [270311] = {95775, 95787},
+    [275521] = {95189, 95204},
+    [280438] = {97288},
+}
+
+local startItemQuestMap = nil
+local function AddQuestCandidate(list, seen, questID)
+    if type(questID) ~= "number" or questID == 0 then return end
+    local id = math.abs(questID)
+    if id > 0 and not seen[id] then
+        seen[id] = true
+        tinsert(list, id)
+    end
+end
+
+local function GetQuestSideForItemPin(questID)
+    local sides = D4.QUESTSIDES
+    if type(sides) == "table" and sides[questID] ~= nil then return sides[questID] end
+    local info = D4.QUESTINFO and D4.QUESTINFO[questID]
+    if type(info) == "table" and info[4] ~= nil then return info[4] end
+
+    return nil
+end
+
+local function GetItemPinQuests(itemID)
+    if type(itemID) ~= "number" or itemID <= 0 then return nil end
+    local list, seen = {}, {}
+    local known = ITEM_PIN_QUESTS[itemID]
+    if known ~= nil then
+        for _, qid in ipairs(known) do
+            AddQuestCandidate(list, seen, qid)
+        end
+    end
+
+    if D4.QUESTSTARTITEMS ~= nil then
+        if startItemQuestMap == nil then
+            startItemQuestMap = {}
+            for qid, entry in pairs(D4.QUESTSTARTITEMS) do
+                local id = type(entry) == "table" and entry[1] or nil
+                if type(id) == "number" and id > 0 then
+                    local bucket = startItemQuestMap[id]
+                    if bucket == nil then
+                        bucket = {}
+                        startItemQuestMap[id] = bucket
+                    end
+
+                    tinsert(bucket, qid)
+                end
+            end
+        end
+
+        local fromStart = startItemQuestMap[itemID]
+        if fromStart ~= nil then
+            for _, qid in ipairs(fromStart) do
+                AddQuestCandidate(list, seen, qid)
+            end
+        end
+    end
+
+    local fromMapUtils = D4.QUESTITEMS and D4.QUESTITEMS[itemID]
+    if type(fromMapUtils) == "number" then
+        AddQuestCandidate(list, seen, fromMapUtils)
+    elseif type(fromMapUtils) == "table" then
+        for _, qid in ipairs(fromMapUtils) do
+            AddQuestCandidate(list, seen, qid)
+        end
+    end
+
+    if #list == 0 then return nil end
+
+    return list
+end
+
+function D4:IsInstanceItemQuestCompleted(itemID)
+    local quests = GetItemPinQuests(itemID)
+    if quests == nil then return false end
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local playerSide = faction == "Alliance" and 1 or faction == "Horde" and 2 or nil
+    local hasSideInfo = false
+    local matching = {}
+    for _, qid in ipairs(quests) do
+        local side = GetQuestSideForItemPin(qid)
+        if side == 1 or side == 2 then hasSideInfo = true end
+        if playerSide == nil or side == nil or side == 0 or side == 3 or side == playerSide then tinsert(matching, qid) end
+    end
+
+    if hasSideInfo and playerSide ~= nil then
+        if #matching == 0 then return false end
+        for _, qid in ipairs(matching) do
+            if not D4:IsInstanceQuestCompleted(qid) then return false end
+        end
+
+        return true
+    end
+
+    for _, qid in ipairs(quests) do
+        if D4:IsInstanceQuestCompleted(qid) then return true end
+    end
+
+    return false
+end
+
+function D4:GetInstanceItemPinAlpha(row)
+    return row ~= nil and row[1] == "item" and D4:IsInstanceItemQuestCompleted(row[4]) and 0.5 or 1
+end
+
 function D4:IsInstanceQuestCompleted(questID)
     if C_QuestLog ~= nil and C_QuestLog.IsQuestFlaggedCompleted ~= nil then return C_QuestLog.IsQuestFlaggedCompleted(questID) == true end
     if IsQuestFlaggedCompleted ~= nil then return IsQuestFlaggedCompleted(questID) == true end
@@ -833,6 +948,7 @@ function InstancePins:Update(rows, art, scale, project, artScale)
                 pin._d4PinScale = pinScale
                 pin:SetScale(pinScale)
                 StylePin(pin, row, options.media, killed)
+                pin:SetAlpha(D4:GetInstanceItemPinAlpha(row))
                 local ax = w * px / pinScale
                 local ay = -h * py / pinScale
                 pin._d4Ax = ax

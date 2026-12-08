@@ -61,7 +61,7 @@ if type(compendium) == "table" and compendium.ShowInstanceMap ~= nil then
 			end,
 			["getPinAlpha"] = function(row)
 				if row ~= nil and row.debugEntry ~= nil and MapUtils.GetDebugPinAlpha ~= nil then return MapUtils:GetDebugPinAlpha(row.debugEntry) end
-				return 1
+				return nil
 			end,
 			["getPatrolDebug"] = function()
 				if MapUtils.GetDebugPatrolState ~= nil then return MapUtils:GetDebugPatrolState() end

@@ -103,14 +103,14 @@ Addon.INSTANCEMAPPINS = {
     },
     [900002] = {
         {"entrance", 0.205, 0.807},
-        {"boss", 0.330, 0.700, 258966}, -- Slavecrusher Grox
-        {"boss", 0.397, 0.734, 258972}, -- Twilight Commander Zarmok
-        {"boss", 0.405, 0.576, 258964}, -- Nar'gurk <The Corruptor>
-        {"boss", 0.611, 0.440, 264773}, -- Bossman Toof
-        {"boss", 0.623, 0.526, 259281}, -- War Handler Ashka
-        {"boss", 0.683, 0.243, 258968}, -- Overlord Mugg
+        {"boss", 0.330, 0.690, 258966}, -- Slavecrusher Grox
+        {"boss", 0.407, 0.734, 258972}, -- Twilight Commander Zarmok
+        {"boss", 0.380, 0.564, 258964}, -- Nar'gurk <The Corruptor>
+        {"boss", 0.613, 0.440, 264773}, -- Bossman Toof
+        {"boss", 0.641, 0.511, 259281}, -- War Handler Ashka
+        {"boss", 0.689, 0.173, 258968}, -- Overlord Mugg
         {"boss", 0.513, 0.382, 262716}, -- Kroog
-        {"item", 0.690, 0.500, 267137, hint = "Dropped by Tunk"}, -- Krol'dok Moulding
+        {"item", 0.680, 0.484, 267137, hint = "Dropped by Tunk"}, -- Krol'dok Moulding
     },
     [3065] = { -- The Hall of Thanes
         {"entrance", 0.511, 0.948},
