@@ -5,7 +5,10 @@ local info = MapUtils.INSTANCEPININFO or {}
 local keys = info.keys or {}
 local raids = info.raids or {}
 local bosses = info.bosses or {}
+local bossSides = info.bossSides or {}
 local quests = info.quests or {}
+local playerFaction = UnitFactionGroup and UnitFactionGroup("player")
+local playerSide = playerFaction == "Alliance" and 1 or playerFaction == "Horde" and 2 or nil
 local function IsParked(x, y)
 	local column = (x - 0.05) / 0.075
 	local row = (y - 0.08) / 0.11
@@ -33,6 +36,7 @@ local function BuildRow(art, entry)
 	if kind == "boss" then
 		local boss = arg and bosses[arg]
 		if boss == nil then return nil end
+		if bossSides[arg] ~= nil and playerSide ~= nil and bossSides[arg] ~= playerSide then return nil end
 		if boss[5] ~= nil then MapUtils:AddName("deDE", boss[1], boss[5]) end
 		local row = {"boss", x, y, arg, boss[1], boss[2], boss[3], boss[4]}
 		if type(entry.path) == "table" and #entry.path >= 2 then

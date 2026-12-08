@@ -357,7 +357,6 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.258, 0.360, 7291},
         {"boss", 0.212, 0.248, 4854},
         {"boss", 0.360, 0.730, 7228},
-        {"boss", 0.474, 0.407, 4857}, -- Stone Keeper
         {"questend", 0.237, 0.271, 2339}, -- Find the Gems and Power Source
         {"questend", 0.533, 0.640, 2284}, -- Necklace Recovery, Take 2
         {"questend", 0.604, 0.939, 2339}, -- Find the Gems and Power Source
@@ -380,7 +379,6 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.334, 0.170, 7275},
         {"boss", 0.305, 0.400, 7273},
         {"boss", 0.440, 0.160, 220076}, -- Witch Doctor Zum'rah
-        {"boss", 0.210, 0.160, 7274}, -- Sandfury Executioner
     },
     [317] = { -- Stratholme - Crusader's Square
         {"entrance", 0.640, 0.880},
