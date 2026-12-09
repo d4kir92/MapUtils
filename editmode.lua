@@ -240,9 +240,16 @@ function EditMode.Save(element)
 		x = right
 	end
 
-	local vertical = cy < 0.5 and "BOTTOM" or "TOP"
-	local y = vertical == "BOTTOM" and bottom or top
-	EditMode.Set(element, "POINT", vertical .. (align == "CENTER" and "" or align))
+	local vertical = cy < 1 / 3 and "BOTTOM" or cy > 2 / 3 and "TOP" or ""
+	local y = (bottom + top) / 2
+	if vertical == "BOTTOM" then
+		y = bottom
+	elseif vertical == "TOP" then
+		y = top
+	end
+
+	local point = vertical .. (align == "CENTER" and "" or align)
+	EditMode.Set(element, "POINT", point == "" and "CENTER" or point)
 	EditMode.Set(element, "X", EditMode.Clamp(x / w, 0, 1))
 	EditMode.Set(element, "Y", EditMode.Clamp(y / h, 0, 1))
 end
@@ -818,6 +825,11 @@ function MapUtils:SetMapEditMode(active)
 
 	for _, element in ipairs(EditMode.elements) do
 		element.mover:SetShown(EditMode.active)
+		if not EditMode.active and EditMode.Get(element, "POINT", nil) ~= nil and element.frame:IsShown() then
+			EditMode.Save(element)
+			EditMode.Apply(element)
+		end
+
 		if element.OnEditMode ~= nil then element.OnEditMode(EditMode.active) end
 	end
 

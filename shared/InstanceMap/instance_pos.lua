@@ -4308,6 +4308,35 @@ local function CreateGroupListRow(list)
 	return row
 end
 
+local function GetGroupListSide(parent)
+	local top, bottom = parent:GetTop(), parent:GetBottom()
+	local screen = UIParent ~= nil and UIParent:GetHeight() or nil
+	if top == nil or bottom == nil or screen == nil or screen <= 0 then return "LEFT" end
+	local center = (top + bottom) * 0.5 * parent:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	if center >= screen * 2 / 3 then return "TOPLEFT" end
+	if center <= screen / 3 then return "BOTTOMLEFT" end
+	return "LEFT"
+end
+
+local function AnchorGroupList(list)
+	local parent = list:GetParent()
+	local side = GetGroupListSide(parent)
+	local pill = side == "BOTTOMLEFT" and parent.creditPill ~= nil and parent.creditPill:IsShown() and parent.creditPill or nil
+	local key = pill ~= nil and "PILL" or side
+	if list.anchorKey == key then return end
+	list.anchorKey = key
+	list:ClearAllPoints()
+	if pill ~= nil then
+		list:SetPoint("BOTTOMLEFT", pill, "TOPLEFT", -4, 4)
+	elseif side == "TOPLEFT" then
+		list:SetPoint("TOPLEFT", parent, "TOPLEFT", 6, -6)
+	elseif side == "BOTTOMLEFT" then
+		list:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 6, 6)
+	else
+		list:SetPoint("LEFT", parent, "LEFT", 6, 0)
+	end
+end
+
 local function UpdateGroupList(list, force)
 	if not ENABLED then
 		list:Hide()
@@ -4364,12 +4393,12 @@ local function UpdateGroupList(list, force)
 		list.rows[index]:SetWidth(width)
 	end
 	list:SetSize(width, count * 22 - 2)
+	AnchorGroupList(list)
 	list:Show()
 end
 
 function D4:CreateInstanceGroupList(parent, level, host)
 	local list = CreateFrame("Frame", nil, parent)
-	list:SetPoint("LEFT", parent, "LEFT", 6, 0)
 	list:SetSize(1, 1)
 	if level ~= nil then list:SetFrameLevel(level) end
 	list.host = host
