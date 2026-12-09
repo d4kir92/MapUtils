@@ -1572,7 +1572,7 @@ function MapUtils:InitSetting()
 
 			local nameplateLabel = nil
 			if owner then nameplateLabel = MapUtils:Trans("LID_QUESTNAMEPLATES") .. " |cffff8000(" .. MapUtils:Trans("LID_HANDLEDBYADDON", nil, owner) .. ")|r" end
-			local nameplates = AddCheckbox("QUESTNAMEPLATES", true, RefreshNameplates, nameplateLabel, "2026-12-03", "Interface\\Cursor\\Attack")
+			local nameplates = AddCheckbox("QUESTNAMEPLATES", false, RefreshNameplates, nameplateLabel, "2026-12-03", "Interface\\Cursor\\Attack")
 			AddTooltip(nameplates, "LID_QUESTNAMEPLATES", "LID_QUESTNAMEPLATESDESC")
 			if owner then maset:AddDependency(nameplates, function() return false end, 0) end
 			AddTooltip(RequiresNameplates(AddCheckbox("QUESTNAMEPLATETEXT", true, RefreshNameplates, nil, "2026-12-07")), "LID_QUESTNAMEPLATETEXT", "LID_QUESTNAMEPLATETEXTDESC")

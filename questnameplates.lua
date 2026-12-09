@@ -67,7 +67,7 @@ function MapUtils:GetQuestNameplatesOwner()
 end
 
 function QN.IsEnabled()
-	return MapUtils:IsModuleEnabled("QUESTS") and MapUtils:GetConfig("QUESTNAMEPLATES", true) == true and MapUtils:GetQuestNameplatesOwner() == nil
+	return MapUtils:IsModuleEnabled("QUESTS") and MapUtils:GetConfig("QUESTNAMEPLATES", false) == true and MapUtils:GetQuestNameplatesOwner() == nil
 end
 
 function QN.Clean(text)
