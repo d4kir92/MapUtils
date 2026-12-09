@@ -2334,6 +2334,7 @@ end
 function QG.OnMinimapTooltipPostCall(tooltip)
 	QG.minimapStamped = nil
 	QG.minimapExpectedLines = 0
+	QG.minimapPostCallDone = true
 	QG.EnhanceMinimapTooltip(tooltip, true)
 end
 
@@ -2361,6 +2362,13 @@ if GameTooltip ~= nil then
 
 	if GameTooltip.SetMinimapMouseover ~= nil then
 		hooksecurefunc(GameTooltip, "SetMinimapMouseover", MapUtils.Profile("questgivers minimap tooltip", function(tooltip)
+			if QG.minimapPostCallDone then
+				QG.minimapPostCallDone = nil
+				if tooltip:IsShown() then tooltip:Show() end
+
+				return
+			end
+
 			QG.minimapStamped = nil
 			QG.EnhanceMinimapTooltip(tooltip, false)
 		end))
