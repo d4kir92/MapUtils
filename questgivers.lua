@@ -1061,19 +1061,26 @@ function QG.AddQuestDetails(questID, quest)
 	if extra > 0 then GameTooltip:AddLine(format("%s+%d", QG.CHAIN_INDENT, extra), 0.6, 0.6, 0.6) end
 end
 
+function QG.FormatInstanceTags(questID, quest)
+	local instanceKind = MapUtils:GetQuestInstanceKind(questID, quest, true)
+	if instanceKind then return " |cff9d9d9d(" .. QG.InstanceTag(MapUtils:Trans(INSTANCE_TAGS[instanceKind]), questID) .. ")|r" .. QG.FormatPreQuestTags(questID, quest, instanceKind) end
+
+	return QG.FormatPreQuestTags(questID, quest, nil)
+end
+
+function QG.FormatTurnInLine(questID, fallbackTitle, fallbackLevel)
+	local formatted, r, g, b = MapUtils:FormatQuestTitleWithLevel(questID, fallbackTitle, fallbackLevel)
+
+	return formatted .. QG.FormatInstanceTags(questID, INFO[questID]), r, g, b
+end
+
 function QG.FormatQuestLine(questID, quest, indent)
 	local level = QG.GetLevel(quest)
 	local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
 	local title, titleColor = QG.GetColoredTitle(questID, quest)
 	local repeatable = quest and QG.IsRepeatable(questID, quest)
 	local levelLabel = titleColor and format("%s[|r%d%s]|r", titleColor, level, titleColor) or format("[%d]", level)
-	local tag = ""
-	local instanceKind = MapUtils:GetQuestInstanceKind(questID, quest, true)
-	if instanceKind then
-		tag = " |cff9d9d9d(" .. QG.InstanceTag(MapUtils:Trans(INSTANCE_TAGS[instanceKind]), questID) .. ")|r" .. QG.FormatPreQuestTags(questID, quest, instanceKind)
-	else
-		tag = QG.FormatPreQuestTags(questID, quest, nil)
-	end
+	local tag = QG.FormatInstanceTags(questID, quest)
 	if QG.IsPvP(questID, quest) then tag = tag .. " |cff9d9d9d(" .. MapUtils:Trans("LID_QUESTTAGPVP") .. ")|r" end
 	local category = quest[5] or (repeatable and 3)
 	if category then tag = tag .. " |cff9d9d9d(" .. MapUtils:Trans(CATEGORY_TAGS[category]) .. ")|r" end
@@ -2178,22 +2185,24 @@ function QG.EnhanceSecretMinimapTooltip(tooltip, prefix, numLines, skipShow)
 		end
 
 		for _, item in ipairs(turnins) do
-			local formatted, qr, qg, qb = MapUtils:FormatQuestTitleWithLevel(item.questID)
-			tooltip:AddLine(formatted, qr, qg, qb)
+			local formatted, qr, qg, qb = QG.FormatTurnInLine(item.questID)
+			tooltip:AddLine(QG.INDENT .. formatted, qr, qg, qb, true)
 		end
 	else
 		local first = turnins[1]
-		local formatted, qr, qg, qb = MapUtils:FormatQuestTitleWithLevel(first.questID)
+		local formatted, qr, qg, qb = QG.FormatTurnInLine(first.questID)
 		local fs = numLines == 1 and _G[prefix .. "TextLeft1"] or nil
+		local indent = QG.INDENT
 		if fs ~= nil and pcall(fs.SetText, fs, formatted) then
 			pcall(fs.SetTextColor, fs, qr, qg, qb)
+			indent = ""
 		else
-			tooltip:AddLine(formatted, qr, qg, qb)
+			tooltip:AddLine(indent .. formatted, qr, qg, qb, true)
 		end
 
 		for i = 2, #turnins do
-			local line, r, g, b = MapUtils:FormatQuestTitleWithLevel(turnins[i].questID)
-			tooltip:AddLine(line, r, g, b)
+			local line, r, g, b = QG.FormatTurnInLine(turnins[i].questID)
+			tooltip:AddLine(indent .. line, r, g, b, true)
 		end
 	end
 
@@ -2249,7 +2258,7 @@ function QG.EnhanceMinimapTooltip(tooltip, skipShow)
 			local hasQuestsBelow = nextClean ~= nil and string.find(nextClean, "^%[%d+%]") ~= nil
 			local giverQuests = logEntry == nil and not hasQuestsBelow and giverLookup[lower] or nil
 			if logEntry ~= nil then
-				local formatted, qr, qg, qb = MapUtils:FormatQuestTitleWithLevel(logEntry.questID, logEntry.title, logEntry.level)
+				local formatted, qr, qg, qb = QG.FormatTurnInLine(logEntry.questID, logEntry.title, logEntry.level)
 				tinsert(outLines, {["text"] = formatted, ["r"] = qr, ["g"] = qg, ["b"] = qb, ["wrap"] = false, ["lineIndex"] = item.lineIndex, ["replaced"] = true})
 				changed = true
 			elseif giverQuests ~= nil and #giverQuests > 0 then
