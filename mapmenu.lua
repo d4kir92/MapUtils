@@ -506,6 +506,11 @@ end
 
 function QuestMenu.IsGreyQuest(info)
 	if not QuestMenu.IsRealQuest(info) then return false end
+	if C_PlayerInfo ~= nil and C_PlayerInfo.GetContentDifficultyQuestForPlayer ~= nil and Enum ~= nil and Enum.RelativeContentDifficulty ~= nil and Enum.RelativeContentDifficulty.Trivial ~= nil then
+		local difficulty = C_PlayerInfo.GetContentDifficultyQuestForPlayer(info.questID)
+		if type(difficulty) == "number" and not MapUtils:IsSecret(difficulty) then return difficulty == Enum.RelativeContentDifficulty.Trivial end
+	end
+
 	local level = info.difficultyLevel or info.level
 	if type(level) == "number" and level > 0 and GetQuestDifficultyColor ~= nil and QuestDifficultyColors ~= nil and QuestDifficultyColors.trivial ~= nil then
 		return GetQuestDifficultyColor(level) == QuestDifficultyColors.trivial
