@@ -302,8 +302,77 @@ function Toggles.GetState(category, azeroth)
 	return Toggles.IsOn(category, azeroth)
 end
 
+function Toggles.GetLabel(category)
+	if category.external then return category.label end
+
+	return MapUtils:Trans(category.label)
+end
+
+function Toggles.FindExternalCategory(id)
+	for index, category in ipairs(Toggles.categories) do
+		if category.external and category.externalID == id then return category, index end
+	end
+
+	return nil, nil
+end
+
+function Toggles.SyncExternalCategory(target, ext)
+	target.key = ext.key
+	target.label = ext.label
+	target.default = ext.defaultZone
+	target.file = ext.icon
+	target.atlas = ext.atlas
+	target.available = ext.available
+	target.external = true
+	target.externalID = ext.id
+end
+
+function MapUtils:RegisterExternalPinToggle(ext)
+	if ext == nil then return end
+	local category = Toggles.FindExternalCategory(ext.id)
+	if category ~= nil then
+		Toggles.SyncExternalCategory(category, ext)
+		for _, button in ipairs(Toggles.buttons) do
+			if button.category == category then
+				button.iconKey = nil
+				Toggles.ApplyIcon(button)
+				break
+			end
+		end
+
+		Toggles.Layout()
+
+		return
+	end
+
+	category = {}
+	Toggles.SyncExternalCategory(category, ext)
+	tinsert(Toggles.categories, category)
+	if Toggles.content ~= nil then
+		tinsert(Toggles.buttons, Toggles.CreateButton(category))
+		Toggles.Layout()
+	end
+end
+
+function MapUtils:UnregisterExternalPinToggle(id)
+	local category, index = Toggles.FindExternalCategory(id)
+	if category == nil then return end
+	tremove(Toggles.categories, index)
+	for btnIndex, button in ipairs(Toggles.buttons) do
+		if button.category == category then
+			button:Hide()
+			tremove(Toggles.buttons, btnIndex)
+			break
+		end
+	end
+
+	Toggles.Layout()
+end
+
 function Toggles.RefreshCategory(category)
-	if category.shared then
+	if category.external then
+		if MapUtils.NotifyExternalPinChange ~= nil then MapUtils:NotifyExternalPinChange(category.externalID) end
+	elseif category.shared then
 		MapUtils:RefreshPins()
 		if MapUtils.RefreshInstanceMap ~= nil then MapUtils:RefreshInstanceMap() end
 	elseif category.sync then
@@ -340,7 +409,7 @@ end
 
 function Toggles.Set(category, azeroth, value)
 	Toggles.Apply(category, azeroth, value)
-	Notify.Show(Toggles.GetIconMarkup(category) .. MapUtils:Trans(category.label), azeroth, value)
+	Notify.Show(Toggles.GetIconMarkup(category) .. Toggles.GetLabel(category), azeroth, value)
 	Toggles.Refresh()
 end
 
@@ -373,7 +442,7 @@ function Toggles.GetFile(category)
 	local faction = UnitFactionGroup("player")
 	if category.factionFile ~= nil and category.factionFile[faction] ~= nil then return category.factionFile[faction] end
 
-	return category.file
+	return category.file or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
 function Toggles.GetIcon(category)
@@ -451,14 +520,14 @@ end
 function Toggles.GetMenuEntry(category)
 	if Toggles.IsZoneOnly(category) then
 		return {
-			["text"] = Toggles.GetIconMarkup(category) .. MapUtils:Trans(category.label),
+			["text"] = Toggles.GetIconMarkup(category) .. Toggles.GetLabel(category),
 			["checked"] = function() return Toggles.GetState(category, false) end,
 			["func"] = function() Toggles.Click(category, "LeftButton") end,
 		}
 	end
 
 	return {
-		["text"] = Toggles.GetIconMarkup(category) .. MapUtils:Trans(category.label),
+		["text"] = Toggles.GetIconMarkup(category) .. Toggles.GetLabel(category),
 		["dual"] = true,
 		["zone"] = function() return Toggles.GetState(category, false) end,
 		["azeroth"] = function() return Toggles.GetState(category, true) end,
@@ -537,7 +606,7 @@ end
 function Toggles.ShowTooltip(button)
 	local category = button.category
 	GameTooltip:SetOwner(button, "ANCHOR_LEFT")
-	GameTooltip:SetText(MapUtils:Trans(category.label))
+	GameTooltip:SetText(Toggles.GetLabel(category))
 	if category.all then
 		GameTooltip:AddDoubleLine(format("|cffffd100%s|r", MapUtils:Trans("LID_LEFTCLICK")), Toggles.GetStateText(Toggles.GetState(category, false)), 1, 1, 1)
 		GameTooltip:Show()
@@ -930,8 +999,18 @@ function Toggles.Create()
 
 	Toggles.collapseButton = Toggles.CreateCollapseButton()
 	Toggles.eyeButton = Toggles.CreateButton(Toggles.eye)
+	if MapUtils.GetExternalPinCategories ~= nil then
+		for _, ext in ipairs(MapUtils:GetExternalPinCategories()) do
+			if Toggles.FindExternalCategory(ext.id) == nil then
+				local category = {}
+				Toggles.SyncExternalCategory(category, ext)
+				tinsert(Toggles.categories, category)
+			end
+		end
+	end
+
 	for _, category in ipairs(Toggles.categories) do
-		if Toggles.IsAvailable(category) then tinsert(Toggles.buttons, Toggles.CreateButton(category)) end
+		if category.external or Toggles.IsAvailable(category) then tinsert(Toggles.buttons, Toggles.CreateButton(category)) end
 	end
 
 	MapUtils:RegisterMapEditElement(Toggles.element)

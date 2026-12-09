@@ -97,6 +97,10 @@ Settings are saved account-wide.
 
 MapUtils steps aside where other addons already handle a feature: MoveAny and similar addons move and scale the map, Leatrix Maps reveals unexplored areas, and Questie shows quest givers. AzerothCompendium shares dungeon map settings with MapUtils.
 
+## Addon API
+
+Other addons can register their own categories in the Map Icons menu, the toggle sidebar, and MapUtils' World Map / Minimap pin renderer via the global `MapUtilsAPI`. See [API.md](API.md) for the full reference and examples.
+
 ## Localization
 
 MapUtils includes translations for all World of Warcraft client locales:

@@ -62,6 +62,7 @@ data\cata\instances.lua
 data\mists\instances.lua
 core.lua
 pinvisibility.lua
+api.lua
 comm.lua
 pins.lua
 transports.lua

@@ -2694,6 +2694,13 @@ local function GetClickHints(pin)
 				MapUtils:Trans("LID_SHOWDESTMAP")
 			}
 		)
+	elseif entry.ext ~= nil and entry.ext.getClickHints ~= nil then
+		local ok, extra = pcall(entry.ext.getClickHints, entry, pin)
+		if ok and type(extra) == "table" then
+			for _, hint in ipairs(extra) do
+				if type(hint) == "table" and hint[1] ~= nil and hint[2] ~= nil then tinsert(hints, hint) end
+			end
+		end
 	end
 
 	return hints
@@ -2791,6 +2798,8 @@ function PinCache.AddTooltipLines(entry, mapID)
 		GameTooltip:AddLine(GetFlightDescription(), 0.6, 0.6, 0.6)
 		GameTooltip:AddLine(GetFlightStatus(entry))
 		if not entry.discoveryKnown then GameTooltip:AddLine(MapUtils:Trans("LID_FLIGHTUNKNOWNHINT"), 0.7, 0.7, 0.7, true) end
+	elseif entry.ext ~= nil and MapUtils.AddExternalPinTooltip ~= nil then
+		MapUtils:AddExternalPinTooltip(entry, mapID)
 	else
 		local name, description = GetPierLabel(entry, mapID or C_Map.GetBestMapForUnit("player"))
 		GameTooltip:AddLine(name, 1, 1, 1)
@@ -2857,6 +2866,12 @@ local function IsSameEntry(a, b)
 		local sa, sb = a.source or a, b.source or b
 
 		return sa.x == sb.x and sa.y == sb.y and (a.sourceMapID == nil or b.sourceMapID == nil or a.sourceMapID == b.sourceMapID)
+	end
+
+	if a.ext ~= nil then
+		if a.id ~= nil and b.id ~= nil then return a.id == b.id and a.sourceMapID == b.sourceMapID end
+
+		return a.x == b.x and a.y == b.y and a.sourceMapID == b.sourceMapID
 	end
 
 	return false
@@ -3039,6 +3054,10 @@ local function OnPinClick(pin, button)
 	elseif entry ~= nil and IsPinMouseOver(pin) then
 		if IsCovered() then
 			if button == "RightButton" then MapUtils:ToggleInstanceMap() end
+		elseif entry.ext ~= nil and entry.ext.onClick ~= nil and select(2, pcall(entry.ext.onClick, entry, button, pin)) == true then
+			UpdatePinStyle(pin)
+
+			return
 		elseif button == "LeftButton" and entry.source ~= nil then
 			ToggleWaypoint(entry.sourceMapID, entry.source, entry)
 		elseif button == "LeftButton" then
@@ -3601,13 +3620,15 @@ local function UpdateWorldPins()
 	local spiritHealersOn = MapUtils:IsForever() and MapUtils:IsPinShownOnMap("SPIRITHEALERWORLDMAPPINS", false)
 	local convergencesOn = MapUtils.ConvergencePinsEnabled ~= nil and MapUtils:ConvergencePinsEnabled(true)
 	local libraryBooksOn = MapUtils.LibraryBookPinsEnabled ~= nil and MapUtils:LibraryBookPinsEnabled()
+	local extVersion = MapUtils.GetExternalPinsVersion ~= nil and MapUtils:GetExternalPinsVersion() or 0
+	local extState = MapUtils.GetExternalWorldState ~= nil and MapUtils:GetExternalWorldState(mapID) or ""
 	if MapUtils:IsDebug() then
 		piersOn, dungeonsOn, flightsOn, meetingStonesOn, crossingsOn = true, true, true, true, true
 		spiritHealersOn = MapUtils:IsForever()
 		convergencesOn = MapUtils:IsForever()
 	end
 	local baseLevel = GetWorldPinLevel(child)
-	local sameState = mapID == worldMapID and piersOn == worldPiers and dungeonsOn == worldDungeons and flightsOn == worldFlights and meetingStonesOn == worldMeetingStones and crossingsOn == worldCrossings and spiritHealersOn == worldSpiritHealers and convergencesOn == worldConvergences and libraryBooksOn == PinCache.worldLibraryBooks
+	local sameState = mapID == worldMapID and piersOn == worldPiers and dungeonsOn == worldDungeons and flightsOn == worldFlights and meetingStonesOn == worldMeetingStones and crossingsOn == worldCrossings and spiritHealersOn == worldSpiritHealers and convergencesOn == worldConvergences and libraryBooksOn == PinCache.worldLibraryBooks and extVersion == PinCache.worldExtVersion and extState == PinCache.worldExtState
 	local w, h = child:GetWidth(), child:GetHeight()
 	if scale == nil or scale <= 0 or w <= 0 or h <= 0 then return end
 	local zoneShown = PinCache.ZoneShown()
@@ -3633,6 +3654,8 @@ local function UpdateWorldPins()
 	worldSpiritHealers = spiritHealersOn
 	worldConvergences = convergencesOn
 	PinCache.worldLibraryBooks = libraryBooksOn
+	PinCache.worldExtVersion = extVersion
+	PinCache.worldExtState = extState
 	wipe(worldPins)
 	if not sameState then
 		worldPinPool:ReleaseAll()
@@ -3648,6 +3671,12 @@ local function UpdateWorldPins()
 
 		if not PinCache.IsOneMapZone(mapID) then
 			for _, item in ipairs(PinCache.GetParentPins(mapID, dungeonsOn, true) or {}) do
+				tinsert(list, item)
+			end
+		end
+
+		if MapUtils.GetExternalWorldItems ~= nil then
+			for _, item in ipairs(MapUtils:GetExternalWorldItems(mapID) or {}) do
 				tinsert(list, item)
 			end
 		end
@@ -3860,8 +3889,12 @@ local function GetMinimapList(mapID, piersOn, dungeonsOn, flightsOn, meetingSton
 	local spiritHealersOn = MapUtils:IsForever() and (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("SPIRITHEALERS")) and MapUtils:GetConfig("SPIRITHEALERMINIMAPPINS", false) == true
 	local convergencesOn = MapUtils.ConvergencePinsEnabled ~= nil and MapUtils:ConvergencePinsEnabled(false)
 	local libraryBooksOn = MapUtils.LibraryBookPinsEnabled ~= nil and MapUtils:LibraryBookPinsEnabled(true)
-	if mapID == minimapMapID and piersOn == minimapPiers and dungeonsOn == minimapDungeons and flightsOn == minimapFlights and meetingStonesOn == minimapMeetingStones and spiritHealersOn == minimapSpiritHealers and convergencesOn == minimapConvergences and libraryBooksOn == PinCache.minimapLibraryBooks then return minimapList end
+	local extVersion = MapUtils.GetExternalPinsVersion ~= nil and MapUtils:GetExternalPinsVersion() or 0
+	local extState = MapUtils.GetExternalMinimapState ~= nil and MapUtils:GetExternalMinimapState() or ""
+	if mapID == minimapMapID and piersOn == minimapPiers and dungeonsOn == minimapDungeons and flightsOn == minimapFlights and meetingStonesOn == minimapMeetingStones and spiritHealersOn == minimapSpiritHealers and convergencesOn == minimapConvergences and libraryBooksOn == PinCache.minimapLibraryBooks and extVersion == PinCache.minimapExtVersion and extState == PinCache.minimapExtState then return minimapList end
 	PinCache.minimapLibraryBooks = libraryBooksOn
+	PinCache.minimapExtVersion = extVersion
+	PinCache.minimapExtState = extState
 	minimapMapID = mapID
 	minimapPiers = piersOn
 	minimapDungeons = dungeonsOn
@@ -3873,6 +3906,13 @@ local function GetMinimapList(mapID, piersOn, dungeonsOn, flightsOn, meetingSton
 	for _, item in ipairs(PinCache.GetParentPins(mapID, dungeonsOn, false) or {}) do
 		minimapList = minimapList or {}
 		tinsert(minimapList, item.entry)
+	end
+
+	if MapUtils.GetExternalMinimapPins ~= nil then
+		for _, entry in ipairs(MapUtils:GetExternalMinimapPins(mapID) or {}) do
+			minimapList = minimapList or {}
+			tinsert(minimapList, entry)
+		end
 	end
 
 	return minimapList
@@ -4203,6 +4243,10 @@ function MapUtils:RefreshPins()
 	minimapFlights = nil
 	minimapMeetingStones = nil
 	minimapList = nil
+	PinCache.worldExtVersion = nil
+	PinCache.worldExtState = nil
+	PinCache.minimapExtVersion = nil
+	PinCache.minimapExtState = nil
 	if worldPinPool ~= nil then worldPinPool:ReleaseAll() end
 	wipe(PinCache.worldByItem)
 	wipe(worldPins)
