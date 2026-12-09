@@ -1027,7 +1027,7 @@ function QG.CollectFollowUpLines(questID, headerIndent, itemIndent)
 		if nextQuest ~= nil then
 			if shown < 8 then
 				if shown == 0 then tinsert(lines, {["text"] = format("%s%s:", hIndent, MapUtils:Trans("LID_QUESTNEXT")), ["r"] = 1, ["g"] = 0.82, ["b"] = 0}) end
-				tinsert(lines, {["text"] = iIndent .. QG.GetColoredTitle(nextID, nextQuest), ["r"] = 0.75, ["g"] = 0.75, ["b"] = 0.75})
+				tinsert(lines, {["text"] = iIndent .. QG.GetColoredTitle(nextID, nextQuest) .. QG.FormatInstanceTags(nextID, nextQuest), ["r"] = 0.75, ["g"] = 0.75, ["b"] = 0.75})
 				shown = shown + 1
 			else
 				extra = extra + 1
@@ -1092,6 +1092,10 @@ function QG.FormatInstanceTags(questID, quest)
 	if instanceKind then return " |cff9d9d9d(" .. QG.InstanceTag(MapUtils:Trans(INSTANCE_TAGS[instanceKind]), questID) .. ")|r" .. QG.FormatPreQuestTags(questID, quest, instanceKind) end
 
 	return QG.FormatPreQuestTags(questID, quest, nil)
+end
+
+function MapUtils:FormatQuestTurnInLine(questID, fallbackTitle, fallbackLevel)
+	return QG.FormatTurnInLine(questID, fallbackTitle, fallbackLevel)
 end
 
 function QG.FormatTurnInLine(questID, fallbackTitle, fallbackLevel)
@@ -1300,7 +1304,7 @@ function QG.OnEnter(pin)
 
 			for _, questID in ipairs(entry.turnins) do
 				local quest = INFO[questID]
-				GameTooltip:AddLine(format("%s%s: %s", QG.INDENT, MapUtils:Trans("LID_QUESTTURNIN"), QG.GetColoredTitle(questID, quest)), 0.25, 1, 0.25, true)
+				GameTooltip:AddLine(format("%s%s: %s%s", QG.INDENT, MapUtils:Trans("LID_QUESTTURNIN"), QG.GetColoredTitle(questID, quest), QG.FormatInstanceTags(questID, quest)), 0.25, 1, 0.25, true)
 				QG.AddFollowUps(GameTooltip, questID, QG.INDENT, QG.CHAIN_INDENT)
 			end
 

@@ -685,7 +685,12 @@ local function CreatePin(canvas)
 		for index, item in ipairs(self.cluster) do
 			local entry = item.entry
 			if index > 1 then GameTooltip:AddLine(" ") end
-			local title, r, g, b = MapUtils:FormatQuestTitleWithLevel(entry.questID)
+			local title, r, g, b
+			if MapUtils.FormatQuestTurnInLine then
+				title, r, g, b = MapUtils:FormatQuestTurnInLine(entry.questID)
+			else
+				title, r, g, b = MapUtils:FormatQuestTitleWithLevel(entry.questID)
+			end
 			GameTooltip:AddLine(title, r, g, b)
 			GameTooltip:AddLine(entry.name or "", 1, 1, 1)
 			if MapUtils.AddQuestFollowUpLines then MapUtils:AddQuestFollowUpLines(GameTooltip, entry.questID, "", "  ") end
