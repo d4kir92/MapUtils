@@ -985,33 +985,9 @@ end
 QG.WRAP = 44
 QG.INDENT = "  "
 QG.CHAIN_INDENT = "     "
-function QG.AddQuestDetails(questID, quest)
-	if quest[20] then QG.AddWrapped(quest[20], QG.INDENT, 0.85, 0.85, 0.85) end
-	local rewards = {}
-	local xp = QG.GetXP(quest)
-	if xp > 0 then tinsert(rewards, format("%s %s", BreakUpLargeNumbers and BreakUpLargeNumbers(xp) or xp, MapUtils:Trans("LID_QUESTXP"))) end
-	local money = QG.GetMoney(questID)
-	if money > 0 and GetCoinTextureString then tinsert(rewards, GetCoinTextureString(money)) end
-	local fixedIcons = QG.FormatRewardIcons(quest[24])
-	local choiceIcons = QG.FormatRewardIcons(quest[25])
-	local itemRow = fixedIcons and choiceIcons and (fixedIcons .. "  |cff9d9d9d/|r  " .. choiceIcons) or fixedIcons or choiceIcons
-	if #rewards > 0 then
-		QG.AddWrapped(format("|cffffd100%s:|r %s", MapUtils:Trans("LID_QUESTREWARD"), table.concat(rewards, "  ")), QG.INDENT, 1, 1, 1)
-		if itemRow then GameTooltip:AddLine(QG.INDENT .. itemRow, 1, 1, 1) end
-	elseif itemRow then
-		GameTooltip:AddLine(format("%s|cffffd100%s:|r %s", QG.INDENT, MapUtils:Trans("LID_QUESTREWARD"), itemRow), 1, 1, 1)
-	end
-	local reputation = quest[21]
-	if type(reputation) == "table" then
-		local parts = {}
-		for i = 1, #reputation - 1, 2 do
-			local name = QG.GetFactionName(reputation[i])
-			if name then tinsert(parts, format("%+d %s", reputation[i + 1], name)) end
-		end
-
-		if #parts > 0 then QG.AddWrapped(format("|cffffd100%s:|r %s", MapUtils:Trans("LID_QUESTREPUTATION"), table.concat(parts, ", ")), QG.INDENT, 0.55, 0.65, 1) end
-	end
-
+function QG.CollectFollowUpLines(questID, headerIndent, itemIndent)
+	if questID == nil or INFO == nil then return nil end
+	if player.side == nil then QG.ReadPlayer() end
 	local queue = {}
 	local head = 1
 	local seen = {
@@ -1039,16 +1015,19 @@ function QG.AddQuestDetails(questID, quest)
 	end
 
 	EnqueueNext(questID)
+	local lines = {}
 	local shown = 0
 	local extra = 0
+	local hIndent = headerIndent or QG.INDENT
+	local iIndent = itemIndent or QG.CHAIN_INDENT
 	while head <= #queue do
 		local nextID = queue[head]
 		head = head + 1
 		local nextQuest = INFO[nextID]
 		if nextQuest ~= nil then
 			if shown < 8 then
-				if shown == 0 then GameTooltip:AddLine(format("%s%s:", QG.INDENT, MapUtils:Trans("LID_QUESTNEXT")), 1, 0.82, 0) end
-				GameTooltip:AddLine(QG.CHAIN_INDENT .. QG.GetColoredTitle(nextID, nextQuest), 0.75, 0.75, 0.75)
+				if shown == 0 then tinsert(lines, {["text"] = format("%s%s:", hIndent, MapUtils:Trans("LID_QUESTNEXT")), ["r"] = 1, ["g"] = 0.82, ["b"] = 0}) end
+				tinsert(lines, {["text"] = iIndent .. QG.GetColoredTitle(nextID, nextQuest), ["r"] = 0.75, ["g"] = 0.75, ["b"] = 0.75})
 				shown = shown + 1
 			else
 				extra = extra + 1
@@ -1058,7 +1037,54 @@ function QG.AddQuestDetails(questID, quest)
 		end
 	end
 
-	if extra > 0 then GameTooltip:AddLine(format("%s+%d", QG.CHAIN_INDENT, extra), 0.6, 0.6, 0.6) end
+	if extra > 0 then tinsert(lines, {["text"] = format("%s+%d", iIndent, extra), ["r"] = 0.6, ["g"] = 0.6, ["b"] = 0.6}) end
+
+	return #lines > 0 and lines or nil
+end
+
+function QG.AddFollowUps(tooltip, questID, headerIndent, itemIndent)
+	if tooltip == nil then return false end
+	local lines = QG.CollectFollowUpLines(questID, headerIndent, itemIndent)
+	if lines == nil then return false end
+	for _, line in ipairs(lines) do
+		tooltip:AddLine(line.text, line.r, line.g, line.b)
+	end
+
+	return true
+end
+
+function MapUtils:AddQuestFollowUpLines(tooltip, questID, headerIndent, itemIndent)
+	return QG.AddFollowUps(tooltip, questID, headerIndent, itemIndent)
+end
+
+function QG.AddQuestDetails(questID, quest)
+	if quest[20] then QG.AddWrapped(quest[20], QG.INDENT, 0.85, 0.85, 0.85) end
+	local rewards = {}
+	local xp = QG.GetXP(quest)
+	if xp > 0 then tinsert(rewards, format("%s %s", BreakUpLargeNumbers and BreakUpLargeNumbers(xp) or xp, MapUtils:Trans("LID_QUESTXP"))) end
+	local money = QG.GetMoney(questID)
+	if money > 0 and GetCoinTextureString then tinsert(rewards, GetCoinTextureString(money)) end
+	local fixedIcons = QG.FormatRewardIcons(quest[24])
+	local choiceIcons = QG.FormatRewardIcons(quest[25])
+	local itemRow = fixedIcons and choiceIcons and (fixedIcons .. "  |cff9d9d9d/|r  " .. choiceIcons) or fixedIcons or choiceIcons
+	if #rewards > 0 then
+		QG.AddWrapped(format("|cffffd100%s:|r %s", MapUtils:Trans("LID_QUESTREWARD"), table.concat(rewards, "  ")), QG.INDENT, 1, 1, 1)
+		if itemRow then GameTooltip:AddLine(QG.INDENT .. itemRow, 1, 1, 1) end
+	elseif itemRow then
+		GameTooltip:AddLine(format("%s|cffffd100%s:|r %s", QG.INDENT, MapUtils:Trans("LID_QUESTREWARD"), itemRow), 1, 1, 1)
+	end
+	local reputation = quest[21]
+	if type(reputation) == "table" then
+		local parts = {}
+		for i = 1, #reputation - 1, 2 do
+			local name = QG.GetFactionName(reputation[i])
+			if name then tinsert(parts, format("%+d %s", reputation[i + 1], name)) end
+		end
+
+		if #parts > 0 then QG.AddWrapped(format("|cffffd100%s:|r %s", MapUtils:Trans("LID_QUESTREPUTATION"), table.concat(parts, ", ")), QG.INDENT, 0.55, 0.65, 1) end
+	end
+
+	QG.AddFollowUps(GameTooltip, questID, QG.INDENT, QG.CHAIN_INDENT)
 end
 
 function QG.FormatInstanceTags(questID, quest)
@@ -1275,6 +1301,7 @@ function QG.OnEnter(pin)
 			for _, questID in ipairs(entry.turnins) do
 				local quest = INFO[questID]
 				GameTooltip:AddLine(format("%s%s: %s", QG.INDENT, MapUtils:Trans("LID_QUESTTURNIN"), QG.GetColoredTitle(questID, quest)), 0.25, 1, 0.25, true)
+				QG.AddFollowUps(GameTooltip, questID, QG.INDENT, QG.CHAIN_INDENT)
 			end
 
 			if QG.AddQuestLines(entry.quests) then hasQuests = true end
@@ -2187,6 +2214,7 @@ function QG.EnhanceSecretMinimapTooltip(tooltip, prefix, numLines, skipShow)
 		for _, item in ipairs(turnins) do
 			local formatted, qr, qg, qb = QG.FormatTurnInLine(item.questID)
 			tooltip:AddLine(QG.INDENT .. formatted, qr, qg, qb, true)
+			QG.AddFollowUps(tooltip, item.questID, QG.INDENT, QG.CHAIN_INDENT)
 		end
 	else
 		local first = turnins[1]
@@ -2199,10 +2227,12 @@ function QG.EnhanceSecretMinimapTooltip(tooltip, prefix, numLines, skipShow)
 		else
 			tooltip:AddLine(indent .. formatted, qr, qg, qb, true)
 		end
+		QG.AddFollowUps(tooltip, first.questID, indent, indent .. "   ")
 
 		for i = 2, #turnins do
 			local line, r, g, b = QG.FormatTurnInLine(turnins[i].questID)
 			tooltip:AddLine(indent .. line, r, g, b, true)
+			QG.AddFollowUps(tooltip, turnins[i].questID, indent, indent .. "   ")
 		end
 	end
 
@@ -2261,6 +2291,17 @@ function QG.EnhanceMinimapTooltip(tooltip, skipShow)
 				local formatted, qr, qg, qb = QG.FormatTurnInLine(logEntry.questID, logEntry.title, logEntry.level)
 				tinsert(outLines, {["text"] = formatted, ["r"] = qr, ["g"] = qg, ["b"] = qb, ["wrap"] = false, ["lineIndex"] = item.lineIndex, ["replaced"] = true})
 				changed = true
+				local followLines = logEntry.ready and QG.CollectFollowUpLines(logEntry.questID, "", QG.INDENT) or nil
+				if followLines ~= nil then
+					for _, fl in ipairs(followLines) do
+						tinsert(outLines, {["text"] = fl.text, ["r"] = fl.r, ["g"] = fl.g, ["b"] = fl.b, ["wrap"] = false})
+					end
+					if index < #rawItems then
+						insertedMid = true
+					else
+						appendedAfterLast = followLines
+					end
+				end
 			elseif giverQuests ~= nil and #giverQuests > 0 then
 				tinsert(outLines, {["text"] = item.text, ["r"] = item.r, ["g"] = item.g, ["b"] = item.b, ["wrap"] = false, ["lineIndex"] = item.lineIndex})
 				local added = {}
@@ -2385,6 +2426,16 @@ if GameTooltip ~= nil then
 
 	if GameTooltip:HasScript("OnShow") then GameTooltip:HookScript("OnShow", QG.OnMinimapTooltipHover) end
 	if GameTooltip:HasScript("OnUpdate") then GameTooltip:HookScript("OnUpdate", QG.OnMinimapTooltipHover) end
+end
+
+if EventRegistry ~= nil and EventRegistry.RegisterCallback ~= nil then
+	pcall(EventRegistry.RegisterCallback, EventRegistry, "MapCanvas.QuestPin.OnEnter", MapUtils.Profile("questgivers questpin tooltip", function(_, _, questID)
+		if not MapUtils:IsModuleEnabled("QUESTS") then return end
+		if GameTooltip == nil or not GameTooltip:IsShown() then return end
+		if type(questID) ~= "number" or MapUtils:IsSecret(questID) then return end
+		if C_QuestLog == nil or C_QuestLog.ReadyForTurnIn == nil or not C_QuestLog.ReadyForTurnIn(questID) then return end
+		if QG.AddFollowUps(GameTooltip, questID, "", QG.INDENT) then GameTooltip:Show() end
+	end), MapUtils)
 end
 
 MapUtils.ProfileTable("QG", QG)

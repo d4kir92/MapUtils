@@ -688,6 +688,7 @@ local function CreatePin(canvas)
 			local title, r, g, b = MapUtils:FormatQuestTitleWithLevel(entry.questID)
 			GameTooltip:AddLine(title, r, g, b)
 			GameTooltip:AddLine(entry.name or "", 1, 1, 1)
+			if MapUtils.AddQuestFollowUpLines then MapUtils:AddQuestFollowUpLines(GameTooltip, entry.questID, "", "  ") end
 		end
 		GameTooltip:Show()
 	end)
