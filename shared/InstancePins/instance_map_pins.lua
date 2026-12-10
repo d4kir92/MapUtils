@@ -361,9 +361,11 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.360, 0.730, 7228},
         {"questend", 0.237, 0.271, 2339}, -- Find the Gems and Power Source
         {"questend", 0.533, 0.640, 2284}, -- Necklace Recovery, Take 2
-        {"questend", 0.604, 0.939, 2339}, -- Find the Gems and Power Source
         {"queststart", 0.533, 0.640, 2318}, -- Translating the Journal
         {"boss", 0.289, 0.597, 7023}, -- Obsidian Sentinel
+        {"item", 0.220, 0.230, 7670}, -- Shattered Necklace Sapphire
+        {"item", 0.258, 0.308, 7669}, -- Shattered Necklace Ruby
+        {"item", 0.617, 0.935, 7671}, -- Shattered Necklace Topaz
     },
     [219] = { -- Zul'Farrak
         {"entrance", 0.566, 0.901},
@@ -543,6 +545,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.554, 0.506, 2748},
         {"questend", 0.500, 0.340, 2278}, -- The Platinum Discs
         {"queststart", 0.500, 0.340, 2278}, -- The Platinum Discs
+        {"item", 0.554, 0.456, 7672}, -- Shattered Necklace Power Source
     },
     [281] = { -- Maraudon - Zaetar's Grave
         {"level", 0.295, 0.040, 280, true},
