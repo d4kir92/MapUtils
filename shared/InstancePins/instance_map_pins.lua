@@ -381,7 +381,6 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.235, 0.183, 7796},
         {"boss", 0.334, 0.170, 7275},
         {"boss", 0.305, 0.400, 7273},
-        {"boss", 0.440, 0.160, 220076}, -- Witch Doctor Zum'rah
     },
     [317] = { -- Stratholme - Crusader's Square
         {"entrance", 0.640, 0.880},

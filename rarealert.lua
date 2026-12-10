@@ -286,7 +286,7 @@ end
 function RareAlert:Rescan()
 	if not self:IsOwner() then return end
 	for _, unit in ipairs(self.scanUnits) do
-		self:CheckUnit(unit)
+		if not self:RefreshShown(unit) then self:CheckUnit(unit) end
 	end
 
 	for key, entry in pairs(self.pending) do
@@ -616,14 +616,125 @@ function RareAlert:ApplyTargetMacros(frame, unit, name, names)
 end
 
 function RareAlert:SetDisplayName(frame, name, names)
-	local list = #names > 1
+	if name ~= nil then
+		frame.name:SetFontObject("GameFontHighlightLarge")
+		frame.name:SetWordWrap(false)
+		if frame.name.SetMaxLines then frame.name:SetMaxLines(1) end
+		if pcall(frame.name.SetText, frame.name, name) then return end
+	end
+
+	local list = type(names) == "table" and #names > 1
 	frame.name:SetFontObject(list and "GameFontHighlight" or "GameFontHighlightLarge")
 	frame.name:SetWordWrap(list)
 	if frame.name.SetMaxLines then frame.name:SetMaxLines(list and 2 or 1) end
 	if list then
 		frame.name:SetText(table.concat(names, ", "))
-	elseif not pcall(frame.name.SetText, frame.name, name) then
+	else
 		frame.name:SetText("")
+	end
+end
+
+function RareAlert:GetUnitPriority(unit)
+	if unit == "target" then return 3 end
+	if unit == "focus" or unit == "mouseover" then return 2 end
+	if type(unit) == "string" then return 1 end
+
+	return 0
+end
+
+function RareAlert:ApplyPortrait(frame, unit, boss, preserveExisting)
+	if boss and boss.model and SetPortraitTextureFromCreatureDisplayID and pcall(SetPortraitTextureFromCreatureDisplayID, frame.rarePortrait, boss.model) then
+		self.shownPortraitFixed = true
+		self.shownPortraitApplied = true
+		self.shownPortraitPriority = 4
+
+		return true
+	end
+
+	local priority = self:GetUnitPriority(unit)
+	if unit ~= nil and UnitExists(unit) and SetPortraitTexture and (not preserveExisting or not self.shownPortraitApplied or priority >= (self.shownPortraitPriority or 0)) then
+		local visible = UnitIsVisible == nil or UnitIsVisible(unit)
+		if (IsSecret(visible) or visible) and pcall(SetPortraitTexture, frame.rarePortrait, unit) then
+			self.shownPortraitApplied = true
+			self.shownPortraitPriority = priority
+			self.shownUnit = unit
+
+			return true
+		end
+	end
+
+	if not preserveExisting then
+		frame.rarePortrait:SetTexture(self.config.fallback)
+		self.shownPortraitApplied = false
+		self.shownPortraitPriority = 0
+	end
+
+	return false
+end
+
+function RareAlert:SchedulePortraitRetry(key)
+	if self.shownPortraitFixed or self.retryScheduled or C_Timer == nil or C_Timer.After == nil then return end
+	self.retryScheduled = true
+	C_Timer.After(0.25, function()
+		RareAlert.retryScheduled = nil
+		if RareAlert.shownKey == key and not RareAlert.shownPortraitFixed then RareAlert:RefreshShownFromScan() end
+	end)
+end
+
+function RareAlert:IsBossInCandidates(boss, candidates)
+	if type(boss) ~= "table" or type(candidates) ~= "table" then return false end
+	for _, candidate in ipairs(candidates) do
+		if candidate == boss then return true end
+		if boss.npcID ~= nil and candidate.npcID == boss.npcID then return true end
+	end
+
+	return false
+end
+
+function RareAlert:MatchesShown(key, info)
+	if self.shownKey == nil or key == nil then return false, false end
+	if key == self.shownKey then return true, false end
+	if type(self.shownKey) == "string" and strsub(self.shownKey, 1, 5) == "rare:" and type(info) == "table" and self:IsBossInCandidates(info.boss, self.shownCandidates) then return true, true end
+
+	return false, false
+end
+
+function RareAlert:RefreshShown(unit)
+	if self.shownKey == nil or self.frame == nil or not self.frame:IsShown() or unit == nil then return false end
+	local exists = UnitExists(unit)
+	if IsSecret(exists) or not exists then return false end
+	local dead = UnitIsDead(unit)
+	if IsSecret(dead) or dead then return false end
+	local key, info = self:IdentifyUnit(unit)
+	local matched, upgraded = self:MatchesShown(key, info)
+	if not matched then return false end
+	if upgraded then
+		self.shownKey = key
+		self.seen[key] = true
+		if info.boss then
+			self.shownBoss = info.boss
+			self.shownCandidates = nil
+			self.shownNames = {}
+		end
+	end
+
+	local boss = (info and info.boss) or self.shownBoss
+	if not self.shownPortraitFixed then self:ApplyPortrait(self.frame, unit, boss, self.shownPortraitApplied) end
+	local name = self:GetUnitName(unit, info or {})
+	if name ~= nil then self:SetDisplayName(self.frame, name, self.shownNames or {}) end
+	if upgraded and not self:InCombat() and name ~= nil then
+		local targetable = self:ApplyTargetMacros(self.frame, unit, name, self.shownNames or {})
+		self.frame.target:SetShown(targetable)
+		self.frame.mark:SetShown(targetable)
+	end
+
+	return true
+end
+
+function RareAlert:RefreshShownFromScan()
+	if self.shownKey == nil or self.frame == nil or not self.frame:IsShown() then return end
+	for _, unit in ipairs(self.scanUnits) do
+		if self:RefreshShown(unit) then return end
 	end
 end
 
@@ -633,7 +744,12 @@ function RareAlert:CheckDeath(unit)
 	if IsSecret(exists) or not exists then return end
 	local dead = UnitIsDead(unit)
 	if IsSecret(dead) or not dead then return end
-	if self:IdentifyUnit(unit) == self.shownKey then self:Hide() end
+	local key, info = self:IdentifyUnit(unit)
+	if self:MatchesShown(key, info) then
+		local shownKey = self.shownKey
+		self:Hide()
+		if type(shownKey) == "string" and strsub(shownKey, 1, 5) == "rare:" then self.seen[shownKey] = nil end
+	end
 end
 
 function RareAlert:Show(unit, name, boss, candidates, key)
@@ -642,14 +758,19 @@ function RareAlert:Show(unit, name, boss, candidates, key)
 	local names = self:GetCandidateNames(candidates)
 	if #names == 1 then names = {} end
 	self.shownKey = key
+	self.shownBoss = boss
+	self.shownCandidates = candidates
+	self.shownNames = names
+	self.shownUnit = unit
+	self.shownPortraitFixed = false
+	self.shownPortraitApplied = false
+	self.shownPortraitPriority = 0
 	frame.titleText:SetText(MapUtils:Trans("LID_RAREALERT"))
 	self:SetDisplayName(frame, name, names)
 	frame.target:SetText(MapUtils:Trans("LID_RARETARGET"))
 	self:ApplyDesign()
-	local applied = false
-	if boss and boss.model and SetPortraitTextureFromCreatureDisplayID then applied = pcall(SetPortraitTextureFromCreatureDisplayID, frame.rarePortrait, boss.model) end
-	if not applied and unit ~= nil and SetPortraitTexture then applied = pcall(SetPortraitTexture, frame.rarePortrait, unit) end
-	if not applied then frame.rarePortrait:SetTexture(self.config.fallback) end
+	self:ApplyPortrait(frame, unit, boss, false)
+	if not self.shownPortraitFixed then self:SchedulePortraitRetry(key) end
 	local targetable = self:ApplyTargetMacros(frame, unit, name, names)
 	frame.target:SetShown(targetable)
 	frame.mark:SetShown(targetable)
@@ -660,6 +781,13 @@ end
 function RareAlert:Hide()
 	if self.frame == nil then return end
 	self.shownKey = nil
+	self.shownBoss = nil
+	self.shownCandidates = nil
+	self.shownNames = nil
+	self.shownUnit = nil
+	self.shownPortraitFixed = false
+	self.shownPortraitApplied = false
+	self.shownPortraitPriority = 0
 	if self:InCombat() then
 		self.hideAfterCombat = true
 
@@ -701,6 +829,11 @@ function RareAlert:Test(mode)
 	self:Show(nil, sampleBoss and sampleBoss.name or "Rare Preview", sampleBoss, nil, "test")
 end
 
+function RareAlert:HandleUnit(unit)
+	self:CheckDeath(unit)
+	if not self:RefreshShown(unit) then self:CheckUnit(unit) end
+end
+
 function RareAlert:OnEvent(event, ...)
 	if not self:IsOwner() then
 		if self.frame ~= nil and self.frame:IsShown() then self:Hide() end
@@ -710,14 +843,17 @@ function RareAlert:OnEvent(event, ...)
 	if event == "UNIT_HEALTH" then
 		self:CheckDeath(...)
 	elseif event == "NAME_PLATE_UNIT_ADDED" then
-		self:CheckDeath(...)
-		self:CheckUnit(...)
+		self:HandleUnit(...)
 	elseif event == "UPDATE_MOUSEOVER_UNIT" then
-		self:CheckDeath("mouseover")
-		self:CheckUnit("mouseover")
+		self:HandleUnit("mouseover")
 	elseif event == "PLAYER_TARGET_CHANGED" then
-		self:CheckDeath("target")
-		self:CheckUnit("target")
+		self:HandleUnit("target")
+	elseif event == "PLAYER_FOCUS_CHANGED" then
+		self:HandleUnit("focus")
+	elseif event == "UNIT_PORTRAIT_UPDATE" or event == "UNIT_NAME_UPDATE" then
+		self:RefreshShown(...)
+	elseif event == "PORTRAITS_UPDATED" then
+		if self.shownKey ~= nil and not self.shownPortraitFixed then self:RefreshShownFromScan() end
 	elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
 		self.watch = nil
 		wipe(self.seen)
@@ -733,7 +869,7 @@ function RareAlert:OnEvent(event, ...)
 end
 
 RareAlert.eventFrame = CreateFrame("Frame")
-for _, event in ipairs({"UNIT_HEALTH", "NAME_PLATE_UNIT_ADDED", "UPDATE_MOUSEOVER_UNIT", "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED"}) do
+for _, event in ipairs({"UNIT_HEALTH", "NAME_PLATE_UNIT_ADDED", "UPDATE_MOUSEOVER_UNIT", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "UNIT_PORTRAIT_UPDATE", "PORTRAITS_UPDATED", "UNIT_NAME_UPDATE", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED"}) do
 	pcall(RareAlert.eventFrame.RegisterEvent, RareAlert.eventFrame, event)
 end
 
