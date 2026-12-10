@@ -582,7 +582,6 @@ Addon.INSTANCEPININFO = {
 		[2278] = {"The Platinum Discs"},
 		[2284] = {"Necklace Recovery, Take 2"},
 		[2318] = {"Translating the Journal", {2284}},
-		[2339] = {"Find the Gems and Power Source"},
 		[2841] = {"Rig Wars"},
 		[2904] = {"A Fine Mess"},
 		[2945] = {"Grime-Encrusted Ring"},

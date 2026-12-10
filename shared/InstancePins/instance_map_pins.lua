@@ -359,7 +359,6 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.258, 0.360, 7291},
         {"boss", 0.212, 0.248, 4854},
         {"boss", 0.360, 0.730, 7228},
-        {"questend", 0.237, 0.271, 2339}, -- Find the Gems and Power Source
         {"questend", 0.533, 0.640, 2284}, -- Necklace Recovery, Take 2
         {"queststart", 0.533, 0.640, 2318}, -- Translating the Journal
         {"boss", 0.289, 0.597, 7023}, -- Obsidian Sentinel
