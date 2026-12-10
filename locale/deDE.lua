@@ -302,6 +302,8 @@ MapUtils:AddTrans("deDE", "LID_QUESTNAMEPLATERIGHT", "Rechts der Namensplakette"
 MapUtils:AddTrans("deDE", "LID_QUESTNAMEPLATES", "Quest-Icons an Namensplaketten")
 MapUtils:AddTrans("deDE", "LID_QUESTNAMEPLATESDESC", "Zeigt ein Schwert neben der Namensplakette von Gegnern, die du für eine Quest noch töten musst, und einen Beutel bei Gegnern, die ein Item droppen, das du noch brauchst.")
 MapUtils:AddTrans("deDE", "LID_QUESTNAMEPLATESIZE", "Namensplaketten-Icon Größe")
+MapUtils:AddTrans("deDE", "LID_QUESTNAMEPLATESTARTERS", "Queststart-Drops an Namensplaketten")
+MapUtils:AddTrans("deDE", "LID_QUESTNAMEPLATESTARTERSDESC", "Zeigt ein Quest-Item-Symbol neben der Namensplakette von Gegnern, die einen Gegenstand droppen, der eine noch nicht angenommene oder abgeschlossene Quest startet.")
 MapUtils:AddTrans("deDE", "LID_QUESTNAMEPLATETEXT", "Fortschrittstext an Namensplaketten")
 MapUtils:AddTrans("deDE", "LID_QUESTNAMEPLATETEXTDESC", "Zeigt den Questfortschritt als Text (z. B. 3/8 oder 45%) über jedem Namensplaketten-Quest-Icon für deine eigenen Questziele.")
 MapUtils:AddTrans("deDE", "LID_QUESTNAMEPLATETOP", "Über der Namensplakette")

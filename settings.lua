@@ -1575,6 +1575,7 @@ function MapUtils:InitSetting()
 			local nameplates = AddCheckbox("QUESTNAMEPLATES", false, RefreshNameplates, nameplateLabel, "2026-12-03", "Interface\\Cursor\\Attack")
 			AddTooltip(nameplates, "LID_QUESTNAMEPLATES", "LID_QUESTNAMEPLATESDESC")
 			if owner then maset:AddDependency(nameplates, function() return false end, 0) end
+			AddTooltip(RequiresNameplates(AddCheckbox("QUESTNAMEPLATESTARTERS", true, RefreshNameplates, nil, "2026-12-10", "Interface\\AddOns\\MapUtils\\media\\quest_item_start")), "LID_QUESTNAMEPLATESTARTERS", "LID_QUESTNAMEPLATESTARTERSDESC")
 			AddTooltip(RequiresNameplates(AddCheckbox("QUESTNAMEPLATETEXT", true, RefreshNameplates, nil, "2026-12-07")), "LID_QUESTNAMEPLATETEXT", "LID_QUESTNAMEPLATETEXTDESC")
 			AddTooltip(RequiresNameplates(AddCheckbox("QUESTNAMEPLATEBAR", false, RefreshNameplates, nil, "2026-12-07")), "LID_QUESTNAMEPLATEBAR", "LID_QUESTNAMEPLATEBARDESC")
 			maset:AddDependency(

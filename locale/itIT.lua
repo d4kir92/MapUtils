@@ -302,6 +302,8 @@ MapUtils:AddTrans("itIT", "LID_QUESTNAMEPLATERIGHT", "A destra della barra del n
 MapUtils:AddTrans("itIT", "LID_QUESTNAMEPLATES", "Icone missione sulle barre del nome")
 MapUtils:AddTrans("itIT", "LID_QUESTNAMEPLATESDESC", "Mostra una spada accanto alla barra del nome delle creature che devi ancora uccidere per una missione e una borsa accanto a quelle che rilasciano un oggetto che ti serve ancora.")
 MapUtils:AddTrans("itIT", "LID_QUESTNAMEPLATESIZE", "Dimensione dell'icona sulla barra")
+MapUtils:AddTrans("itIT", "LID_QUESTNAMEPLATESTARTERS", "Oggetti di avvio missione sulle barre")
+MapUtils:AddTrans("itIT", "LID_QUESTNAMEPLATESTARTERSDESC", "Mostra un'icona di oggetto missione accanto alla barra del nome delle creature che rilasciano un oggetto che avvia una missione non ancora accettata o completata.")
 MapUtils:AddTrans("itIT", "LID_QUESTNAMEPLATETEXT", "Testo di progresso sulle barre del nome")
 MapUtils:AddTrans("itIT", "LID_QUESTNAMEPLATETEXTDESC", "Mostra il testo di progresso (ad esempio 3/8 o 45%) sopra ogni icona missione sulla barra del nome per i tuoi obiettivi.")
 MapUtils:AddTrans("itIT", "LID_QUESTNAMEPLATETOP", "Sopra la barra del nome")

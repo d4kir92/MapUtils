@@ -3,6 +3,13 @@ if C_NamePlate == nil or C_NamePlate.GetNamePlateForUnit == nil or MapUtils.QUES
 local NPCS = MapUtils.QUESTNPCS
 local KILL_ICON = "Interface\\Cursor\\Attack"
 local LOOT_ICON = "Interface\\AddOns\\MapUtils\\media\\nameplate_quest_loot"
+local STARTER_ICONS = {
+	[1] = "Interface\\AddOns\\MapUtils\\media\\quest_item_repeatable",
+	[2] = "Interface\\AddOns\\MapUtils\\media\\quest_item_start",
+	[3] = "Interface\\AddOns\\MapUtils\\media\\quest_item_pvp",
+	[4] = "Interface\\AddOns\\MapUtils\\media\\quest_item_dungeon",
+	[5] = "Interface\\AddOns\\MapUtils\\media\\quest_item_raid"
+}
 local DEFAULT_BAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
 
 local function BuildSubjectAffixes(template)
@@ -279,7 +286,7 @@ function QN.Need(objectives, questID, objType, name)
 	return 0
 end
 
-function QN.AddEntry(entries, seen, kind, level, progress, have, need, dedupeKey)
+function QN.AddEntry(entries, seen, kind, level, progress, have, need, dedupeKey, texture)
 	if dedupeKey ~= nil and seen[dedupeKey] ~= nil then
 		local existing = seen[dedupeKey]
 		if level > existing.level then existing.level = level end
@@ -288,6 +295,7 @@ function QN.AddEntry(entries, seen, kind, level, progress, have, need, dedupeKey
 			existing.have = have
 			existing.need = need
 		end
+		if existing.texture == nil and texture ~= nil then existing.texture = texture end
 
 		return
 	end
@@ -297,7 +305,8 @@ function QN.AddEntry(entries, seen, kind, level, progress, have, need, dedupeKey
 		["level"] = level,
 		["progress"] = progress,
 		["have"] = have,
-		["need"] = need
+		["need"] = need,
+		["texture"] = texture
 	}
 	tinsert(entries, entry)
 	if dedupeKey ~= nil then seen[dedupeKey] = entry end
@@ -362,6 +371,47 @@ function QN.FromData(npcID, unitName, entries, seen, tipMine)
 	end
 end
 
+function QN.HasItemInBags(itemID)
+	local getCount = C_Item and C_Item.GetItemCount or GetItemCount
+	if getCount == nil then return false end
+	local ok, count = pcall(getCount, itemID)
+
+	return ok and type(count) == "number" and not QN.IsSecret(count) and count > 0
+end
+
+function QN.StarterPriority(questID, quest)
+	local kind = MapUtils.GetQuestPinKind and MapUtils:GetQuestPinKind(questID, quest, true) or 0
+	if kind == 3 then return 5 end
+	if kind == 2 then return 4 end
+	if kind == 1 then return 3 end
+	local repeatable = false
+	if type(quest) == "table" and (quest[5] == 2 or quest[5] == 3 or math.floor(quest[23] or 0) % 2 == 1) then
+		repeatable = true
+	elseif C_QuestLog and C_QuestLog.IsRepeatableQuest and C_QuestLog.IsRepeatableQuest(questID) == true then
+		repeatable = true
+	end
+
+	return repeatable and 1 or 2
+end
+
+function QN.FromStarters(npcID, entries, seen)
+	if MapUtils:GetConfig("QUESTNAMEPLATESTARTERS", true) ~= true or MapUtils.GetUnitQuestStarters == nil then return end
+	local starters = MapUtils:GetUnitQuestStarters(npcID)
+	if starters == nil then return end
+	for _, group in ipairs(starters) do
+		if not QN.HasItemInBags(group.itemID) then
+			local best = 0
+			for _, q in ipairs(group.quests or {}) do
+				local priority = QN.StarterPriority(q.questID, q.quest)
+				if priority > best then best = priority end
+				if best == 5 then break end
+			end
+
+			if best > 0 then QN.AddEntry(entries, seen, "starter", 2, nil, nil, nil, "starter\0" .. tostring(group.itemID), STARTER_ICONS[best] or STARTER_ICONS[2]) end
+		end
+	end
+end
+
 function QN.OrderEntries(entries)
 	local ordered = {}
 	for _, entry in ipairs(entries) do
@@ -369,7 +419,11 @@ function QN.OrderEntries(entries)
 	end
 
 	for _, entry in ipairs(entries) do
-		if entry.kind ~= "kill" then tinsert(ordered, entry) end
+		if entry.kind == "loot" then tinsert(ordered, entry) end
+	end
+
+	for _, entry in ipairs(entries) do
+		if entry.kind ~= "kill" and entry.kind ~= "loot" then tinsert(ordered, entry) end
 	end
 
 	return ordered
@@ -489,7 +543,7 @@ function QN.Layout(container, plate, entries)
 	for index, entry in ipairs(entries) do
 		local slot = QN.GetSlot(container, index)
 		slot.bar:SetFrameLevel(baseLevel + 1)
-		slot.icon:SetTexture(entry.kind == "loot" and LOOT_ICON or KILL_ICON)
+		slot.icon:SetTexture(entry.texture or (entry.kind == "loot" and LOOT_ICON or KILL_ICON))
 		slot.icon:SetSize(size, size)
 		slot.icon:SetAlpha(entry.level == 2 and 1 or 0.5)
 		slot.icon:Show()
@@ -582,6 +636,7 @@ function QN.UpdateUnit(unit)
 			local name = QN.Plain(UnitName, unit)
 			name = type(name) == "string" and not QN.IsSecret(name) and string.lower(name) or nil
 			QN.FromData(npcID, name, entries, seen, tipMine)
+			QN.FromStarters(npcID, entries, seen)
 		end
 
 		entries = QN.OrderEntries(entries)
@@ -620,11 +675,12 @@ end
 
 function MapUtils:RefreshQuestNameplates()
 	QN.logDirty = true
+	if MapUtils.InvalidateQuestItemsLog then MapUtils:InvalidateQuestItemsLog() end
 	QN.ScheduleUpdate()
 end
 
 local frame = CreateFrame("Frame")
-for _, event in ipairs({"NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED", "PLAYER_ENTERING_WORLD", "GET_ITEM_INFO_RECEIVED", "UNIT_HEALTH", "GROUP_ROSTER_UPDATE"}) do
+for _, event in ipairs({"NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "UNIT_QUEST_LOG_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "GET_ITEM_INFO_RECEIVED", "UNIT_HEALTH", "GROUP_ROSTER_UPDATE"}) do
 	pcall(frame.RegisterEvent, frame, event)
 end
 

@@ -302,6 +302,8 @@ MapUtils:AddTrans("ptBR", "LID_QUESTNAMEPLATERIGHT", "À direita da placa de nom
 MapUtils:AddTrans("ptBR", "LID_QUESTNAMEPLATES", "Ícones de missão nas placas de nome")
 MapUtils:AddTrans("ptBR", "LID_QUESTNAMEPLATESDESC", "Mostra uma espada ao lado da placa de nome das criaturas que você ainda precisa matar para uma missão e uma bolsa ao lado das que soltam um item de que você ainda precisa.")
 MapUtils:AddTrans("ptBR", "LID_QUESTNAMEPLATESIZE", "Tamanho do ícone na placa")
+MapUtils:AddTrans("ptBR", "LID_QUESTNAMEPLATESTARTERS", "Itens de início de missão nas placas")
+MapUtils:AddTrans("ptBR", "LID_QUESTNAMEPLATESTARTERSDESC", "Mostra um ícone de item de missão ao lado da placa de criaturas que deixam cair um item que inicia uma missão ainda não aceita ou concluída.")
 MapUtils:AddTrans("ptBR", "LID_QUESTNAMEPLATETEXT", "Texto de progresso nas placas de nome")
 MapUtils:AddTrans("ptBR", "LID_QUESTNAMEPLATETEXTDESC", "Mostra o texto de progresso (por exemplo 3/8 ou 45%) acima de cada ícone de missão nas placas de nome para seus próprios objetivos.")
 MapUtils:AddTrans("ptBR", "LID_QUESTNAMEPLATETOP", "Acima da placa de nome")

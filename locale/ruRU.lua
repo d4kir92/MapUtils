@@ -302,6 +302,8 @@ MapUtils:AddTrans("ruRU", "LID_QUESTNAMEPLATERIGHT", "Справа от инди
 MapUtils:AddTrans("ruRU", "LID_QUESTNAMEPLATES", "Значки заданий на индикаторах здоровья")
 MapUtils:AddTrans("ruRU", "LID_QUESTNAMEPLATESDESC", "Показывает меч рядом с индикатором существ, которых ещё нужно убить для задания, и сумку рядом с существами, с которых падает ещё нужный предмет.")
 MapUtils:AddTrans("ruRU", "LID_QUESTNAMEPLATESIZE", "Размер значка на индикаторе")
+MapUtils:AddTrans("ruRU", "LID_QUESTNAMEPLATESTARTERS", "Предметы для заданий на индикаторах")
+MapUtils:AddTrans("ruRU", "LID_QUESTNAMEPLATESTARTERSDESC", "Показывает значок предмета задания рядом с индикатором существ, с которых падает предмет, начинающий еще не принятое и не выполненное задание.")
 MapUtils:AddTrans("ruRU", "LID_QUESTNAMEPLATETEXT", "Текст прогресса на индикаторах здоровья")
 MapUtils:AddTrans("ruRU", "LID_QUESTNAMEPLATETEXTDESC", "Показывает текст прогресса (например, 3/8 или 45%) над каждым значком задания на индикаторе здоровья для ваших целей.")
 MapUtils:AddTrans("ruRU", "LID_QUESTNAMEPLATETOP", "Над индикатором")

@@ -302,6 +302,8 @@ MapUtils:AddTrans("frFR", "LID_QUESTNAMEPLATERIGHT", "À droite de la barre de n
 MapUtils:AddTrans("frFR", "LID_QUESTNAMEPLATES", "Icônes de quête sur les barres de nom")
 MapUtils:AddTrans("frFR", "LID_QUESTNAMEPLATESDESC", "Affiche une épée à côté de la barre de nom des créatures que vous devez encore tuer pour une quête et un sac à côté de celles qui lâchent un objet dont vous avez encore besoin.")
 MapUtils:AddTrans("frFR", "LID_QUESTNAMEPLATESIZE", "Taille de l'icône de barre de nom")
+MapUtils:AddTrans("frFR", "LID_QUESTNAMEPLATESTARTERS", "Objets de départ de quête sur les barres")
+MapUtils:AddTrans("frFR", "LID_QUESTNAMEPLATESTARTERSDESC", "Affiche une icône d'objet de quête à côté de la barre de nom des créatures qui lâchent un objet lançant une quête que vous n'avez pas encore acceptée ou terminée.")
 MapUtils:AddTrans("frFR", "LID_QUESTNAMEPLATETEXT", "Texte de progression sur les barres de nom")
 MapUtils:AddTrans("frFR", "LID_QUESTNAMEPLATETEXTDESC", "Affiche le texte de progression (par exemple 3/8 ou 45%) au-dessus de chaque icône de quête sur les barres de nom pour vos propres objectifs.")
 MapUtils:AddTrans("frFR", "LID_QUESTNAMEPLATETOP", "Au-dessus de la barre de nom")

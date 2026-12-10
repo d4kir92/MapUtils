@@ -202,6 +202,16 @@ function QI.CollectUnitStarters(npcID)
 	return items
 end
 
+function MapUtils:InvalidateQuestItemsLog()
+	QI.dirty = true
+end
+
+function MapUtils:GetUnitQuestStarters(npcID)
+	if type(npcID) ~= "number" then return nil end
+
+	return QI.CollectUnitStarters(npcID)
+end
+
 function QI.ItemIDFromLink(link)
 	if type(link) ~= "string" or QI.IsSecret(link) then return nil end
 	local id = string.match(link, "item:(%d+)")
