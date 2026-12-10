@@ -1589,8 +1589,10 @@ function D4:CreateInstanceMap(provider)
             if row[1] == "queststart" or row[1] == "questend" then
                 local visible = provider.isQuestPinVisible ~= nil and provider.isQuestPinVisible(row) or provider.isQuestPinVisible == nil and D4:IsInstanceQuestPinVisible(row)
                 tinsert(questKey, visible and "1" or "0")
-            elseif row[1] == "item" and D4.IsInstanceItemQuestCompleted ~= nil then
-                tinsert(questKey, D4:IsInstanceItemQuestCompleted(row[4]) and "1" or "0")
+            elseif row[1] == "item" then
+                local done = D4.IsInstanceItemQuestCompleted ~= nil and D4:IsInstanceItemQuestCompleted(row[4])
+                local owned = D4.IsInstanceItemOwned ~= nil and D4:IsInstanceItemOwned(row[4])
+                tinsert(questKey, (done and "1" or "0") .. (owned and "1" or "0"))
             elseif row[1] == "boss" and provider.isBossKilled ~= nil then
                 tinsert(killedKey, provider.isBossKilled(row) and "1" or "0")
             end
