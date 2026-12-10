@@ -415,7 +415,7 @@ MapUtils:AddTrans("frFR", "LID_VESSELUNKNOWN", "%s : horaire inconnu (faites le 
 MapUtils:AddTrans("frFR", "LID_VESSELWORLDMAPPINS", "Afficher les bateaux, zeppelins et tram en mouvement sur la carte du monde")
 MapUtils:AddTrans("frFR", "LID_WAYPOINTDISTANCE", "Unité de distance du point de passage")
 MapUtils:AddTrans("frFR", "LID_WAYPOINTFADE", "Estomper le point de passage à proximité")
-MapUtils:AddTrans("frFR", "LID_WAYPOINTFADEDESC", "Rend le marqueur du point de passage transparent lorsque vous en êtes proche, et encore plus lorsque le curseur de la souris s'en approche.")
+MapUtils:AddTrans("frFR", "LID_WAYPOINTFADEDESC", "Rend le marqueur du point de passage transparent lorsque vous en êtes proche, le masque dans la zone d'objectif d'une quête suivie et l'estompe encore plus lorsque le curseur de la souris s'en approche.")
 MapUtils:AddTrans("frFR", "LID_WAYPOINTFADERADIUS", "Distance d'estompage : %d m")
 MapUtils:AddTrans("frFR", "LID_WAYPOINTPINICON", "Remplacer le repère 3D par l'icône du pin")
 MapUtils:AddTrans("frFR", "LID_WAYPOINTPINICONDESC", "Remplace le losange 3D de Blizzard par l'icône du pin MapUtils ou de la quête à rendre suivie.")

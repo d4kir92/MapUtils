@@ -415,7 +415,7 @@ MapUtils:AddTrans("enUS", "LID_VESSELUNKNOWN", "%s: timetable unknown (ride once
 MapUtils:AddTrans("enUS", "LID_VESSELWORLDMAPPINS", "Show moving boats, zeppelins & tram on the world map")
 MapUtils:AddTrans("enUS", "LID_WAYPOINTDISTANCE", "Waypoint distance unit")
 MapUtils:AddTrans("enUS", "LID_WAYPOINTFADE", "Fade the waypoint when close")
-MapUtils:AddTrans("enUS", "LID_WAYPOINTFADEDESC", "Makes the waypoint marker transparent when you are close to it, and even more transparent when your mouse cursor gets near it.")
+MapUtils:AddTrans("enUS", "LID_WAYPOINTFADEDESC", "Makes the waypoint marker transparent when you are close to it, hides it inside a tracked quest's objective area, and fades it further when your mouse cursor gets near it.")
 MapUtils:AddTrans("enUS", "LID_WAYPOINTFADERADIUS", "Fade distance: %d m")
 MapUtils:AddTrans("enUS", "LID_WAYPOINTPINICON", "Replace 3D waypoint with pin icon")
 MapUtils:AddTrans("enUS", "LID_WAYPOINTPINICONDESC", "Replaces Blizzard's 3D waypoint diamond with the icon of the tracked MapUtils pin or quest turn-in.")

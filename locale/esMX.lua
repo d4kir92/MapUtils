@@ -415,7 +415,7 @@ MapUtils:AddTrans("esMX", "LID_VESSELUNKNOWN", "%s: horario desconocido (viaja u
 MapUtils:AddTrans("esMX", "LID_VESSELWORLDMAPPINS", "Mostrar barcos, zepelines y tranvía en movimiento en el mapa del mundo")
 MapUtils:AddTrans("esMX", "LID_WAYPOINTDISTANCE", "Unidad de distancia del punto de ruta")
 MapUtils:AddTrans("esMX", "LID_WAYPOINTFADE", "Atenuar el punto de ruta al estar cerca")
-MapUtils:AddTrans("esMX", "LID_WAYPOINTFADEDESC", "Hace transparente el marcador del punto de ruta cuando estás cerca y aún más cuando el cursor del mouse se acerca.")
+MapUtils:AddTrans("esMX", "LID_WAYPOINTFADEDESC", "Hace transparente el marcador del punto de ruta cuando estás cerca, lo oculta dentro del área de objetivo de una misión seguida y lo desvanece aún más cuando el cursor del mouse se acerca.")
 MapUtils:AddTrans("esMX", "LID_WAYPOINTFADERADIUS", "Distancia de atenuación: %d m")
 MapUtils:AddTrans("esMX", "LID_WAYPOINTPINICON", "Reemplazar marcador 3D con icono de pin")
 MapUtils:AddTrans("esMX", "LID_WAYPOINTPINICONDESC", "Reemplaza el diamante 3D de Blizzard por el icono del pin de MapUtils o de entrega de misión seguido.")

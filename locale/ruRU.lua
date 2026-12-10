@@ -415,7 +415,7 @@ MapUtils:AddTrans("ruRU", "LID_VESSELUNKNOWN", "%s: расписание неи�
 MapUtils:AddTrans("ruRU", "LID_VESSELWORLDMAPPINS", "Показывать движущиеся корабли, дирижабли и трамвай на карте мира")
 MapUtils:AddTrans("ruRU", "LID_WAYPOINTDISTANCE", "Единица расстояния до метки")
 MapUtils:AddTrans("ruRU", "LID_WAYPOINTFADE", "Прозрачная путевая точка вблизи")
-MapUtils:AddTrans("ruRU", "LID_WAYPOINTFADEDESC", "Делает метку путевой точки прозрачной, когда вы рядом, и ещё прозрачнее, когда к ней приближается курсор мыши.")
+MapUtils:AddTrans("ruRU", "LID_WAYPOINTFADEDESC", "Делает метку путевой точки прозрачной, когда вы рядом, скрывает её в области цели отслеживаемого задания и делает ещё прозрачнее при приближении курсора мыши.")
 MapUtils:AddTrans("ruRU", "LID_WAYPOINTFADERADIUS", "Расстояние затухания: %d м")
 MapUtils:AddTrans("ruRU", "LID_WAYPOINTPINICON", "Заменять 3D-метку значком пина")
 MapUtils:AddTrans("ruRU", "LID_WAYPOINTPINICONDESC", "Заменяет 3D-ромб Blizzard значком отслеживаемого пина MapUtils или сдачи задания.")

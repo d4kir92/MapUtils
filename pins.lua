@@ -4899,6 +4899,142 @@ function MapUtils:ClearWaypointPinIcon()
 	if PinCache.waypointBadge ~= nil then PinCache.waypointBadge:Hide() end
 end
 
+function PinCache.HideQuestBlobProbe()
+	local probe = PinCache.questBlobProbe
+	if probe ~= nil then
+		if probe.DrawNone ~= nil then probe:DrawNone() end
+		if probe.IsShown ~= nil and probe:IsShown() then probe:Hide() end
+	end
+
+	PinCache.questBlobMapID = nil
+	PinCache.questBlobQuestID = nil
+end
+
+function PinCache.GetQuestBlobProbe()
+	if PinCache.questBlobProbe ~= nil then return PinCache.questBlobProbe end
+	if PinCache.questBlobProbeFailed then return nil end
+	if CreateFrame == nil or UIParent == nil then
+		PinCache.questBlobProbeFailed = true
+
+		return nil
+	end
+
+	local ok, probe = pcall(CreateFrame, "QuestPOIFrame", nil, UIParent)
+	if not ok or probe == nil or probe.SetMapID == nil or probe.DrawNone == nil or probe.DrawBlob == nil or probe.UpdateMouseOverTooltip == nil then
+		PinCache.questBlobProbeFailed = true
+
+		return nil
+	end
+
+	probe:SetSize(1002, 668)
+	probe:SetPoint("CENTER")
+	probe:SetFrameStrata("BACKGROUND")
+	if probe.EnableMouse ~= nil then probe:EnableMouse(false) end
+	if probe.SetMouseClickEnabled ~= nil then probe:SetMouseClickEnabled(false) end
+	if probe.SetMouseMotionEnabled ~= nil then probe:SetMouseMotionEnabled(false) end
+	if probe.SetFillAlpha ~= nil then probe:SetFillAlpha(0) end
+	if probe.SetBorderAlpha ~= nil then probe:SetBorderAlpha(0) end
+	PinCache.questBlobProbe = probe
+
+	return probe
+end
+
+function PinCache.IsPlayerInQuestObjectiveArea()
+	if PinCache.IsPlayerDeadOrTrackingCorpse() then
+		PinCache.HideQuestBlobProbe()
+
+		return false
+	end
+
+	if C_SuperTrack == nil or C_SuperTrack.GetSuperTrackedQuestID == nil or C_Map == nil or C_Map.GetBestMapForUnit == nil or C_Map.GetPlayerMapPosition == nil then
+		PinCache.HideQuestBlobProbe()
+
+		return false
+	end
+
+	if C_SuperTrack.GetHighestPrioritySuperTrackingType ~= nil and Enum ~= nil and Enum.SuperTrackingType ~= nil and Enum.SuperTrackingType.Quest ~= nil then
+		local top = C_SuperTrack.GetHighestPrioritySuperTrackingType()
+		if MapUtils:IsSecret(top) or top ~= Enum.SuperTrackingType.Quest then
+			PinCache.HideQuestBlobProbe()
+
+			return false
+		end
+	elseif MapUtils:IsWaypointTracked() then
+		PinCache.HideQuestBlobProbe()
+
+		return false
+	end
+
+	local questID = C_SuperTrack.GetSuperTrackedQuestID()
+	if type(questID) ~= "number" or questID <= 0 or MapUtils:IsSecret(questID) then
+		PinCache.HideQuestBlobProbe()
+
+		return false
+	end
+
+	if C_QuestLog ~= nil then
+		if C_QuestLog.ReadyForTurnIn ~= nil then
+			local ready = C_QuestLog.ReadyForTurnIn(questID)
+			if not MapUtils:IsSecret(ready) and ready == true then
+				PinCache.HideQuestBlobProbe()
+
+				return false
+			end
+		end
+
+		if C_QuestLog.IsComplete ~= nil then
+			local complete = C_QuestLog.IsComplete(questID)
+			if not MapUtils:IsSecret(complete) and complete == true then
+				PinCache.HideQuestBlobProbe()
+
+				return false
+			end
+		end
+	end
+
+	local mapID = C_Map.GetBestMapForUnit("player")
+	if type(mapID) ~= "number" or mapID <= 0 or MapUtils:IsSecret(mapID) then
+		PinCache.HideQuestBlobProbe()
+
+		return false
+	end
+
+	if C_Map.GetMapInfo ~= nil and Enum ~= nil and Enum.UIMapType ~= nil and Enum.UIMapType.Zone ~= nil then
+		local mapInfo = C_Map.GetMapInfo(mapID)
+		if mapInfo ~= nil and mapInfo.mapType ~= nil and mapInfo.mapType < Enum.UIMapType.Zone then
+			PinCache.HideQuestBlobProbe()
+
+			return false
+		end
+	end
+
+	local pos = C_Map.GetPlayerMapPosition(mapID, "player")
+	if pos == nil or pos.GetXY == nil then
+		PinCache.HideQuestBlobProbe()
+
+		return false
+	end
+
+	local x, y = pos:GetXY()
+	if type(x) ~= "number" or type(y) ~= "number" or MapUtils:IsSecret(x) or MapUtils:IsSecret(y) then return false end
+	local probe = PinCache.GetQuestBlobProbe()
+	if probe == nil then return false end
+	if probe.IsShown ~= nil and not probe:IsShown() then probe:Show() end
+	if PinCache.questBlobMapID ~= mapID or PinCache.questBlobQuestID ~= questID or PinCache.questBlobDirty then
+		probe:SetMapID(mapID)
+		probe:DrawNone()
+		probe:DrawBlob(questID, true)
+		PinCache.questBlobMapID = mapID
+		PinCache.questBlobQuestID = questID
+		PinCache.questBlobDirty = false
+	end
+
+	local hitQuestID = probe:UpdateMouseOverTooltip(x, y)
+	if MapUtils:IsSecret(hitQuestID) then return false end
+
+	return hitQuestID == questID
+end
+
 local superTrackedFixed = false
 local function FixSuperTrackedFrame()
 	local frame = SuperTrackedFrame
@@ -4908,16 +5044,25 @@ local function FixSuperTrackedFrame()
 		time = -1,
 		value = false
 	}
+	local questAreaState = {
+		time = -1,
+		value = false
+	}
 	local superTrackWatcher = CreateFrame("FRAME")
 	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "SUPER_TRACKING_CHANGED")
 	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "USER_WAYPOINT_UPDATED")
 	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "QUEST_LOG_UPDATE")
+	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "QUEST_POI_UPDATE")
 	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "QUEST_TURNED_IN")
+	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "ZONE_CHANGED_NEW_AREA")
+	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "PLAYER_ENTERING_WORLD")
 	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "PLAYER_DEAD")
 	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "PLAYER_ALIVE")
 	pcall(superTrackWatcher.RegisterEvent, superTrackWatcher, "PLAYER_UNGHOST")
 	superTrackWatcher:SetScript("OnEvent", function()
 		forceState.time = -1
+		questAreaState.time = -1
+		PinCache.questBlobDirty = true
 		MapUtils:UpdateWaypointPinBadge()
 	end)
 	frame:HookScript("OnShow", function() MapUtils:UpdateWaypointPinBadge() end)
@@ -4944,6 +5089,16 @@ local function FixSuperTrackedFrame()
 		return forceState.value
 	end
 
+	local function IsInQuestObjectiveArea()
+		local now = GetTime()
+		if now - questAreaState.time >= 0.25 then
+			questAreaState.time = now
+			questAreaState.value = PinCache.IsPlayerInQuestObjectiveArea()
+		end
+
+		return questAreaState.value
+	end
+
 	local function IsBlizzardHidden(self)
 		if C_Navigation.HasValidScreenPosition ~= nil and not C_Navigation.HasValidScreenPosition() then return true end
 		if self.transparentUntil ~= nil and self.transparentUntil > GetTime() then return true end
@@ -4968,12 +5123,15 @@ local function FixSuperTrackedFrame()
 
 				if MapUtils.IsInstancePositionScanning ~= nil and MapUtils:IsInstancePositionScanning() then
 					forceState.time = -1
+					questAreaState.time = -1
 					fadeAlpha = 0
 					if self:GetAlpha() ~= 0 then self:SetAlpha(0) end
 				elseif (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("NAVIGATION")) and (type(MAUTTAB) ~= "table" or MAUTTAB["WAYPOINTFADE"] ~= false) then
 					local hidden = IsBlizzardHidden(self)
 					local target
-					if PinCache.waypointBadgeActive then
+					if IsInQuestObjectiveArea() then
+						target = 0
+					elseif PinCache.waypointBadgeActive then
 						target = (not hidden or ShouldForceAlpha()) and 1 or 0
 					elseif hidden then
 						target = ShouldForceAlpha() and SUPERTRACKED_ALPHA or 0
@@ -5004,6 +5162,11 @@ local function FixSuperTrackedFrame()
 					if math.abs(self:GetAlpha() - current) > 0.001 then self:SetAlpha(current) end
 				else
 					fadeAlpha = nil
+					if PinCache.questBlobQuestID ~= nil then
+						questAreaState.time = -1
+						PinCache.HideQuestBlobProbe()
+					end
+
 					if PinCache.waypointBadgeActive then
 						if (not IsBlizzardHidden(self) or ShouldForceAlpha()) and self:GetAlpha() ~= 1 then self:SetAlpha(1) end
 					elseif ShouldForceAlpha() and IsBlizzardHidden(self) and self:GetAlpha() ~= SUPERTRACKED_ALPHA then

@@ -415,7 +415,7 @@ MapUtils:AddTrans("itIT", "LID_VESSELUNKNOWN", "%s: orario sconosciuto (fai il v
 MapUtils:AddTrans("itIT", "LID_VESSELWORLDMAPPINS", "Mostra navi, zeppelin e tram in movimento sulla mappa del mondo")
 MapUtils:AddTrans("itIT", "LID_WAYPOINTDISTANCE", "Unità di distanza del punto di navigazione")
 MapUtils:AddTrans("itIT", "LID_WAYPOINTFADE", "Sfuma il punto di riferimento quando sei vicino")
-MapUtils:AddTrans("itIT", "LID_WAYPOINTFADEDESC", "Rende trasparente l'indicatore del punto di riferimento quando sei vicino e ancora di più quando il cursore del mouse si avvicina.")
+MapUtils:AddTrans("itIT", "LID_WAYPOINTFADEDESC", "Rende trasparente l'indicatore del punto di riferimento quando sei vicino, lo nasconde nell'area obiettivo di una missione tracciata e lo attenua ancora di più quando il cursore del mouse si avvicina.")
 MapUtils:AddTrans("itIT", "LID_WAYPOINTFADERADIUS", "Distanza di sfumatura: %d m")
 MapUtils:AddTrans("itIT", "LID_WAYPOINTPINICON", "Sostituisci il marcatore 3D con l'icona del pin")
 MapUtils:AddTrans("itIT", "LID_WAYPOINTPINICONDESC", "Sostituisce il rombo 3D di Blizzard con l'icona del pin MapUtils o della consegna missione tracciata.")

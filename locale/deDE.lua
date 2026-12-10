@@ -415,7 +415,7 @@ MapUtils:AddTrans("deDE", "LID_VESSELUNKNOWN", "%s: Fahrplan unbekannt (einmal m
 MapUtils:AddTrans("deDE", "LID_VESSELWORLDMAPPINS", "Fahrende Schiffe, Zeppeline & Tram auf der Weltkarte anzeigen")
 MapUtils:AddTrans("deDE", "LID_WAYPOINTDISTANCE", "Entfernungseinheit für Wegpunkte")
 MapUtils:AddTrans("deDE", "LID_WAYPOINTFADE", "Wegpunkt in der Nähe ausblenden")
-MapUtils:AddTrans("deDE", "LID_WAYPOINTFADEDESC", "Macht die Wegpunkt-Markierung transparent, wenn du in der Nähe bist, und noch transparenter, wenn der Mauszeiger in ihre Nähe kommt.")
+MapUtils:AddTrans("deDE", "LID_WAYPOINTFADEDESC", "Macht die Wegpunkt-Markierung transparent, wenn du in der Nähe bist, blendet sie im Zielgebiet einer verfolgten Quest aus und macht sie noch transparenter, wenn der Mauszeiger in ihre Nähe kommt.")
 MapUtils:AddTrans("deDE", "LID_WAYPOINTFADERADIUS", "Ausblendentfernung: %d m")
 MapUtils:AddTrans("deDE", "LID_WAYPOINTPINICON", "3D-Wegpunkt durch Pin-Symbol ersetzen")
 MapUtils:AddTrans("deDE", "LID_WAYPOINTPINICONDESC", "Ersetzt Blizzards 3D-Wegpunkt-Diamanten durch das Symbol des verfolgten MapUtils-Pins oder der Quest-Abgabe.")

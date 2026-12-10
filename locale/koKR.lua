@@ -415,7 +415,7 @@ MapUtils:AddTrans("koKR", "LID_VESSELUNKNOWN", "%s: 시간표 알 수 없음 (�
 MapUtils:AddTrans("koKR", "LID_VESSELWORLDMAPPINS", "움직이는 배, 비행선 및 지하철을 세계 지도에 표시")
 MapUtils:AddTrans("koKR", "LID_WAYPOINTDISTANCE", "경유지 거리 단위")
 MapUtils:AddTrans("koKR", "LID_WAYPOINTFADE", "가까우면 경유지 흐리게 표시")
-MapUtils:AddTrans("koKR", "LID_WAYPOINTFADEDESC", "경유지 표시가 가까이 있으면 투명해지고, 마우스 커서가 가까이 오면 더 투명해집니다.")
+MapUtils:AddTrans("koKR", "LID_WAYPOINTFADEDESC", "경유지 표시가 가까이 있으면 투명해지고, 추적 중인 퀘스트 목표 지역 안에서는 숨겨지며, 마우스 커서가 가까이 오면 더 투명해집니다.")
 MapUtils:AddTrans("koKR", "LID_WAYPOINTFADERADIUS", "흐림 거리: %d m")
 MapUtils:AddTrans("koKR", "LID_WAYPOINTPINICON", "3D 웨이포인트를 핀 아이콘으로 대체")
 MapUtils:AddTrans("koKR", "LID_WAYPOINTPINICONDESC", "블리자드 3D 웨이포인트 마름모 대신 추적 중인 MapUtils 핀 또는 퀘스트 완료 아이콘을 표시합니다.")

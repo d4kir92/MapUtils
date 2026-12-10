@@ -415,7 +415,7 @@ MapUtils:AddTrans("zhTW", "LID_VESSELUNKNOWN", "%s：時刻表未知（搭乘一
 MapUtils:AddTrans("zhTW", "LID_VESSELWORLDMAPPINS", "在世界地圖上顯示行駛中的船隻、飛艇和地鐵")
 MapUtils:AddTrans("zhTW", "LID_WAYPOINTDISTANCE", "路徑點距離單位")
 MapUtils:AddTrans("zhTW", "LID_WAYPOINTFADE", "靠近時淡化路徑點")
-MapUtils:AddTrans("zhTW", "LID_WAYPOINTFADEDESC", "靠近路徑點時其標記會變得透明，滑鼠游標靠近時會更加透明。")
+MapUtils:AddTrans("zhTW", "LID_WAYPOINTFADEDESC", "靠近路徑點時其標記會變得透明，處於追蹤任務的目標區域內時會隱藏，滑鼠游標靠近時會更加透明。")
 MapUtils:AddTrans("zhTW", "LID_WAYPOINTFADERADIUS", "淡化距離：%d 公尺")
 MapUtils:AddTrans("zhTW", "LID_WAYPOINTPINICON", "以標記圖示取代3D路徑點")
 MapUtils:AddTrans("zhTW", "LID_WAYPOINTPINICONDESC", "將暴雪的3D路徑點菱形替換為正在追蹤的 MapUtils 標記或任務回報圖示。")
