@@ -101,6 +101,113 @@ local function CreateToolbarDivider(parent)
 
     return div
 end
+
+local function LayoutMinimapTileLayer(layer, overrideW)
+    if layer == nil then return end
+    local mm = layer.data
+    if mm == nil or mm.w == nil or mm.w <= 0 then return end
+    local w = overrideW or (layer:GetWidth() or 0)
+    if w <= 0 and layer.artTex ~= nil then w = layer.artTex:GetWidth() or 0 end
+    if w <= 0 then return end
+    local tileScale = w / mm.w
+    local isAdt = mm.kind == "adt"
+    for i = 1, #layer.tiles do
+        local t = layer.tiles[i]
+        local tex = layer.textures[i]
+        if tex ~= nil then
+            if isAdt then
+                tex:SetSize(t[4] * tileScale, t[5] * tileScale)
+            else
+                tex:SetSize(t[5] * tileScale, t[4] * tileScale)
+            end
+            tex:ClearAllPoints()
+            tex:SetPoint("TOPLEFT", layer, "TOPLEFT", t[2] * tileScale, -t[3] * tileScale)
+        end
+    end
+end
+
+function D4:LayoutInstanceMapArt(artTex, width)
+    if artTex == nil or artTex._d4TileLayer == nil or not artTex._d4TileLayer:IsShown() then return end
+    LayoutMinimapTileLayer(artTex._d4TileLayer, width)
+end
+
+function D4:HideInstanceMapArt(artTex)
+    if artTex == nil then return end
+    if artTex._d4TileLayer ~= nil then artTex._d4TileLayer:Hide() end
+    artTex:Hide()
+end
+
+function D4:ApplyInstanceMapArt(parent, artTex, info)
+    if artTex == nil then return end
+    local layer = artTex._d4TileLayer
+    if info == nil or info.minimap == nil then
+        if layer ~= nil then layer:Hide() end
+        if info == nil then return end
+        artTex:SetAlpha(1)
+        artTex:SetTexture(info.file)
+        artTex._muTexPath = info.file
+        local width = info.width or DEFAULT_ART_WIDTH
+        local height = info.height or DEFAULT_ART_HEIGHT
+        artTex:SetTexCoord(0, width / (info.fileWidth or width), 0, height / (info.fileHeight or height))
+        artTex:Show()
+        return
+    end
+
+    local mm = info.minimap
+    artTex:SetTexture(nil)
+    artTex:SetAlpha(0)
+    artTex._muTexPath = info.file
+    artTex:Show()
+    if layer == nil then
+        layer = CreateFrame("Frame", nil, parent)
+        layer:EnableMouse(false)
+        layer:SetPoint("TOPLEFT", artTex, "TOPLEFT")
+        layer:SetPoint("BOTTOMRIGHT", artTex, "BOTTOMRIGHT")
+        layer.artTex = artTex
+        layer.textures = {}
+        layer.tiles = {}
+        layer:SetScript("OnSizeChanged", function(sel) LayoutMinimapTileLayer(sel) end)
+        artTex._d4TileLayer = layer
+    end
+
+    if parent ~= nil then layer:SetFrameLevel(parent:GetFrameLevel()) end
+    if layer.data ~= mm then
+        layer.data = mm
+        wipe(layer.tiles)
+        local isAdt = mm.kind == "adt"
+        local idx = 0
+        for item in string.gmatch(mm.tiles or "", "[^,]+") do
+            local fid, col, row, tw, th = strsplit(":", item)
+            fid = tonumber(fid)
+            col = tonumber(col)
+            row = tonumber(row)
+            tw = tonumber(tw)
+            th = tonumber(th)
+            if fid ~= nil and col ~= nil and row ~= nil and tw ~= nil and th ~= nil then
+                idx = idx + 1
+                layer.tiles[idx] = {fid, col, row, tw, th}
+                local tex = layer.textures[idx]
+                if tex == nil then
+                    tex = layer:CreateTexture(nil, "ARTWORK")
+                    layer.textures[idx] = tex
+                end
+                tex:SetTexture(fid)
+                if isAdt then
+                    tex:SetTexCoord(0, 1, 0, 1)
+                else
+                    tex:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)
+                end
+                tex:Show()
+            end
+        end
+        for i = idx + 1, #layer.textures do
+            layer.textures[i]:Hide()
+        end
+    end
+
+    layer:Show()
+    LayoutMinimapTileLayer(layer)
+end
 local function GetChild()
     if WorldMapFrame == nil or WorldMapFrame.ScrollContainer == nil then return nil end
     return WorldMapFrame.ScrollContainer.Child
@@ -638,6 +745,7 @@ function D4:CreateInstanceMap(provider)
         overlay.art:SetSize(width, height)
         overlay.art:ClearAllPoints()
         overlay.art:SetPoint("CENTER", overlay, "CENTER", view.x, view.y)
+        D4:LayoutInstanceMapArt(overlay.art, width)
         if shownLevels ~= nil and shownIndex ~= nil then UpdatePosArrow(shownLevels[shownIndex]) end
     end
 
@@ -1870,11 +1978,7 @@ function D4:CreateInstanceMap(provider)
                 ResetView()
             end
 
-            overlay.art:SetTexture(info.file)
-            overlay.art._muTexPath = info.file
-            local width = info.width or DEFAULT_ART_WIDTH
-            local height = info.height or DEFAULT_ART_HEIGHT
-            overlay.art:SetTexCoord(0, width / (info.fileWidth or width), 0, height / (info.fileHeight or height))
+            D4:ApplyInstanceMapArt(overlay, overlay.art, info)
             Layout(info)
             local credit = provider.getCredit and provider.getCredit(info)
             UpdateCreditPill(credit)

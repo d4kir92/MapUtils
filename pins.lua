@@ -1453,6 +1453,36 @@ AddDungeon(
 
 AddDungeon(
 	{
+		["name"] = "Hyjal Summit",
+		["foreverOnly"] = true,
+		["instance"] = 2981,
+		["instanceMap"] = 2981,
+		["entrance"] = "raid",
+		["minLevel"] = 60,
+		["maxLevel"] = 60,
+	},
+	{
+		[2482] = {0.890, 0.320},
+	}
+)
+
+AddDungeon(
+	{
+		["name"] = "The Barrow Deeps",
+		["foreverOnly"] = true,
+		["instance"] = 3052,
+		["instanceMap"] = 3052,
+		["entrance"] = "raid",
+		["minLevel"] = 60,
+		["maxLevel"] = 60,
+	},
+	{
+		[2482] = {0.700, 0.620},
+	}
+)
+
+AddDungeon(
+	{
 		["name"] = "Ahn'Qiraj",
 		["notForever"] = true,
 		["instanceMap"] = {509, 531},
