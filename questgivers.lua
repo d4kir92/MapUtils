@@ -245,6 +245,17 @@ function QG.ReadLog(force)
 			end
 		end
 	end
+
+	if MapUtils.PrefetchQuestAndFollowUps ~= nil then
+		if player.side == nil then QG.ReadPlayer() end
+		for questID in pairs(complete) do
+			MapUtils:PrefetchQuestAndFollowUps(questID, false, 8, QG.MatchesPlayer)
+		end
+
+		for questID in pairs(inLog) do
+			if not complete[questID] then MapUtils:PrefetchQuestAndFollowUps(questID, false, 8, QG.MatchesPlayer) end
+		end
+	end
 end
 
 function MapUtils:GetQuestTurnInDefault()
@@ -724,13 +735,40 @@ function QG.Collect(mapID)
 			end
 		end
 	end
+
+	QG.PrefetchMapTitles()
+end
+
+function QG.PrefetchMapTitles()
+	if MapUtils.PrefetchQuestAndFollowUps == nil then return end
+	if MapUtils.ResetQuestTitlePrefetch ~= nil then MapUtils:ResetQuestTitlePrefetch() end
+	for questID in pairs(complete) do
+		MapUtils:PrefetchQuestAndFollowUps(questID, false, 8, QG.MatchesPlayer)
+	end
+
+	for _, spot in ipairs(spots) do
+		if spot.turnins ~= nil then
+			for _, questID in ipairs(spot.turnins) do
+				MapUtils:PrefetchQuestAndFollowUps(questID, true, 8, QG.MatchesPlayer)
+			end
+		end
+	end
+
+	for _, spot in ipairs(spots) do
+		if spot.quests ~= nil then
+			for _, questID in ipairs(spot.quests) do
+				MapUtils:PrefetchQuestAndFollowUps(questID, true, 8, QG.MatchesPlayer)
+			end
+		end
+	end
 end
 
 function QG.GetTitle(questID, fallback)
+	if MapUtils.GetLocalizedQuestTitle ~= nil then return MapUtils:GetLocalizedQuestTitle(questID, fallback) end
 	local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)
-	if type(title) == "string" and title ~= "" and not MapUtils:IsSecret(title) then return title end
+	if type(title) == "string" and title ~= "" and not MapUtils:IsSecret(title) then return title, true end
 
-	return fallback
+	return fallback, false
 end
 
 function QG.GetQuestColor(questID, quest)
@@ -744,11 +782,11 @@ function QG.GetQuestColor(questID, quest)
 end
 
 function QG.GetColoredTitle(questID, quest)
-	local title = QG.GetTitle(questID, quest and quest[3] or tostring(questID))
+	local title, loaded = QG.GetTitle(questID, quest and quest[3] or tostring(questID))
 	local titleColor = QG.GetQuestColor(questID, quest)
-	if titleColor then return titleColor .. title .. "|r", titleColor end
+	if titleColor then return titleColor .. title .. "|r", titleColor, loaded end
 
-	return title, nil
+	return title, nil, loaded
 end
 
 function QG.MatchesPlayer(quest)
@@ -985,6 +1023,14 @@ end
 QG.WRAP = 44
 QG.INDENT = "  "
 QG.CHAIN_INDENT = "     "
+function QG.FormatFollowUpLine(questID, quest, indent)
+	if quest == nil then quest = INFO[questID] end
+	if quest == nil then return nil, true end
+	local colored, _, loaded = QG.GetColoredTitle(questID, quest)
+
+	return (indent or QG.CHAIN_INDENT) .. colored .. QG.FormatInstanceTags(questID, quest), loaded
+end
+
 function QG.CollectFollowUpLines(questID, headerIndent, itemIndent)
 	if questID == nil or INFO == nil then return nil end
 	if player.side == nil then QG.ReadPlayer() end
@@ -1027,7 +1073,17 @@ function QG.CollectFollowUpLines(questID, headerIndent, itemIndent)
 		if nextQuest ~= nil then
 			if shown < 8 then
 				if shown == 0 then tinsert(lines, {["text"] = format("%s%s:", hIndent, MapUtils:Trans("LID_QUESTNEXT")), ["r"] = 1, ["g"] = 0.82, ["b"] = 0}) end
-				tinsert(lines, {["text"] = iIndent .. QG.GetColoredTitle(nextID, nextQuest) .. QG.FormatInstanceTags(nextID, nextQuest), ["r"] = 0.75, ["g"] = 0.75, ["b"] = 0.75})
+				local text, loaded = QG.FormatFollowUpLine(nextID, nextQuest, iIndent)
+				tinsert(lines, {
+					["text"] = text,
+					["r"] = 0.75,
+					["g"] = 0.75,
+					["b"] = 0.75,
+					["questID"] = nextID,
+					["quest"] = nextQuest,
+					["indent"] = iIndent,
+					["loaded"] = loaded,
+				})
 				shown = shown + 1
 			else
 				extra = extra + 1
@@ -1042,19 +1098,24 @@ function QG.CollectFollowUpLines(questID, headerIndent, itemIndent)
 	return #lines > 0 and lines or nil
 end
 
-function QG.AddFollowUps(tooltip, questID, headerIndent, itemIndent)
+function QG.AddFollowUps(tooltip, questID, headerIndent, itemIndent, watchLines, onUpdated)
 	if tooltip == nil then return false end
 	local lines = QG.CollectFollowUpLines(questID, headerIndent, itemIndent)
 	if lines == nil then return false end
 	for _, line in ipairs(lines) do
 		tooltip:AddLine(line.text, line.r, line.g, line.b)
+		if watchLines and line.questID ~= nil and not line.loaded and MapUtils.WatchQuestTitleLine ~= nil then
+			local lineIndex = tooltip:NumLines()
+			local qid, questData, indent = line.questID, line.quest, line.indent
+			MapUtils:WatchQuestTitleLine(tooltip, qid, lineIndex, function() return (QG.FormatFollowUpLine(qid, questData, indent)) end, onUpdated)
+		end
 	end
 
 	return true
 end
 
-function MapUtils:AddQuestFollowUpLines(tooltip, questID, headerIndent, itemIndent)
-	return QG.AddFollowUps(tooltip, questID, headerIndent, itemIndent)
+function MapUtils:AddQuestFollowUpLines(tooltip, questID, headerIndent, itemIndent, watchLines, onUpdated)
+	return QG.AddFollowUps(tooltip, questID, headerIndent, itemIndent, watchLines, onUpdated)
 end
 
 function QG.AddQuestDetails(questID, quest)
@@ -1099,15 +1160,15 @@ function MapUtils:FormatQuestTurnInLine(questID, fallbackTitle, fallbackLevel)
 end
 
 function QG.FormatTurnInLine(questID, fallbackTitle, fallbackLevel)
-	local formatted, r, g, b = MapUtils:FormatQuestTitleWithLevel(questID, fallbackTitle, fallbackLevel)
+	local formatted, r, g, b, loaded = MapUtils:FormatQuestTitleWithLevel(questID, fallbackTitle, fallbackLevel)
 
-	return formatted .. QG.FormatInstanceTags(questID, INFO[questID]), r, g, b
+	return formatted .. QG.FormatInstanceTags(questID, INFO[questID]), r, g, b, loaded
 end
 
 function QG.FormatQuestLine(questID, quest, indent)
 	local level = QG.GetLevel(quest)
 	local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
-	local title, titleColor = QG.GetColoredTitle(questID, quest)
+	local title, titleColor, loaded = QG.GetColoredTitle(questID, quest)
 	local repeatable = quest and QG.IsRepeatable(questID, quest)
 	local levelLabel = titleColor and format("%s[|r%d%s]|r", titleColor, level, titleColor) or format("[%d]", level)
 	local tag = QG.FormatInstanceTags(questID, quest)
@@ -1117,7 +1178,7 @@ function QG.FormatQuestLine(questID, quest, indent)
 	local r, g, b = 1, 1, 1
 	if color then r, g, b = color.r, color.g, color.b end
 
-	return format("%s%s %s%s", indent or QG.INDENT, levelLabel, title, tag), r, g, b
+	return format("%s%s %s%s", indent or QG.INDENT, levelLabel, title, tag), r, g, b, loaded
 end
 
 function QG.AddQuestLines(quests)
@@ -1279,6 +1340,12 @@ function QG.OnEnter(pin)
 	local cluster = pin.cluster
 	if cluster == nil then return end
 	GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
+	if MapUtils.BeginQuestTitleTooltip ~= nil then
+		MapUtils:BeginQuestTitleTooltip(GameTooltip, function()
+			if pin:IsShown() and GameTooltip:IsOwned(pin) then QG.OnEnter(pin) end
+		end)
+	end
+
 	QG.hovered = pin
 	local hasQuests = false
 	local first = true
@@ -1322,6 +1389,7 @@ function QG.OnEnter(pin)
 	if shiftHint then GameTooltip:AddLine(format("|cffffd100%s|r %s", MapUtils:Trans("LID_SHIFT"), MapUtils:Trans("LID_QUESTMOREINFO")), 1, 1, 1) end
 	if MapUtils:HasWaypointSupport() then GameTooltip:AddLine(format("|cffffd100%s|r %s", MapUtils:Trans("LID_LEFTCLICK"), MapUtils:Trans("LID_SETWAYPOINT")), 1, 1, 1) end
 	GameTooltip:Show()
+	if MapUtils.EndQuestTitleTooltip ~= nil then MapUtils:EndQuestTitleTooltip(GameTooltip) end
 end
 
 function QG.OnClick(pin, button)
@@ -1875,6 +1943,9 @@ function QG.StepWarm()
 			if warm.available[key] == nil then
 				local quest = INFO[questID]
 				warm.available[key] = quest ~= nil and QG.IsAvailable(questID, quest, giver[4])
+				if warm.available[key] and MapUtils.PrefetchQuestAndFollowUps ~= nil then
+					MapUtils:PrefetchQuestAndFollowUps(questID, true, 8, QG.MatchesPlayer)
+				end
 			end
 		end
 	until debugprofilestop() - start >= warm.budget
@@ -2210,33 +2281,58 @@ function QG.EnhanceSecretMinimapTooltip(tooltip, prefix, numLines, skipShow)
 		for _, questID in ipairs(giverQuests) do
 			local quest = INFO[questID]
 			if quest ~= nil then
-				local qLine, qr, qg, qb = QG.FormatQuestLine(questID, quest, QG.INDENT)
+				local qLine, qr, qg, qb, loaded = QG.FormatQuestLine(questID, quest, QG.INDENT)
 				tooltip:AddLine(qLine, qr, qg, qb, true)
+				if not loaded and MapUtils.WatchQuestTitleLine ~= nil then
+					local lineIndex = tooltip:NumLines()
+					local qid, questData = questID, quest
+					MapUtils:WatchQuestTitleLine(tooltip, qid, lineIndex, function() return (QG.FormatQuestLine(qid, questData, QG.INDENT)) end)
+				end
 			end
 		end
 
 		for _, item in ipairs(turnins) do
-			local formatted, qr, qg, qb = QG.FormatTurnInLine(item.questID)
+			local formatted, qr, qg, qb, loaded = QG.FormatTurnInLine(item.questID)
 			tooltip:AddLine(QG.INDENT .. formatted, qr, qg, qb, true)
-			QG.AddFollowUps(tooltip, item.questID, QG.INDENT, QG.CHAIN_INDENT)
+			if not loaded and MapUtils.WatchQuestTitleLine ~= nil then
+				local lineIndex = tooltip:NumLines()
+				local qid = item.questID
+				MapUtils:WatchQuestTitleLine(tooltip, qid, lineIndex, function() return QG.INDENT .. (QG.FormatTurnInLine(qid)) end)
+			end
+
+			QG.AddFollowUps(tooltip, item.questID, QG.INDENT, QG.CHAIN_INDENT, true)
 		end
 	else
 		local first = turnins[1]
-		local formatted, qr, qg, qb = QG.FormatTurnInLine(first.questID)
+		local formatted, qr, qg, qb, loaded = QG.FormatTurnInLine(first.questID)
 		local fs = numLines == 1 and _G[prefix .. "TextLeft1"] or nil
 		local indent = QG.INDENT
+		local firstLineIndex = 1
 		if fs ~= nil and pcall(fs.SetText, fs, formatted) then
 			pcall(fs.SetTextColor, fs, qr, qg, qb)
 			indent = ""
 		else
 			tooltip:AddLine(indent .. formatted, qr, qg, qb, true)
+			firstLineIndex = tooltip:NumLines()
 		end
-		QG.AddFollowUps(tooltip, first.questID, indent, indent .. "   ")
+
+		if not loaded and MapUtils.WatchQuestTitleLine ~= nil then
+			local qid, lineIndent = first.questID, indent
+			MapUtils:WatchQuestTitleLine(tooltip, qid, firstLineIndex, function() return lineIndent .. (QG.FormatTurnInLine(qid)) end)
+		end
+
+		QG.AddFollowUps(tooltip, first.questID, indent, indent .. "   ", true)
 
 		for i = 2, #turnins do
-			local line, r, g, b = QG.FormatTurnInLine(turnins[i].questID)
+			local line, r, g, b, itemLoaded = QG.FormatTurnInLine(turnins[i].questID)
 			tooltip:AddLine(indent .. line, r, g, b, true)
-			QG.AddFollowUps(tooltip, turnins[i].questID, indent, indent .. "   ")
+			if not itemLoaded and MapUtils.WatchQuestTitleLine ~= nil then
+				local lineIndex = tooltip:NumLines()
+				local qid, lineIndent = turnins[i].questID, indent
+				MapUtils:WatchQuestTitleLine(tooltip, qid, lineIndex, function() return lineIndent .. (QG.FormatTurnInLine(qid)) end)
+			end
+
+			QG.AddFollowUps(tooltip, turnins[i].questID, indent, indent .. "   ", true)
 		end
 	end
 
@@ -2244,6 +2340,14 @@ function QG.EnhanceSecretMinimapTooltip(tooltip, prefix, numLines, skipShow)
 	QG.minimapStamped = "hit"
 	QG.minimapExpectedLines = tooltip:NumLines() or numLines
 	QG.minimapBusy = false
+end
+
+function QG.MakeFollowUpWatch(questID, quest, indent)
+	return function() return (QG.FormatFollowUpLine(questID, quest, indent)) end
+end
+
+function QG.MakeQuestLineWatch(questID, quest, indent)
+	return function() return (QG.FormatQuestLine(questID, quest, indent)) end
 end
 
 function QG.EnhanceMinimapTooltip(tooltip, skipShow)
@@ -2292,18 +2396,25 @@ function QG.EnhanceMinimapTooltip(tooltip, skipShow)
 			local hasQuestsBelow = nextClean ~= nil and string.find(nextClean, "^%[%d+%]") ~= nil
 			local giverQuests = logEntry == nil and not hasQuestsBelow and giverLookup[lower] or nil
 			if logEntry ~= nil then
-				local formatted, qr, qg, qb = QG.FormatTurnInLine(logEntry.questID, logEntry.title, logEntry.level)
-				tinsert(outLines, {["text"] = formatted, ["r"] = qr, ["g"] = qg, ["b"] = qb, ["wrap"] = false, ["lineIndex"] = item.lineIndex, ["replaced"] = true})
+				local formatted, qr, qg, qb, loaded = QG.FormatTurnInLine(logEntry.questID, logEntry.title, logEntry.level)
+				local watchQid = not loaded and logEntry.questID or nil
+				local watchBuild = watchQid and function() return (QG.FormatTurnInLine(logEntry.questID, logEntry.title, logEntry.level)) end or nil
+				tinsert(outLines, {["text"] = formatted, ["r"] = qr, ["g"] = qg, ["b"] = qb, ["wrap"] = false, ["lineIndex"] = item.lineIndex, ["replaced"] = true, ["watchQuestID"] = watchQid, ["watchBuild"] = watchBuild})
 				changed = true
 				local followLines = logEntry.ready and QG.CollectFollowUpLines(logEntry.questID, "", QG.INDENT) or nil
 				if followLines ~= nil then
+					local addedFollows = {}
 					for _, fl in ipairs(followLines) do
-						tinsert(outLines, {["text"] = fl.text, ["r"] = fl.r, ["g"] = fl.g, ["b"] = fl.b, ["wrap"] = false})
+						local flWatch = fl.questID ~= nil and not fl.loaded and fl.questID or nil
+						local flBuild = flWatch and QG.MakeFollowUpWatch(fl.questID, fl.quest, fl.indent) or nil
+						local entry = {["text"] = fl.text, ["r"] = fl.r, ["g"] = fl.g, ["b"] = fl.b, ["wrap"] = false, ["watchQuestID"] = flWatch, ["watchBuild"] = flBuild}
+						tinsert(outLines, entry)
+						tinsert(addedFollows, entry)
 					end
 					if index < #rawItems then
 						insertedMid = true
 					else
-						appendedAfterLast = followLines
+						appendedAfterLast = addedFollows
 					end
 				end
 			elseif giverQuests ~= nil and #giverQuests > 0 then
@@ -2312,8 +2423,10 @@ function QG.EnhanceMinimapTooltip(tooltip, skipShow)
 				for _, questID in ipairs(giverQuests) do
 					local quest = INFO[questID]
 					if quest ~= nil then
-						local qLine, qr, qg, qb = QG.FormatQuestLine(questID, quest, QG.INDENT)
-						local entry = {["text"] = qLine, ["r"] = qr, ["g"] = qg, ["b"] = qb, ["wrap"] = true}
+						local qLine, qr, qg, qb, loaded = QG.FormatQuestLine(questID, quest, QG.INDENT)
+						local watchQid = not loaded and questID or nil
+						local watchBuild = watchQid and QG.MakeQuestLineWatch(questID, quest, QG.INDENT) or nil
+						local entry = {["text"] = qLine, ["r"] = qr, ["g"] = qg, ["b"] = qb, ["wrap"] = true, ["watchQuestID"] = watchQid, ["watchBuild"] = watchBuild}
 						tinsert(outLines, entry)
 						tinsert(added, entry)
 						changed = true
@@ -2349,6 +2462,9 @@ function QG.EnhanceMinimapTooltip(tooltip, skipShow)
 				if fs ~= nil then
 					fs:SetText(item.text)
 					fs:SetTextColor(item.r, item.g, item.b)
+					if item.watchQuestID ~= nil and MapUtils.WatchQuestTitleLine ~= nil then
+						MapUtils:WatchQuestTitleLine(tooltip, item.watchQuestID, item.lineIndex, item.watchBuild, QG.UpdateMinimapTooltipSig)
+					end
 				end
 			end
 		end
@@ -2356,6 +2472,9 @@ function QG.EnhanceMinimapTooltip(tooltip, skipShow)
 		if appendedAfterLast ~= nil then
 			for _, item in ipairs(appendedAfterLast) do
 				tooltip:AddLine(item.text, item.r, item.g, item.b, item.wrap)
+				if item.watchQuestID ~= nil and MapUtils.WatchQuestTitleLine ~= nil then
+					MapUtils:WatchQuestTitleLine(tooltip, item.watchQuestID, tooltip:NumLines(), item.watchBuild, QG.UpdateMinimapTooltipSig)
+				end
 			end
 		end
 
@@ -2368,6 +2487,10 @@ function QG.EnhanceMinimapTooltip(tooltip, skipShow)
 			else
 				tooltip:AddLine(item.text, item.r, item.g, item.b, item.wrap)
 			end
+
+			if item.watchQuestID ~= nil and MapUtils.WatchQuestTitleLine ~= nil then
+				MapUtils:WatchQuestTitleLine(tooltip, item.watchQuestID, i, item.watchBuild, QG.UpdateMinimapTooltipSig)
+			end
 		end
 
 		if not skipShow then tooltip:Show() end
@@ -2377,12 +2500,20 @@ function QG.EnhanceMinimapTooltip(tooltip, skipShow)
 	QG.minimapBusy = false
 end
 
+function QG.UpdateMinimapTooltipSig(tooltip)
+	if tooltip == nil or QG.lastMinimapSig == nil then return end
+	local prefix = tooltip:GetName()
+	if prefix == nil then return end
+	QG.lastMinimapSig = QG.GetMinimapTooltipSignature(tooltip, prefix, tooltip:NumLines() or 0)
+end
+
 function QG.ClearMinimapTooltipSig()
 	QG.lastMinimapSig = nil
 	QG.minimapStamped = nil
 	QG.minimapExpectedLines = 0
 	QG.lastMinimapCursorX = nil
 	QG.lastMinimapCursorY = nil
+	if MapUtils.ClearQuestTitleTooltip ~= nil then MapUtils:ClearQuestTitleTooltip(GameTooltip) end
 end
 
 function QG.OnMinimapTooltipPostCall(tooltip)
@@ -2438,7 +2569,7 @@ if EventRegistry ~= nil and EventRegistry.RegisterCallback ~= nil then
 		if GameTooltip == nil or not GameTooltip:IsShown() then return end
 		if type(questID) ~= "number" or MapUtils:IsSecret(questID) then return end
 		if C_QuestLog == nil or C_QuestLog.ReadyForTurnIn == nil or not C_QuestLog.ReadyForTurnIn(questID) then return end
-		if QG.AddFollowUps(GameTooltip, questID, "", QG.INDENT) then GameTooltip:Show() end
+		if QG.AddFollowUps(GameTooltip, questID, "", QG.INDENT, true) then GameTooltip:Show() end
 	end), MapUtils)
 end
 

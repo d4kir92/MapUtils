@@ -186,10 +186,12 @@ function QI.CollectUnitStarters(npcID)
 					group.seen[questID] = true
 					local level = quest and quest[1]
 					if type(level) ~= "number" or level <= 0 then level = nil end
+					local title, loaded = QI.GetQuestTitle(questID, nil, quest)
 					tinsert(group.quests, {
 						["questID"] = questID,
 						["quest"] = quest,
-						["title"] = QI.GetQuestTitle(questID, nil, quest),
+						["title"] = title,
+						["loaded"] = loaded,
 						["level"] = level
 					})
 				end
@@ -486,12 +488,18 @@ function QI.FindObjectiveProgress(questID, lowerName)
 end
 
 function QI.GetQuestTitle(questID, activeInfo, quest)
-	if activeInfo and activeInfo.title and activeInfo.title ~= "" then return activeInfo.title end
-	local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)
-	if type(title) == "string" and title ~= "" and not QI.IsSecret(title) then return title end
-	if quest and type(quest[3]) == "string" and quest[3] ~= "" then return quest[3] end
+	if activeInfo and activeInfo.title and activeInfo.title ~= "" then return activeInfo.title, true end
+	local fallback = quest and type(quest[3]) == "string" and quest[3] ~= "" and quest[3] or tostring(questID)
+	if MapUtils.GetLocalizedQuestTitle ~= nil then
+		local title, loaded = MapUtils:GetLocalizedQuestTitle(questID, fallback)
 
-	return tostring(questID)
+		return title or fallback, loaded
+	end
+
+	local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)
+	if type(title) == "string" and title ~= "" and not QI.IsSecret(title) then return title, true end
+
+	return fallback, false
 end
 
 function QI.GetQuestColor(questID, quest, muted)
@@ -568,7 +576,7 @@ function QI.CollectEntries(itemID, itemName, isQuestItem, isStartItem, bagQuestI
 		local side = quest and quest[4]
 		local wrongSide = not isActive and not isDone and playerSide > 0 and side and side > 0 and side ~= playerSide
 		if not wrongSide then
-			local title = QI.GetQuestTitle(questID, activeInfo, quest)
+			local title, loaded = QI.GetQuestTitle(questID, activeInfo, quest)
 			local level = (activeInfo and activeInfo.level) or (quest and quest[1])
 			if type(level) ~= "number" or level <= 0 then level = nil end
 			if isActive then
@@ -591,6 +599,7 @@ function QI.CollectEntries(itemID, itemName, isQuestItem, isStartItem, bagQuestI
 					["questID"] = questID,
 					["quest"] = quest,
 					["title"] = title,
+					["loaded"] = loaded,
 					["level"] = level,
 					["status"] = status,
 					["statusColor"] = statusColor,
@@ -602,6 +611,7 @@ function QI.CollectEntries(itemID, itemName, isQuestItem, isStartItem, bagQuestI
 						["questID"] = questID,
 						["quest"] = quest,
 						["title"] = title,
+						["loaded"] = loaded,
 						["level"] = level,
 						["status"] = MapUtils:Trans("LID_QUESTITEMSTARTS"),
 						["statusColor"] = ACTIVE_COLOR,
@@ -612,6 +622,7 @@ function QI.CollectEntries(itemID, itemName, isQuestItem, isStartItem, bagQuestI
 						["questID"] = questID,
 						["quest"] = quest,
 						["title"] = title,
+						["loaded"] = loaded,
 						["level"] = level,
 						["status"] = MapUtils:Trans("LID_QUESTITEMCOMPLETED"),
 						["statusColor"] = COMPLETED_COLOR,
@@ -623,6 +634,7 @@ function QI.CollectEntries(itemID, itemName, isQuestItem, isStartItem, bagQuestI
 						["questID"] = questID,
 						["quest"] = quest,
 						["title"] = title,
+						["loaded"] = loaded,
 						["level"] = level,
 						["status"] = MapUtils:Trans("LID_QUESTITEMNOTINLOG"),
 						["statusColor"] = INACTIVE_COLOR,
@@ -685,6 +697,15 @@ function QI.OnTooltipSetItem(tooltip, data)
 		local left = prefix .. color .. levelText .. entry.title .. "|r"
 		local right = entry.statusColor .. entry.status .. "|r"
 		tooltip:AddDoubleLine(left, right)
+		if not entry.loaded and MapUtils.WatchQuestTitleLine ~= nil then
+			local lineIndex = tooltip:NumLines()
+			local qid, questData, linePrefix, lineColor, lineLevel = entry.questID, entry.quest, prefix, color, levelText
+			MapUtils:WatchQuestTitleLine(tooltip, qid, lineIndex, function()
+				local updatedTitle = QI.GetQuestTitle(qid, nil, questData)
+
+				return linePrefix .. lineColor .. lineLevel .. updatedTitle .. "|r"
+			end)
+		end
 	end
 
 	if overflow > 0 then tooltip:AddLine(prefix .. MUTED_TITLE_COLOR .. "+" .. overflow .. "|r") end
@@ -713,6 +734,15 @@ function QI.OnTooltipSetUnit(tooltip, data)
 			local color = QI.GetQuestColor(entry.questID, entry.quest, false)
 			local levelText = entry.level and ("[" .. entry.level .. "] ") or ""
 			tooltip:AddLine("   " .. color .. levelText .. entry.title .. "|r")
+			if not entry.loaded and MapUtils.WatchQuestTitleLine ~= nil then
+				local lineIndex = tooltip:NumLines()
+				local qid, questData, lineColor, lineLevel = entry.questID, entry.quest, color, levelText
+				MapUtils:WatchQuestTitleLine(tooltip, qid, lineIndex, function()
+					local updatedTitle = QI.GetQuestTitle(qid, nil, questData)
+
+					return "   " .. lineColor .. lineLevel .. updatedTitle .. "|r"
+				end)
+			end
 		end
 	end
 end

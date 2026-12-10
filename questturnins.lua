@@ -503,18 +503,413 @@ function MapUtils:GetQuestLevel(questID, fallbackLevel)
 	return UnitLevel and UnitLevel("player") or 1
 end
 
-function MapUtils:FormatQuestTitleWithLevel(questID, fallbackTitle, fallbackLevel)
+local QTL = {
+	["state"] = {},
+	["requestedAt"] = {},
+	["queue"] = {},
+	["queueHead"] = 1,
+	["queueTail"] = 0,
+	["pumpPending"] = false,
+	["flushPending"] = false,
+	["batchSize"] = 8,
+	["interval"] = 0.1,
+	["retryDelay"] = 15,
+	["maxQueue"] = 160,
+	["tooltips"] = {},
+	["hooked"] = {},
+	["activeBuild"] = nil,
+}
+
+function QTL.NeedsLocalized()
+	local loc = GetLocale and GetLocale() or "enUS"
+
+	return loc ~= "enUS" and loc ~= "enGB"
+end
+
+function QTL.ReadTitle(questID)
+	if type(questID) ~= "number" or questID <= 0 then return nil end
 	local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)
-	if type(title) ~= "string" or title == "" or self:IsSecret(title) then title = fallbackTitle or QUESTS_LABEL or tostring(questID) end
+	if type(title) == "string" and title ~= "" and not MapUtils:IsSecret(title) then
+		QTL.state[questID] = "loaded"
+		QTL.requestedAt[questID] = nil
+
+		return title
+	end
+
+	return nil
+end
+
+function QTL.RequestNow(questID)
+	local request = C_QuestLog and C_QuestLog.RequestLoadQuestByID
+	if request == nil or type(questID) ~= "number" or questID <= 0 then return false end
+	local st = QTL.state[questID]
+	if st == "loaded" or st == "failed" then return false end
+	local now = GetTime and GetTime() or 0
+	if st == "pending" and now - (QTL.requestedAt[questID] or 0) < QTL.retryDelay then return false end
+	QTL.state[questID] = "pending"
+	QTL.requestedAt[questID] = now
+	pcall(request, questID)
+
+	return true
+end
+
+function QTL.ResetPrefetch()
+	for i = QTL.queueHead, QTL.queueTail do
+		local qid = QTL.queue[i]
+		if qid ~= nil and QTL.state[qid] == "queued" then QTL.state[qid] = nil end
+		QTL.queue[i] = nil
+	end
+
+	QTL.queueHead = 1
+	QTL.queueTail = 0
+end
+
+function QTL.Pump()
+	QTL.pumpPending = false
+	local request = C_QuestLog and C_QuestLog.RequestLoadQuestByID
+	if request == nil then
+		QTL.ResetPrefetch()
+
+		return
+	end
+
+	local sent = 0
+	local now = GetTime and GetTime() or 0
+	while sent < QTL.batchSize and QTL.queueHead <= QTL.queueTail do
+		local qid = QTL.queue[QTL.queueHead]
+		QTL.queue[QTL.queueHead] = nil
+		QTL.queueHead = QTL.queueHead + 1
+		if qid ~= nil and QTL.state[qid] == "queued" and QTL.ReadTitle(qid) == nil then
+			QTL.state[qid] = "pending"
+			QTL.requestedAt[qid] = now
+			pcall(request, qid)
+			sent = sent + 1
+		end
+	end
+
+	if QTL.queueHead > QTL.queueTail then
+		QTL.queueHead = 1
+		QTL.queueTail = 0
+	elseif not QTL.pumpPending then
+		QTL.pumpPending = true
+		if C_Timer and C_Timer.After then
+			C_Timer.After(QTL.interval, QTL.Pump)
+		else
+			QTL.Pump()
+		end
+	end
+end
+
+function QTL.Queue(questID)
+	if not QTL.NeedsLocalized() then return false end
+	if C_QuestLog == nil or C_QuestLog.RequestLoadQuestByID == nil then return false end
+	if type(questID) ~= "number" or questID <= 0 then return false end
+	if QTL.state[questID] ~= nil then return false end
+	if QTL.ReadTitle(questID) ~= nil then return false end
+	if QTL.queueTail - QTL.queueHead + 1 >= QTL.maxQueue then return false end
+	QTL.state[questID] = "queued"
+	QTL.queueTail = QTL.queueTail + 1
+	QTL.queue[QTL.queueTail] = questID
+	if not QTL.pumpPending then
+		QTL.pumpPending = true
+		if C_Timer and C_Timer.After then
+			C_Timer.After(0, QTL.Pump)
+		else
+			QTL.Pump()
+		end
+	end
+
+	return true
+end
+
+function QTL.ClearTooltip(tooltip)
+	if tooltip == nil then return end
+	QTL.tooltips[tooltip] = nil
+end
+
+function QTL.HookTooltip(tooltip)
+	if tooltip == nil or QTL.hooked[tooltip] then return end
+	QTL.hooked[tooltip] = true
+	if tooltip.HasScript then
+		if tooltip:HasScript("OnTooltipCleared") then
+			tooltip:HookScript("OnTooltipCleared", function(self) QTL.ClearTooltip(self) end)
+		end
+
+		if tooltip:HasScript("OnHide") then
+			tooltip:HookScript("OnHide", function(self) QTL.ClearTooltip(self) end)
+		end
+	end
+end
+
+function QTL.UpdateLine(prefix, numLines, rec)
+	if prefix == nil or rec.lineIndex > numLines then return false end
+	local fs = _G[prefix .. "TextLeft" .. rec.lineIndex]
+	if fs == nil then return false end
+	local ok, newText = pcall(rec.build)
+	if not ok or type(newText) ~= "string" or newText == "" then return false end
+
+	return pcall(fs.SetText, fs, newText) == true
+end
+
+function QTL.FlushEntry(tooltip, entry)
+	if QTL.tooltips[tooltip] ~= entry then return end
+	local isShown = tooltip.IsShown and tooltip:IsShown()
+	local owner = tooltip.GetOwner and tooltip:GetOwner() or nil
+	if not isShown or (entry.owner ~= nil and owner ~= entry.owner) then
+		QTL.tooltips[tooltip] = nil
+
+		return
+	end
+
+	if entry.rebuild ~= nil then
+		QTL.tooltips[tooltip] = nil
+		pcall(entry.rebuild)
+
+		return
+	end
+
+	if entry.lines == nil then return end
+	local prefix = tooltip.GetName and tooltip:GetName() or nil
+	local numLines = tooltip.NumLines and tooltip:NumLines() or 0
+	local remaining = {}
+	local updated = false
+	local postHooks = nil
+	for _, rec in ipairs(entry.lines) do
+		if rec.ready then
+			if QTL.UpdateLine(prefix, numLines, rec) then
+				updated = true
+				if rec.onUpdated ~= nil then
+					postHooks = postHooks or {}
+					postHooks[rec.onUpdated] = true
+				end
+			end
+		else
+			tinsert(remaining, rec)
+		end
+	end
+
+	if #remaining > 0 then
+		entry.lines = remaining
+	else
+		QTL.tooltips[tooltip] = nil
+	end
+
+	if not updated then return end
+	if tooltip.Show then pcall(tooltip.Show, tooltip) end
+	if postHooks ~= nil then
+		for fn in pairs(postHooks) do
+			pcall(fn, tooltip)
+		end
+	end
+end
+
+function QTL.Flush()
+	QTL.flushPending = false
+	local toProcess = {}
+	for tooltip, entry in pairs(QTL.tooltips) do
+		if entry.dirty then
+			entry.dirty = nil
+			tinsert(toProcess, {
+				["tooltip"] = tooltip,
+				["entry"] = entry
+			})
+		end
+	end
+
+	for _, item in ipairs(toProcess) do
+		QTL.FlushEntry(item.tooltip, item.entry)
+	end
+end
+
+function QTL.OnQuestDataLoadResult(questID, success)
+	if type(questID) ~= "number" or questID <= 0 then return end
+	QTL.requestedAt[questID] = nil
+	if success then
+		QTL.state[questID] = "loaded"
+	elseif QTL.ReadTitle(questID) == nil then
+		QTL.state[questID] = "failed"
+
+		return
+	end
+
+	local matched = false
+	for _, entry in pairs(QTL.tooltips) do
+		if entry.quests ~= nil and entry.quests[questID] then
+			entry.dirty = true
+			matched = true
+		end
+
+		if entry.lines ~= nil then
+			for _, rec in ipairs(entry.lines) do
+				if rec.questID == questID then
+					rec.ready = true
+					entry.dirty = true
+					matched = true
+				end
+			end
+		end
+	end
+
+	if matched and not QTL.flushPending then
+		QTL.flushPending = true
+		if C_Timer and C_Timer.After then
+			C_Timer.After(0, QTL.Flush)
+		else
+			QTL.Flush()
+		end
+	end
+end
+
+local titleEventFrame = CreateFrame and CreateFrame("Frame") or nil
+if titleEventFrame ~= nil then
+	if MapUtils.RegisterEvent ~= nil then
+		MapUtils:RegisterEvent(titleEventFrame, "QUEST_DATA_LOAD_RESULT")
+	else
+		pcall(titleEventFrame.RegisterEvent, titleEventFrame, "QUEST_DATA_LOAD_RESULT")
+	end
+
+	titleEventFrame:SetScript("OnEvent", function(_, event, questID, success)
+		if event == "QUEST_DATA_LOAD_RESULT" then QTL.OnQuestDataLoadResult(questID, success) end
+	end)
+end
+
+function MapUtils:GetLocalizedQuestTitle(questID, fallback)
+	local title = QTL.ReadTitle(questID)
+	if title ~= nil then return title, true end
+	if type(questID) == "number" and questID > 0 and (QTL.NeedsLocalized() or fallback == nil or fallback == "") then
+		if QTL.RequestNow(questID) then
+			title = QTL.ReadTitle(questID)
+			if title ~= nil then return title, true end
+		end
+
+		if QTL.state[questID] ~= "failed" then
+			local build = QTL.activeBuild
+			if build ~= nil then
+				build.quests = build.quests or {}
+				build.quests[questID] = true
+			end
+
+			return fallback, false
+		end
+	end
+
+	return fallback, true
+end
+
+function MapUtils:ResetQuestTitlePrefetch()
+	QTL.ResetPrefetch()
+end
+
+function MapUtils:PrefetchQuestTitle(questID)
+	return QTL.Queue(questID)
+end
+
+function MapUtils:PrefetchQuestAndFollowUps(questID, includeSelf, maxFollowUps, filterFn)
+	if not QTL.NeedsLocalized() or type(questID) ~= "number" or questID <= 0 then return end
+	if C_QuestLog == nil or C_QuestLog.RequestLoadQuestByID == nil then return end
+	if includeSelf then QTL.Queue(questID) end
+	local info = self.QUESTINFO
+	if info == nil then return end
+	local limit = maxFollowUps or 8
+	local queue = {}
+	local head = 1
+	local seen = {
+		[questID] = true
+	}
+
+	local function EnqueueNext(parentID)
+		local list = self:GetQuestFollowUps(parentID)
+		if list == nil then
+			local nextID = info[parentID] and info[parentID][18]
+			if nextID ~= nil and info[nextID] ~= nil and not seen[nextID] and (filterFn == nil or filterFn(info[nextID])) then
+				seen[nextID] = true
+				tinsert(queue, nextID)
+			end
+
+			return
+		end
+
+		for _, childID in ipairs(list) do
+			if info[childID] ~= nil and not seen[childID] and (filterFn == nil or filterFn(info[childID])) then
+				seen[childID] = true
+				tinsert(queue, childID)
+			end
+		end
+	end
+
+	EnqueueNext(questID)
+	local count = 0
+	while head <= #queue and count < limit do
+		local nextID = queue[head]
+		head = head + 1
+		count = count + 1
+		QTL.Queue(nextID)
+		if QTL.queueTail - QTL.queueHead + 1 >= QTL.maxQueue then break end
+		EnqueueNext(nextID)
+	end
+end
+
+function MapUtils:BeginQuestTitleTooltip(tooltip, rebuildFn)
+	if tooltip == nil or type(rebuildFn) ~= "function" then return end
+	QTL.activeBuild = {
+		["tooltip"] = tooltip,
+		["rebuild"] = rebuildFn,
+		["quests"] = nil,
+	}
+end
+
+function MapUtils:EndQuestTitleTooltip(tooltip)
+	local build = QTL.activeBuild
+	QTL.activeBuild = nil
+	if build == nil or build.tooltip ~= tooltip or build.quests == nil then return end
+	QTL.HookTooltip(tooltip)
+	QTL.tooltips[tooltip] = {
+		["owner"] = tooltip.GetOwner and tooltip:GetOwner() or nil,
+		["rebuild"] = build.rebuild,
+		["quests"] = build.quests,
+	}
+end
+
+function MapUtils:ClearQuestTitleTooltip(tooltip)
+	QTL.ClearTooltip(tooltip)
+end
+
+function MapUtils:WatchQuestTitleLine(tooltip, questID, lineIndex, buildText, onUpdated)
+	if tooltip == nil or type(questID) ~= "number" or questID <= 0 or type(lineIndex) ~= "number" or lineIndex <= 0 or type(buildText) ~= "function" then return end
+	if QTL.state[questID] == "loaded" or QTL.state[questID] == "failed" then return end
+	QTL.HookTooltip(tooltip)
+	local entry = QTL.tooltips[tooltip]
+	if entry == nil then
+		entry = {
+			["owner"] = tooltip.GetOwner and tooltip:GetOwner() or nil,
+			["lines"] = {},
+		}
+		QTL.tooltips[tooltip] = entry
+	else
+		entry.lines = entry.lines or {}
+		if entry.owner == nil and tooltip.GetOwner then entry.owner = tooltip:GetOwner() end
+	end
+
+	tinsert(entry.lines, {
+		["questID"] = questID,
+		["lineIndex"] = lineIndex,
+		["build"] = buildText,
+		["onUpdated"] = onUpdated,
+	})
+end
+
+function MapUtils:FormatQuestTitleWithLevel(questID, fallbackTitle, fallbackLevel)
+	local title, loaded = self:GetLocalizedQuestTitle(questID, fallbackTitle)
+	if type(title) ~= "string" or title == "" then title = QUESTS_LABEL or tostring(questID) end
 	local level = self:GetQuestLevel(questID, fallbackLevel)
 	local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
 	local r, g, b = 1, 0.82, 0
 	if color then r, g, b = color.r, color.g, color.b end
 	local kind = self:GetQuestPinKind(questID, nil, true)
 	local titleColor = kind == 3 and self.QUEST_RAID_COLOR or kind == 2 and self.QUEST_DUNGEON_COLOR or kind == 1 and self.QUEST_PVP_COLOR or nil
-	if titleColor then return format("%s[|r%d%s]|r %s%s|r", titleColor, level, titleColor, titleColor, title), r, g, b end
+	if titleColor then return format("%s[|r%d%s]|r %s%s|r", titleColor, level, titleColor, titleColor, title), r, g, b, loaded end
 
-	return format("[%d] %s", level, title), r, g, b
+	return format("[%d] %s", level, title), r, g, b, loaded
 end
 
 if WorldMapFrame == nil or C_Map == nil or C_QuestLog == nil then return end
@@ -630,6 +1025,10 @@ local function CollectEntries(mapID)
 			end
 		end
 	end
+
+	for _, entry in ipairs(entries) do
+		MapUtils:PrefetchQuestAndFollowUps(entry.questID, true, 8)
+	end
 end
 
 local function SetPinAtlas(texture, atlas, fallback)
@@ -680,8 +1079,11 @@ local function CreatePin(canvas)
 	pin:SetNormalTexture(pin.normal)
 	pin:SetPushedTexture(pin.pushed)
 	pin:SetHighlightTexture(pin.highlight, "ADD")
-	pin:SetScript("OnEnter", function(self)
+	local function ShowPinTooltip(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		MapUtils:BeginQuestTitleTooltip(GameTooltip, function()
+			if self:IsShown() and GameTooltip:IsOwned(self) then ShowPinTooltip(self) end
+		end)
 		for index, item in ipairs(self.cluster) do
 			local entry = item.entry
 			if index > 1 then GameTooltip:AddLine(" ") end
@@ -696,7 +1098,10 @@ local function CreatePin(canvas)
 			if MapUtils.AddQuestFollowUpLines then MapUtils:AddQuestFollowUpLines(GameTooltip, entry.questID, "", "  ") end
 		end
 		GameTooltip:Show()
-	end)
+		MapUtils:EndQuestTitleTooltip(GameTooltip)
+	end
+
+	pin:SetScript("OnEnter", ShowPinTooltip)
 
 	pin:SetScript("OnLeave", function(self) GameTooltip:Hide() end)
 	pin:SetScript("OnHide", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
