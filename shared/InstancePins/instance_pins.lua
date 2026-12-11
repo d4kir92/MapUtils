@@ -34,6 +34,7 @@ local QUEST_KINDS = {
 local PIN_TIER = {
     ["boss"] = 2,
     ["item"] = 3,
+    ["marker"] = 3,
     ["queststart"] = 4,
     ["questend"] = 4,
 }
@@ -227,6 +228,54 @@ function D4:IsInstanceQuestActive(questID)
     return false
 end
 
+function D4:IsInstanceQuestReady(questID)
+    if not D4:IsInstanceQuestActive(questID) then return false end
+    if C_QuestLog ~= nil then
+        for _, name in ipairs({"ReadyForTurnIn", "IsComplete"}) do
+            local fn = C_QuestLog[name]
+            if type(fn) == "function" then
+                local ok, done = pcall(fn, questID)
+                if ok and done ~= nil then return done == true end
+            end
+        end
+    end
+    if GetQuestLogIndexByID ~= nil and GetQuestLogTitle ~= nil then
+        local ok, index = pcall(GetQuestLogIndexByID, questID)
+        if ok and type(index) == "number" and index > 0 then
+            local isComplete = select(6, GetQuestLogTitle(index))
+            return isComplete == 1 or isComplete == true
+        end
+    end
+    if GetNumQuestLogEntries ~= nil and GetQuestLogTitle ~= nil then
+        for index = 1, GetNumQuestLogEntries() do
+            local _, _, _, isHeader, _, isComplete, _, id = GetQuestLogTitle(index)
+            if not isHeader and id == questID then return isComplete == 1 or isComplete == true end
+        end
+    end
+
+    return false
+end
+
+function D4:IsInstanceMarkerPinVisible(row)
+    if row == nil then return false end
+    local quest = row.quest
+    if quest == nil then return true end
+    if type(quest) == "number" then
+        if quest <= 0 then return true end
+        return D4:IsInstanceQuestActive(quest) and not D4:IsInstanceQuestReady(quest)
+    end
+    if type(quest) == "table" then
+        if #quest == 0 then return true end
+        for _, qid in ipairs(quest) do
+            if type(qid) == "number" and qid > 0 and D4:IsInstanceQuestActive(qid) and not D4:IsInstanceQuestReady(qid) then return true end
+        end
+
+        return false
+    end
+
+    return true
+end
+
 function D4:IsInstanceQuestPinVisible(row)
     local questID = row[4]
     if type(questID) ~= "number" or D4:IsInstanceQuestCompleted(questID) then return false end
@@ -405,6 +454,13 @@ local function GetItemTexture(itemID)
     return ITEM_ICON_FALLBACK
 end
 
+local function IsSquareIcon(icon)
+    if type(icon) == "number" then return true end
+    if type(icon) ~= "string" then return false end
+
+    return strfind(strlower(icon), "^interface\\icons\\") ~= nil
+end
+
 local function AddMask(owner, texture)
     if owner.CreateMaskTexture == nil or texture.AddMaskTexture == nil then return end
     local mask = owner:CreateMaskTexture()
@@ -467,6 +523,11 @@ local function CreatePin(parent, options)
     pin.badgeSkull:SetSize(badgeSize - 5, badgeSize - 5)
     pin.badgeSkull:SetPoint("CENTER", pin.badge, "CENTER", 0, 0)
     pin.badgeSkull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
+    pin.label = pin:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    pin.label:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT", 4, -2)
+    local labelFont, labelSize = pin.label:GetFont()
+    if labelFont then pin.label:SetFont(labelFont, labelSize + 2, "THICKOUTLINE") end
+    pin.label:Hide()
     AddMask(pin, pin.portrait)
     AddMask(pin.badge, pin.badgeRing)
     AddMask(pin.badge, pin.badgeFill)
@@ -480,22 +541,26 @@ end
 local function StylePin(pin, row, media, killed)
     local isBoss = row[1] == "boss"
     local isItem = row[1] == "item"
+    local isMarker = row[1] == "marker"
+    local isRoundMarker = isMarker and IsSquareIcon(row[4])
+    local usePortrait = isBoss or isItem or isRoundMarker
     local size = isBoss and BOSS_PIN_SIZE or PIN_SIZE
     pin:SetSize(size, size)
-    pin.portrait:SetShown(isBoss or isItem)
+    pin.portrait:SetShown(usePortrait)
     pin.portrait:SetDesaturated(false)
     pin.portrait:SetVertexColor(1, 1, 1)
-    pin.icon:SetShown(not isBoss and not isItem)
+    pin.icon:SetShown(not usePortrait)
     pin.ring:SetSize((size - 4) * PIN_RING_SCALE, (size - 4) * PIN_RING_SCALE)
     pin.ring:Hide()
     pin.rankBorder:SetSize(size - 1, size - 1)
-    pin.rankBorder:SetShown(isBoss or isItem)
+    pin.rankBorder:SetShown(usePortrait)
     pin.rankBorder:SetVertexColor(1, 1, 1, 1)
     pin.rankBorder:SetDesaturated(false)
     pin.dragon:Hide()
     pin.dead:Hide()
     pin.owned:Hide()
     pin.badge:Hide()
+    pin.label:Hide()
     pin.highlight:SetTexture(nil)
     if isBoss then
         pcall(pin.portrait.SetTexCoord, pin.portrait, 0, 1, 0, 1)
@@ -539,6 +604,20 @@ local function StylePin(pin, row, media, killed)
         if row.debugEntry == nil and D4:IsInstanceItemOwned(row[4]) then
             pin.portrait:SetVertexColor(0.65, 0.65, 0.65)
             pin.owned:Show()
+        end
+    elseif isMarker then
+        local icon = row[4] or ITEM_ICON_FALLBACK
+        if isRoundMarker then
+            pin.portrait:SetTexture(icon)
+            pcall(pin.portrait.SetTexCoord, pin.portrait, 0.07, 0.93, 0.07, 0.93)
+            if row.quest ~= nil then pin.rankBorder:SetVertexColor(1, 0.82, 0.2, 1) end
+        else
+            D4:SetIconTexture(pin.icon, icon, true)
+            D4:SetIconTexture(pin.highlight, icon, true)
+        end
+        if row.label ~= nil and row.label ~= "" then
+            pin.label:SetText(row.label)
+            pin.label:Show()
         end
     else
         local def = QUEST_KINDS[row[1]] and PIN_ICONS[row[1]] or row[1] == "entrance" and PIN_ICONS[row[4] == "raid" and "raid" or "entrance"] or row[5] and PIN_ICONS["up"] or PIN_ICONS["down"]
@@ -662,6 +741,12 @@ InstancePins.__index = InstancePins
 function InstancePins:IsKindEnabled(kind)
     if QUEST_KINDS[kind] then kind = "quest" end
     return self.options.isEnabled == nil or self.options.isEnabled(kind) ~= false
+end
+
+function InstancePins:IsRowKindEnabled(row)
+    local kind = row[1]
+    if kind == "marker" and row.quest ~= nil then kind = "quest" end
+    return self:IsKindEnabled(kind)
 end
 
 function InstancePins:UpdateToggles()
@@ -988,7 +1073,7 @@ function InstancePins:Update(rows, art, scale, project, artScale)
     for _, row in ipairs(rows or {}) do
         local level = nil
         if row[1] == "level" and options.getLevel then level = options.getLevel(row) end
-        if self:IsKindEnabled(row[1]) and (row[1] ~= "level" or level ~= nil) and self:IsQuestRowVisible(row) and self:IsItemRowVisible(row) then
+        if self:IsRowKindEnabled(row) and (row[1] ~= "level" or level ~= nil) and self:IsQuestRowVisible(row) and self:IsItemRowVisible(row) and self:IsMarkerRowVisible(row) then
             local killed = row[1] == "boss" and options.isBossKilled ~= nil and options.isBossKilled(row) == true
             local hasPath = row[1] == "boss" and type(row.path) == "table" and #row.path >= 2
             local isSel = selEntry ~= nil and (row.debugEntry == selEntry or row == selEntry)
@@ -1102,6 +1187,13 @@ function InstancePins:IsItemRowVisible(row)
     if self.options.isItemVisible ~= nil then return self.options.isItemVisible(row) ~= false end
 
     return D4:IsInstanceItemPinVisible(row[4])
+end
+
+function InstancePins:IsMarkerRowVisible(row)
+    if row[1] ~= "marker" then return true end
+    if self.options.isMarkerVisible ~= nil then return self.options.isMarkerVisible(row) ~= false end
+
+    return D4:IsInstanceMarkerPinVisible(row)
 end
 
 function InstancePins:Hide()

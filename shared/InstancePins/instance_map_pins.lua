@@ -381,6 +381,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.235, 0.183, 7796},
         {"boss", 0.334, 0.170, 7275},
         {"boss", 0.305, 0.400, 7273},
+        {"marker", 0.546, 0.270, "Interface\\Icons\\INV_Misc_StoneTablet_04", tip = "Tablet of Theka", quest = 2936}, -- The Spider God
     },
     [317] = { -- Stratholme - Crusader's Square
         {"entrance", 0.640, 0.880},

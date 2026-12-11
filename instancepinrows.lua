@@ -39,6 +39,24 @@ local function BuildRow(art, entry)
 		return row
 	end
 
+	if kind == "marker" then
+		if arg == nil or arg == "" then return nil end
+		local icon = arg
+		if type(icon) == "string" and strfind(icon, "^Interface\\AddOns\\AzerothCompendium\\") ~= nil and _G.AzerothCompendiumAPI == nil then
+			icon = "Interface\\Icons\\Ability_Hunter_Pet_WindSerpent"
+		end
+		local row = {"marker", x, y, icon}
+		if entry.label ~= nil and entry.label ~= "" then row.label = entry.label end
+		if entry.tip ~= nil and entry.tip ~= "" then row.tip = entry.tip end
+		if entry.hint ~= nil and entry.hint ~= "" then row.hint = entry.hint end
+		if entry.quest ~= nil then
+			row.quest = entry.quest
+			local qid = type(entry.quest) == "number" and entry.quest or (type(entry.quest) == "table" and entry.quest[1] or nil)
+			if qid ~= nil and quests[qid] ~= nil and quests[qid][1] ~= nil then row.questName = quests[qid][1] end
+		end
+		return row
+	end
+
 	if kind == "boss" then
 		local boss = arg and bosses[arg]
 		if boss == nil then return nil end

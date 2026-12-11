@@ -583,6 +583,7 @@ Addon.INSTANCEPININFO = {
 		[2318] = {"Translating the Journal", {2284}},
 		[2841] = {"Rig Wars"},
 		[2904] = {"A Fine Mess"},
+		[2936] = {"The Spider God"},
 		[2945] = {"Grime-Encrusted Ring"},
 		[2949] = {"Return of the Ring", {2945}},
 		[2951] = {"The Sparklematic 5200!"},

@@ -187,6 +187,7 @@ local instanceMap = MapUtils:CreateInstanceMap(
 		["getEntranceText"] = function(row) return MapUtils:Trans(row[4] == "raid" and "LID_RAIDENTRANCE" or "LID_DUNGEONENTRANCE") end,
 		["isQuestPinVisible"] = function(row) return MapUtils:IsDebug() or MapUtils:IsInstanceQuestPinVisible(row) end,
 		["isItemPinVisible"] = function(row) return MapUtils:IsDebug() or MapUtils:IsInstanceItemPinVisible(row[4]) end,
+		["isMarkerPinVisible"] = function(row) return MapUtils:IsDebug() or MapUtils:IsInstanceMarkerPinVisible(row) end,
 		["getQuestKindText"] = function(row) return MapUtils:Trans(row[1] == "queststart" and "LID_MAPPINQUESTSTART" or "LID_MAPPINQUESTEND") end,
 		["isPinEnabled"] = function(kind) return MapUtils:IsDebug() or MapUtils:GetConfig("INSTANCEPINS_" .. strupper(kind), true) ~= false end,
 		["isPlayerPosEnabled"] = function() return MapUtils:GetConfig("INSTANCEPLAYERPOS", true) ~= false end,
