@@ -470,11 +470,6 @@ local function Layout()
 			details:ClearAllPoints()
 			details:SetPoint("TOPRIGHT", details:GetParent(), "TOPRIGHT", 0, -47)
 			MapUtils:LayoutQuestDetails(46)
-			if details.Bg ~= nil then
-				Save(details.Bg)
-				details.Bg:SetPoint("BOTTOMLEFT", details, "BOTTOMLEFT", 0, 0)
-				details.Bg:SetPoint("BOTTOMRIGHT", details, "BOTTOMRIGHT", 0, 0)
-			end
 		end
 	end
 end

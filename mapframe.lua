@@ -464,6 +464,31 @@ function MapUtils:LayoutQuestDetails(inset)
 	if MAP_SIZE.custom and MAP_SIZE.CanResize() then delta = delta + frame:GetHeight() - frame.minimizedHeight end
 	details:SetHeight(max(1, MAP_SIZE.detailsHeight + delta))
 	details.ScrollFrame:SetHeight(max(1, MAP_SIZE.detailsScrollHeight + delta))
+	local bg = details.Bg
+	if bg ~= nil then
+		if delta ~= 0 or MAP_SIZE.detailsInset ~= 0 then
+			if MAP_SIZE.detailsBg == nil then
+				local saved = {["points"] = {}, ["width"] = bg:GetWidth(), ["height"] = bg:GetHeight()}
+				for i = 1, bg:GetNumPoints() do
+					tinsert(saved.points, {bg:GetPoint(i)})
+				end
+
+				MAP_SIZE.detailsBg = saved
+			end
+
+			bg:SetPoint("BOTTOMLEFT", details, "BOTTOMLEFT", 0, 0)
+			bg:SetPoint("BOTTOMRIGHT", details, "BOTTOMRIGHT", 0, 0)
+		elseif MAP_SIZE.detailsBg ~= nil then
+			bg:ClearAllPoints()
+			for _, point in ipairs(MAP_SIZE.detailsBg.points) do
+				bg:SetPoint(unpack(point))
+			end
+
+			local w, h = MAP_SIZE.detailsBg.width, MAP_SIZE.detailsBg.height
+			if w ~= nil and h ~= nil and w > 0 and h > 0 then bg:SetSize(w, h) end
+			MAP_SIZE.detailsBg = nil
+		end
+	end
 end
 
 function MAP_SIZE.StretchQuestBackground(scrollFrame)
@@ -1123,37 +1148,31 @@ local function CreateFullscreenButton()
 	local cornerMode
 	local function LayoutCorners(mode)
 		cornerMode = mode
-		local offset, length, thickness = 5, mode and 3 or 4, 1
+		local width = min(button:GetWidth() or 0, button:GetHeight() or 0)
+		if width <= 0 then width = 18 end
+		local offset = mode == "classic" and 5 or max(mode == "daylight" and 5 or 4, floor(width * 0.22 + 0.5))
+		local thickness = mode == "classic" and 1 or max(1, floor(width / 22))
+		local length = offset + thickness
 		if mode == "daylight" then
-			local width = button:GetWidth()
-			offset = max(5, floor(width * 0.22 + 0.5))
-			length = max(3, floor(width * 0.16 + 0.5))
-			thickness = max(1, floor(width / 22))
 			dash:ClearAllPoints()
 			dash:SetSize(offset * 2, thickness)
 			dash:SetPoint("CENTER", button, "CENTER", 0, -floor(width * 0.12 + 0.5))
 		end
 
 		for corner, pieces in pairs(corners) do
-			local x = corner:find("LEFT") and offset or -offset
-			local y = corner:find("TOP") and -offset or offset
-			local anchor = corner
-			if mode then
-				anchor = "CENTER"
-				x, y = -x, -y
-			end
-
+			local x = corner:find("LEFT") and -offset or offset
+			local y = corner:find("TOP") and offset or -offset
 			pieces[1]:SetSize(length, thickness)
 			pieces[2]:SetSize(thickness, length)
 			for _, piece in ipairs(pieces) do
 				piece:ClearAllPoints()
-				piece:SetPoint(corner, button, anchor, x, y)
+				piece:SetPoint(corner, button, "CENTER", x, y)
 			end
 		end
 	end
 
 	LayoutCorners(nil)
-	button:HookScript("OnSizeChanged", function() if cornerMode == "daylight" then LayoutCorners(cornerMode) end end)
+	button:HookScript("OnSizeChanged", function() LayoutCorners(cornerMode) end)
 	local function PaintMarks(color)
 		for _, pieces in pairs(corners) do
 			pieces[1]:SetColorTexture(color[1], color[2], color[3])
