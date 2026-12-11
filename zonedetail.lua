@@ -1922,6 +1922,8 @@ MinimapLayer = {
 	pools = {},
 	maxAlpha = 1,
 	maxTiles = 100,
+	refWidth = 1002,
+	refAspect = 1.5,
 	desaturation = 0.35,
 	tint = {1, 0.93, 0.8},
 	terrainMaxTiles = 400,
@@ -2179,13 +2181,34 @@ function MinimapLayer.AcquireInterior(spec, continentID, mask)
 	return texture
 end
 
-function MinimapLayer.GetInteriorShare(spec, tilePixels, host, tileU, spaceWidth, width, scrollContainer)
+function MinimapLayer.GetViewNorm(scroll)
+	if scroll == nil then return 1 end
+	local viewW, viewH = scroll:GetSize()
+	if viewW == nil or viewH == nil or viewW <= 0 or viewH <= 0 then return 1 end
+	local fitW = math.min(viewW, viewH * MinimapLayer.refAspect)
+	if fitW <= 0 then return 1 end
+
+	return MinimapLayer.refWidth / fitW
+end
+
+function MinimapLayer.GetMaxTiles(scroll)
+	if scroll == nil then return MinimapLayer.maxTiles end
+	local viewW, viewH = scroll:GetSize()
+	if viewW == nil or viewH == nil or viewW <= 0 or viewH <= 0 then return MinimapLayer.maxTiles end
+	local aspect = viewW / viewH
+	local extra = math.max(1, aspect / MinimapLayer.refAspect, MinimapLayer.refAspect / aspect)
+
+	return math.min(MinimapLayer.terrainMaxTiles, math.ceil(MinimapLayer.maxTiles * extra))
+end
+
+function MinimapLayer.GetInteriorShare(spec, tilePixels, host, tileU, spaceWidth, width, scrollContainer, viewNorm)
 	local start, finish = MinimapLayer[spec.fadeStartKey], MinimapLayer[spec.fadeEndKey]
 	if container.built == MODE_AREAS or container.cityMode then
+		viewNorm = viewNorm or MinimapLayer.GetViewNorm(scrollContainer)
 		if CITY_MAPS[host] and scrollContainer.GetScaleForMinZoom then
 			local minScale = scrollContainer:GetScaleForMinZoom()
 			if minScale and minScale > 0 then
-				local minTilePixels = tileU * spaceWidth * width * minScale
+				local minTilePixels = tileU * spaceWidth * width * minScale * viewNorm
 				if minTilePixels > start * 0.9 then
 					start = math.max(start, minTilePixels * 1.15)
 					finish = math.max(finish, start + 180)
@@ -2197,7 +2220,7 @@ function MinimapLayer.GetInteriorShare(spec, tilePixels, host, tileU, spaceWidth
 		if hostInfo and hostInfo.mapType >= Enum.UIMapType.Zone and scrollContainer.GetScaleForMaxZoom then
 			local maxScale = scrollContainer:GetScaleForMaxZoom()
 			if maxScale and maxScale > 0 then
-				local maxTilePixels = tileU * spaceWidth * width * maxScale
+				local maxTilePixels = tileU * spaceWidth * width * maxScale * viewNorm
 				if maxTilePixels < finish then
 					finish = math.max(220, maxTilePixels * 0.92)
 					start = math.max(140, math.min(start, finish * 0.62))
@@ -2985,8 +3008,9 @@ function MinimapLayer.UpdateCityDetail(force)
 	local width, height = scroll.Child:GetSize()
 	local world = container:IsShown() and container.built == MODE_FULL and not container.cityMode
 	local cityStart, cityEnd = MapUtils:GetTerrainFadeThresholds(true)
+	local viewNorm = MinimapLayer.GetViewNorm(scroll)
 	local terrainFrame = MinimapLayer.frame
-	local changed = base.Changed(MinimapLayer.cityState, host, MapUtils:GetCanvasScale(scroll) or 0, width or 0, height or 0, world, container:IsShown(), GetEmbeddedCityStyle(host) or false, cityStart or 0, cityEnd or 0, terrainFrame and terrainFrame:GetAlpha() or 0, container.signature or false)
+	local changed = base.Changed(MinimapLayer.cityState, host, MapUtils:GetCanvasScale(scroll) or 0, width or 0, height or 0, viewNorm, world, container:IsShown(), GetEmbeddedCityStyle(host) or false, cityStart or 0, cityEnd or 0, terrainFrame and terrainFrame:GetAlpha() or 0, container.signature or false)
 	if not force and not changed then return end
 	local embeddedStyle = GetEmbeddedCityStyle(host)
 	for mapID, city in pairs(cities) do
@@ -3015,7 +3039,7 @@ function MinimapLayer.UpdateCityDetail(force)
 			if detailStyle == "TERRAIN" then
 				alpha = MinimapLayer.maxAlpha
 			elseif onCityMap or embedded then
-				local tilePixels = detail.frame:GetWidth() * MinimapLayer.tile / 1024 * MapUtils:GetCanvasScale(scroll)
+				local tilePixels = detail.frame:GetWidth() * MinimapLayer.tile / 1024 * MapUtils:GetCanvasScale(scroll) * viewNorm
 				alpha = MinimapLayer.maxAlpha * math.max(0, math.min(1, MinimapLayer.GetTerrainShare(tilePixels, cityStart, cityEnd)))
 			elseif terrainFrame then
 				alpha = terrainFrame:GetAlpha()
@@ -3067,8 +3091,10 @@ function MinimapLayer.Update()
 	local x, y = MapUtils:GetCanvasScroll(scrollContainer)
 	local width, height = scrollContainer.Child:GetSize()
 	if hostLeft == nil or x == nil or y == nil or scale == nil or scale <= 0 or width == nil or width <= 0 or height == nil or height <= 0 then return end
+	local viewNorm = MinimapLayer.GetViewNorm(scrollContainer)
+	local mixedMaxTiles = MinimapLayer.GetMaxTiles(scrollContainer)
 	MinimapLayer.UpdateExploration(host)
-	local changed = base.Changed(MinimapLayer.viewState, host, style, scale, x, y, cavesOn, buildingsOn, showUnexplored, fogTint[1], fogTint[2], fogTint[3], fogTint[4], fogTint[5] == true)
+	local changed = base.Changed(MinimapLayer.viewState, host, style, scale, x, y, viewNorm, mixedMaxTiles, cavesOn, buildingsOn, showUnexplored, fogTint[1], fogTint[2], fogTint[3], fogTint[4], fogTint[5] == true)
 	if not changed and MinimapLayer.signature ~= nil then return end
 	MinimapLayer.signature = true
 	local spaceWidth, spaceHeight = hostRight - hostLeft, hostBottom - hostTop
@@ -3118,11 +3144,12 @@ function MinimapLayer.Update()
 			info.transform, info.tiles = transform ~= nil, tiles ~= nil
 			if tiles then
 				local tileU = math.abs(transform[4]) * MinimapLayer.tile
-				local tilePixels = tileU * spaceWidth * width * scale
+				local rawTilePixels = tileU * spaceWidth * width * scale
+				local tilePixels = rawTilePixels * viewNorm
 				local share = terrain and 1 or style ~= "MAP" and MinimapLayer.GetTerrainShare(tilePixels, zoneStart, zoneEnd) or 0
 				local cityShare = embeddedStyle == "TERRAIN" and 1 or cityTerrain and MinimapLayer.GetTerrainShare(tilePixels, cityStart, cityEnd) or 0
-				local caveShare = cavesOn and MinimapLayer.GetInteriorShare(MinimapLayer.interiorLayers.cave, tilePixels, host, tileU, spaceWidth, width, scrollContainer) or 0
-				local buildingShare = buildingsOn and MinimapLayer.GetInteriorShare(MinimapLayer.interiorLayers.building, tilePixels, host, tileU, spaceWidth, width, scrollContainer) or 0
+				local caveShare = cavesOn and MinimapLayer.GetInteriorShare(MinimapLayer.interiorLayers.cave, tilePixels, host, tileU, spaceWidth, width, scrollContainer, viewNorm) or 0
+				local buildingShare = buildingsOn and MinimapLayer.GetInteriorShare(MinimapLayer.interiorLayers.building, tilePixels, host, tileU, spaceWidth, width, scrollContainer, viewNorm) or 0
 				info.tilePixels, info.share, info.caveShare, info.buildingShare = tilePixels, share, caveShare, buildingShare
 				if share > 0 or cityShare > 0 or caveShare > 0 or buildingShare > 0 then
 					local minX, maxX, minY, maxY
@@ -3154,15 +3181,15 @@ function MinimapLayer.Update()
 						local y0, y1 = math.max(0, math.floor(32 - maxX / MinimapLayer.tile)), math.min(63, math.floor(32 - minX / MinimapLayer.tile))
 						local count = (x1 - x0 + 1) * (y1 - y0 + 1)
 						local useTerrain = terrain or embeddedStyle == "TERRAIN"
-						local maxLimit = useTerrain and MinimapLayer.terrainMaxTiles or MinimapLayer.maxTiles
+						local maxLimit = useTerrain and MinimapLayer.terrainMaxTiles or mixedMaxTiles
 						if minX <= maxX and minY <= maxY and x1 >= x0 and y1 >= y0 then x0, x1, y0, y1, count = MinimapLayer.PadRange(x0, x1, y0, y1, count, maxLimit) end
 						info.x0, info.x1, info.y0, info.y1, info.count = x0, x1, y0, y1, count
 						local lod = useTerrain and count > MinimapLayer.terrainMaxTiles and MinimapLayer.GetLOD(source.instance)
-						local coarse = useTerrain and tilePixels <= MinimapLayer.coarseMaxPixels and MinimapLayer.coarse[source.instance]
+						local coarse = useTerrain and rawTilePixels <= MinimapLayer.coarseMaxPixels and MinimapLayer.coarse[source.instance]
 						if coarse then lod = nil end
 						if minX <= maxX and minY <= maxY and x1 >= x0 and y1 >= y0 and (count <= maxLimit or lod or coarse) then
-							if terrain or count <= MinimapLayer.maxTiles then alpha = math.max(alpha, MinimapLayer.maxAlpha * math.min(1, share)) end
-							if embeddedStyle == "TERRAIN" or count <= MinimapLayer.maxTiles then cityAlpha = math.max(cityAlpha, MinimapLayer.maxAlpha * math.min(1, cityShare)) end
+							if terrain or count <= mixedMaxTiles then alpha = math.max(alpha, MinimapLayer.maxAlpha * math.min(1, share)) end
+							if embeddedStyle == "TERRAIN" or count <= mixedMaxTiles then cityAlpha = math.max(cityAlpha, MinimapLayer.maxAlpha * math.min(1, cityShare)) end
 							info.drawn = coarse and "coarse" or lod and "lod" or "tiles"
 							local cached = MinimapLayer.placeCache[source.id]
 							local reuse = cached ~= nil and cached.drawn == info.drawn and cached.x0 == x0 and cached.x1 == x1 and cached.y0 == y0 and cached.y1 == y1 and cached.overlayKey == overlayKey and cached.tintKey == tintKey
@@ -3282,8 +3309,10 @@ end
 function MapUtils:GetZoneDetailTilePixelsPerScale(mapID)
 	local style = GetStyle(mapID)
 	if container == nil or container.refWidth == nil or style == "MAP" and GetEmbeddedCityStyle(mapID) ~= "MIXED" and not MapUtils:IsMinimapInteriorsEnabled() then return nil end
+	local scroll = WorldMapFrame and WorldMapFrame.ScrollContainer
+	local viewNorm = MinimapLayer.GetViewNorm(scroll)
 	local detail = UNDERGROUND[mapID]
-	if detail and detail.frame and detail.frame.host == mapID then return detail.frame:GetWidth() * MinimapLayer.tile / 1024 end
+	if detail and detail.frame and detail.frame.host == mapID then return detail.frame:GetWidth() * MinimapLayer.tile / 1024 * viewNorm end
 	local left, right = GetSpaceRect(mapID)
 	local continentID = left and GetContinent(mapID)
 	local entry = continentID and base.continents[continentID]
@@ -3291,10 +3320,10 @@ function MapUtils:GetZoneDetailTilePixelsPerScale(mapID)
 	local source = MinimapLayer.GetSources(continentID)[1]
 	local transform = source and MinimapLayer.GetTransform(source)
 	if transform == nil or MinimapLayer.GetTiles(source.instance) == nil then return nil end
-	local width = WorldMapFrame.ScrollContainer.Child:GetWidth()
+	local width = scroll and scroll.Child and scroll.Child:GetWidth()
 	if width == nil or width <= 0 then return nil end
 
-	return math.abs(transform[4]) * MinimapLayer.tile * (right - left) * width
+	return math.abs(transform[4]) * MinimapLayer.tile * (right - left) * width * viewNorm
 end
 
 function MapUtils:GetZoneDetailTileFullPixels(mapID)

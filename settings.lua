@@ -1733,6 +1733,7 @@ function MapUtils:InitSetting()
 	})
 
 	MapUtils:AddSlash("maputils", HandleSlash)
+	MapUtils:AddSlash("mu", HandleSlash)
 	if MapUtils.SetInstanceGroupPosEnabled ~= nil then
 		MapUtils:SetInstanceGroupPosEnabled(MapUtils:GetConfig("INSTANCEGROUPPOS", true) ~= false)
 	end
