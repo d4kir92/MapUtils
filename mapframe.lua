@@ -3313,9 +3313,7 @@ function CombatPins.Propagation(pin, ...)
 end
 
 function CombatPins.Point(value)
-	if type(value) ~= "table" or value == _G.WaypointLocationPinMixin then return end
-	local okTemplate, template = pcall(rawget, value, "pinTemplate")
-	if okTemplate and template == "WaypointLocationPinTemplate" then return end
+	if type(value) ~= "table" then return end
 	local ok, method = pcall(rawget, value, "CheckMouseButtonPassthrough")
 	if ok and method == CombatPins.passthrough then value.CheckMouseButtonPassthrough = CombatPins.Passthrough end
 	if CombatPins.propagation ~= nil then
@@ -3343,8 +3341,8 @@ function CombatPins.ScanPools(force)
 	local now = GetTime()
 	if not force and CombatPins.lastScan ~= nil and now - CombatPins.lastScan < 0.25 then return end
 	CombatPins.lastScan = now
-	for template, pool in pairs(frame.pinPools or {}) do
-		if template ~= "WaypointLocationPinTemplate" and not CombatPins.seen[pool] then
+	for _, pool in pairs(frame.pinPools or {}) do
+		if not CombatPins.seen[pool] then
 			CombatPins.seen[pool] = true
 			CombatPins.PointPool(pool)
 		end
@@ -3354,13 +3352,16 @@ end
 function CombatPins.Sweep()
 	CombatPins.sweepSoon = false
 	if CombatPins.IsGamepad() then return end
+	CombatPins.Point(MapCanvasPinMixin)
+	CombatPins.Point(SuperTrackablePinMixin)
+	CombatPins.Point(_G.WaypointLocationPinMixin)
 	local queue = {}
 	for _, value in pairs(_G) do
-		if type(value) == "table" and value ~= _G.WaypointLocationPinMixin then queue[#queue + 1] = value end
+		if type(value) == "table" then queue[#queue + 1] = value end
 	end
 
-	for template, pool in pairs(frame.pinPools or {}) do
-		if template ~= "WaypointLocationPinTemplate" then CombatPins.PointPool(pool) end
+	for _, pool in pairs(frame.pinPools or {}) do
+		CombatPins.PointPool(pool)
 	end
 
 	CombatPins.queue, CombatPins.queueIndex = queue, 1
@@ -3376,17 +3377,14 @@ function CombatPins.Step()
 	local propagation = CombatPins.propagation
 	local passthroughFn = CombatPins.Passthrough
 	local propagationFn = CombatPins.Propagation
-	local waypointMixin = _G.WaypointLocationPinMixin
 	local start = debugprofilestop()
 	local index = first
 	while index <= total do
 		local batchEnd = math.min(total, index + 127)
 		for i = index, batchEnd do
 			local value = queue[i]
-			if value ~= waypointMixin then
-				if rawget(value, "CheckMouseButtonPassthrough") == passthrough then value.CheckMouseButtonPassthrough = passthroughFn end
-				if propagation ~= nil and rawget(value, "UpdateMousePropagation") == propagation then value.UpdateMousePropagation = propagationFn end
-			end
+			if rawget(value, "CheckMouseButtonPassthrough") == passthrough then value.CheckMouseButtonPassthrough = passthroughFn end
+			if propagation ~= nil and rawget(value, "UpdateMousePropagation") == propagation then value.UpdateMousePropagation = propagationFn end
 		end
 
 		index = batchEnd + 1
@@ -3426,8 +3424,8 @@ function MapUtils:InstallCombatPins()
 	CombatPins.ScanPools(true)
 	frame:HookScript("OnShow", function()
 		CombatPins.lastScan = GetTime()
-		for template, pool in pairs(frame.pinPools or {}) do
-			if template ~= "WaypointLocationPinTemplate" then CombatPins.PointPool(pool) end
+		for _, pool in pairs(frame.pinPools or {}) do
+			CombatPins.PointPool(pool)
 		end
 	end)
 	if frame.ScrollContainer ~= nil and frame.ScrollContainer.MarkCanvasDirty ~= nil then
