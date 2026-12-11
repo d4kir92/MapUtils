@@ -3672,7 +3672,7 @@ local MapView = {}
 function MapView.Save()
 	local container = WheelZoom.container
 	local mode = MapUtils:GetMapViewMode()
-	if mode == "PLAYER" or container == nil or container.mapID == nil then
+	if mode == "PLAYER" or mode == "CENTERED" or container == nil or container.mapID == nil then
 		MapView.saved = nil
 
 		return
@@ -3716,18 +3716,32 @@ function MapView.Save()
 end
 
 MapView.guardTime = 0.5
-function MapView.ApplyZoom(container, zoom)
+function MapView.ApplyZoom(container, zoom, centered)
 	local mapID = container.mapID
 	local minScale = mapID and container:GetScaleForMinZoom()
 	if minScale == nil or minScale <= 0 then return end
 	local x, y = 0.5, 0.5
+	local hasPlayer = false
 	local pos = C_Map.GetPlayerMapPosition(mapID, "player")
 	if pos ~= nil then
 		local px, py = pos:GetXY()
-		if px ~= nil and py ~= nil and (px ~= 0 or py ~= 0) then x, y = px, py end
+		if px ~= nil and py ~= nil and not MapUtils:IsSecret(px) and not MapUtils:IsSecret(py) and (px ~= 0 or py ~= 0) then
+			x, y = px, py
+			hasPlayer = true
+		end
 	end
 
-	local scale = minScale * zoom
+	local scale
+	if centered then
+		scale = minScale
+		if hasPlayer and not MapUtils:IsOneMap() then
+			local maxScale = container.GetScaleForMaxZoom and container:GetScaleForMaxZoom()
+			if maxScale ~= nil and maxScale > minScale then scale = maxScale end
+		end
+	else
+		scale = minScale * zoom
+	end
+
 	SmoothZoom.pickMapID = mapID
 	SmoothZoom.SetView(container, scale, x, y, scale, x, y)
 	SmoothZoom.userMoved = false
@@ -3748,8 +3762,8 @@ function MapView.Apply()
 	MapView.applying = true
 	SmoothZoom.anim = nil
 	WheelZoom.pending = nil
-	if saved.zoom ~= nil then
-		MapView.ApplyZoom(container, saved.zoom)
+	if saved.centered or saved.zoom ~= nil then
+		MapView.ApplyZoom(container, saved.zoom, saved.centered)
 		MapView.applying = false
 
 		return
@@ -3777,16 +3791,22 @@ end
 
 function MapView.OnResetZoom()
 	local pending = MapView.pending
-	if pending ~= nil and not MapView.applying and (pending.zoom ~= nil or WheelZoom.container.mapID == pending.mapID) then MapView.Apply() end
+	if pending ~= nil and not MapView.applying and (pending.centered or pending.zoom ~= nil or WheelZoom.container.mapID == pending.mapID) then MapView.Apply() end
 end
 
 function MapView.Restore()
 	local saved = MapView.saved
 	MapView.pending = nil
-	if saved == nil or SmoothZoom.IsGamepad() then return end
+	if SmoothZoom.IsGamepad() then return end
 	local mode = MapUtils:GetMapViewMode()
-	if mode == "PLAYER" or (mode == "ZOOM") ~= (saved.zoom ~= nil) then return end
-	if InCombatLockdown() or IsInInstance() or (saved.zoom == nil and C_Map.GetMapInfo(saved.mapID) == nil) then return end
+	if mode == "PLAYER" then return end
+	if mode == "CENTERED" then
+		saved = {["centered"] = true}
+	elseif saved == nil or (mode == "ZOOM") ~= (saved.zoom ~= nil) then
+		return
+	end
+
+	if InCombatLockdown() or IsInInstance() or (saved.zoom == nil and not saved.centered and C_Map.GetMapInfo(saved.mapID) == nil) then return end
 	MapView.pending = saved
 	MapView.guardUntil = GetTime() + MapView.guardTime
 	SmoothZoom.userMoved = false

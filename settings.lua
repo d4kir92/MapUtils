@@ -1350,6 +1350,7 @@ function MapUtils:InitSetting()
 			"PLAYER",
 			{
 				{["value"] = "PLAYER", ["label"] = MapUtils:Trans("LID_MAPVIEWPLAYER")},
+				{["value"] = "CENTERED", ["label"] = MapUtils:Trans("LID_MAPVIEWCENTERED")},
 				{["value"] = "ZOOM", ["label"] = MapUtils:Trans("LID_MAPVIEWZOOM")},
 				{["value"] = "LOCATION", ["label"] = MapUtils:Trans("LID_MAPVIEWLOCATION")}
 			}, nil, nil, "2026-11-14"
