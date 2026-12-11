@@ -1737,7 +1737,8 @@ function D4:CreateInstanceMap(provider)
         local baseH = view.baseHeight > 0 and view.baseHeight or (overlay:GetHeight() or 0)
         local artScale = D4.GetInstancePinArtScale ~= nil and D4:GetInstancePinArtScale(baseW, baseH) or 1
         local modeKey = hidePins and "H" or (useMinimap and "M" or "A")
-        local key = format("%s|%s|%.4f|%.4f|%.1f|%.1f|%d|%s|%s", info.key, modeKey, scale, artScale, artW, artH, #rows, table.concat(questKey), table.concat(killedKey))
+        local patrolKey = (provider.isPatrolEnabled == nil or provider.isPatrolEnabled() ~= false) and "1" or "0"
+        local key = format("%s|%s|%.4f|%.4f|%.1f|%.1f|%d|%s|%s|%s", info.key, modeKey, scale, artScale, artW, artH, #rows, table.concat(questKey), table.concat(killedKey), patrolKey)
         if key == mapPinKey then return end
         mapPinKey = key
         if mapPinSet == nil then
@@ -1748,6 +1749,7 @@ function D4:CreateInstanceMap(provider)
                 ["onMouseUp"] = OnMapPinMouseUp,
                 ["getLevel"] = function(row) return FindLevelIndex(shownLevels, row[4]) end,
                 ["isEnabled"] = provider.isPinEnabled,
+                ["isPatrolEnabled"] = provider.isPatrolEnabled,
                 ["isQuestVisible"] = provider.isQuestPinVisible,
                 ["isItemVisible"] = provider.isItemPinVisible,
                 ["isMarkerVisible"] = provider.isMarkerPinVisible,
@@ -1759,7 +1761,13 @@ function D4:CreateInstanceMap(provider)
                     mapPinKey = nil
                     Refresh()
                 end,
+                ["setPatrolEnabled"] = provider.setPatrolEnabled ~= nil and function(enabled)
+                    provider.setPatrolEnabled(enabled)
+                    mapPinKey = nil
+                    Refresh()
+                end or nil,
                 ["getToggleText"] = provider.getToggleText,
+                ["getPatrolToggleText"] = provider.getPatrolToggleText,
                 ["getBossScale"] = provider.getBossScale,
             })
 

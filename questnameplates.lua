@@ -69,6 +69,12 @@ end
 
 function MapUtils:GetQuestNameplatesOwner()
 	if MapUtils:IsAddOnActive("DaylightUI_Nameplates") then return "DaylightUI" end
+	if MapUtils:IsAddOnActive("Questie") then
+		local questie = _G.Questie
+		local db = type(questie) == "table" and type(questie.db) == "table" and questie.db or nil
+		local profile = db ~= nil and (type(db.profile) == "table" and db.profile or type(db.global) == "table" and db.global) or nil
+		if profile == nil or profile.nameplateEnabled ~= false then return "Questie" end
+	end
 
 	return nil
 end

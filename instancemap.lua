@@ -190,13 +190,16 @@ local instanceMap = MapUtils:CreateInstanceMap(
 		["isMarkerPinVisible"] = function(row) return MapUtils:IsDebug() or MapUtils:IsInstanceMarkerPinVisible(row) end,
 		["getQuestKindText"] = function(row) return MapUtils:Trans(row[1] == "queststart" and "LID_MAPPINQUESTSTART" or "LID_MAPPINQUESTEND") end,
 		["isPinEnabled"] = function(kind) return MapUtils:IsDebug() or MapUtils:GetConfig("INSTANCEPINS_" .. strupper(kind), true) ~= false end,
+		["isPatrolEnabled"] = function() return MapUtils:GetConfig("INSTANCEPINS_PATROL", true) ~= false end,
 		["isPlayerPosEnabled"] = function() return MapUtils:GetConfig("INSTANCEPLAYERPOS", true) ~= false end,
 		["isGroupPosEnabled"] = function() return MapUtils:GetConfig("INSTANCEGROUPPOS", true) ~= false end,
 		["setPinEnabled"] = function(kind, enabled) MapUtils:SetSharedOption("INSTANCEPINS_" .. strupper(kind), enabled) end,
+		["setPatrolEnabled"] = function(enabled) MapUtils:SetSharedOption("INSTANCEPINS_PATROL", enabled) end,
 		["getBossScale"] = function() return tonumber(MapUtils:GetConfig("INSTANCEPINS_BOSSSCALE", 1)) or 1 end,
 		["setBossScale"] = function(value) MapUtils:SetMapOption("INSTANCEPINS_BOSSSCALE", value) end,
 		["getBossScaleText"] = function(percent) return format(MapUtils:Trans("LID_BOSSPINSCALE"), percent) end,
 		["getToggleText"] = function(kind, enabled) return MapUtils:Trans("LID_" .. (enabled and "HIDE" or "SHOW") .. PIN_TOGGLE_KEYS[kind]) end,
+		["getPatrolToggleText"] = function(enabled) return MapUtils:Trans(enabled and "LID_PAUSEPATROLBOSSES" or "LID_PLAYPATROLBOSSES") end,
 	}
 )
 
