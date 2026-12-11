@@ -2232,12 +2232,18 @@ function core.Solve(now)
 	if n >= 5 and (ST.camOn or POS.moving) then
 		local k = 0
 		for i = 1, n do
-			if tRef - list[i].t <= 0.095 then
-				k = k + 1
-				list[k] = list[i]
-			end
+			if tRef - list[i].t <= 0.095 then k = k + 1 end
 		end
-		if k >= 5 then n = k end
+		if k >= 5 and k < n then
+			local wIdx = 0
+			for i = 1, n do
+				if tRef - list[i].t <= 0.095 then
+					wIdx = wIdx + 1
+					list[wIdx] = list[i]
+				end
+			end
+			n = wIdx
+		end
 	end
 	local m = core.AddClampedToList(list, n, now, maxAge, cx0, cy0, f)
 	for i = n + 1, n + m do
