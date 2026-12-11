@@ -110,7 +110,7 @@ local function LayoutMinimapTileLayer(layer, overrideW)
     if w <= 0 and layer.artTex ~= nil then w = layer.artTex:GetWidth() or 0 end
     if w <= 0 then return end
     local tileScale = w / mm.w
-    local isAdt = mm.kind == "adt"
+    local isAdt = mm.kind == "adt" or mm.kind == "adt180"
     for i = 1, #layer.tiles do
         local t = layer.tiles[i]
         local tex = layer.textures[i]
@@ -174,7 +174,7 @@ function D4:ApplyInstanceMapArt(parent, artTex, info)
     if layer.data ~= mm then
         layer.data = mm
         wipe(layer.tiles)
-        local isAdt = mm.kind == "adt"
+        local isAdt = mm.kind == "adt" or mm.kind == "adt180"
         local idx = 0
         for item in string.gmatch(mm.tiles or "", "[^,]+") do
             local fid, col, row, tw, th = strsplit(":", item)
@@ -192,7 +192,9 @@ function D4:ApplyInstanceMapArt(parent, artTex, info)
                     layer.textures[idx] = tex
                 end
                 tex:SetTexture(fid)
-                if isAdt then
+                if mm.kind == "adt180" then
+                    tex:SetTexCoord(1, 0, 1, 0)
+                elseif isAdt then
                     tex:SetTexCoord(0, 1, 0, 1)
                 else
                     tex:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)
