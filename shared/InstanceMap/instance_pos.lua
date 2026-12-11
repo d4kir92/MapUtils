@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 26
+local VERSION = 27
 local ENABLED = true
 local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
@@ -461,11 +461,11 @@ function core.AddClampedObs(a, u, v, now)
 	if u <= sidePad or u >= w - sidePad then return false end
 	local kind = nil
 	local kUse = nil
-	if v <= 40 then
+	if v >= -2 and v <= 40 then
 		core.EdgeLearn(a, u, v, now, cx0, w, h, f, fov)
 		kind = "B"
 		kUse = (ST.edgeN or 0) >= 3 and ST.edgeK or core.DefaultEdgeK(w, f, v)
-	elseif v >= h - 40 then
+	elseif v >= h - 40 and v <= h + 2 then
 		kind = "T"
 	end
 	if kind == nil or not core.ClampedOK(now) then return false end
@@ -561,13 +561,42 @@ function core.GetCameraFov()
 	return fov
 end
 
-function core.CameraMetrics()
+function core.SafeScale(frame)
+	if frame == nil or frame.GetEffectiveScale == nil then return nil end
+	local ok, s = pcall(frame.GetEffectiveScale, frame)
+	if not ok or IsSecret(s) or type(s) ~= "number" or s ~= s or s <= 0 then return nil end
+	return s
+end
+
+function core.ViewRect()
+	local uiScale = core.SafeScale(UIParent)
+	if uiScale ~= nil and WorldFrame ~= nil and WorldFrame.GetLeft ~= nil and WorldFrame.GetBottom ~= nil and WorldFrame.GetWidth ~= nil and WorldFrame.GetHeight ~= nil then
+		local wfScale = core.SafeScale(WorldFrame)
+		if wfScale ~= nil then
+			local okL, left = pcall(WorldFrame.GetLeft, WorldFrame)
+			local okB, bottom = pcall(WorldFrame.GetBottom, WorldFrame)
+			local okW, w = pcall(WorldFrame.GetWidth, WorldFrame)
+			local okH, h = pcall(WorldFrame.GetHeight, WorldFrame)
+			if okL and okB and okW and okH and not IsSecret(left) and not IsSecret(bottom) and not IsSecret(w) and not IsSecret(h) and type(left) == "number" and type(bottom) == "number" and type(w) == "number" and type(h) == "number" and left == left and bottom == bottom and w == w and h == h and w > 10 and h > 10 then
+				local ratio = wfScale / uiScale
+				local vw, vh = w * ratio, h * ratio
+				if vw > 10 and vh > 10 then return left * ratio, bottom * ratio, vw, vh, uiScale end
+			end
+		end
+	end
 	if GetScreenWidth == nil or GetScreenHeight == nil then return nil end
 	local w, h = GetScreenWidth(), GetScreenHeight()
-	if IsSecret(w) or IsSecret(h) or type(w) ~= "number" or type(h) ~= "number" or w <= 10 or h <= 10 then return nil end
+	if IsSecret(w) or IsSecret(h) or type(w) ~= "number" or type(h) ~= "number" or w ~= w or h ~= h or w <= 10 or h <= 10 then return nil end
+	return 0, 0, w, h, uiScale
+end
+
+function core.CameraMetrics()
+	local _, _, w, h = core.ViewRect()
+	if w == nil then return nil end
 	local fov = core.GetCameraFov()
+	local fKey = format("%.2f:%s", w / h, tostring(fov))
 	local f = nil
-	if ST.fScale ~= nil and ST.fScaleFov == fov then
+	if ST.fScale ~= nil and ST.fScaleFov == fKey then
 		f = h * ST.fScale
 	else
 		local vfovRad = math.rad(fov * 0.6)
@@ -1384,6 +1413,15 @@ function core.ReadScreen()
 		return nil, nil, false, true
 	end
 	if type(u) ~= "number" or type(v) ~= "number" or u ~= u or v ~= v then return nil, nil, clamped == true, false end
+	local viewL, viewB, _, _, uiScale = core.ViewRect()
+	if uiScale ~= nil then
+		local nfScale = core.SafeScale(nf)
+		if nfScale ~= nil then
+			local ratio = nfScale / uiScale
+			u, v = u * ratio, v * ratio
+		end
+	end
+	if viewL ~= nil then u, v = u - viewL, v - viewB end
 	return u, v, clamped == true, false
 end
 
@@ -2162,7 +2200,7 @@ function core.FitOrbit(list, n, yaw, pitch, cx0, cy0, f, tRef, now)
 end
 
 function core.Solve(now)
-	local cx0, cy0, f, _, h, fov = core.CameraMetrics()
+	local cx0, cy0, f, w, h, fov = core.CameraMetrics()
 	if cx0 == nil then return false end
 	local maxAge = ST.camOn and KF.obsAge or (POS.moving and 0.18 or KF.bootAge)
 	local list, n, tRef = core.obsList, 0, 0
@@ -2382,7 +2420,7 @@ function core.Solve(now)
 		local fx, fy, fz, fyaw, fpitch, frms, fNew = core.FitPnP(list, n, fx0, fy0, fz0, fyaw0, fpitch0, cx0, cy0, f, tRef, 2, f, nil)
 		if fx ~= nil and frms < 0.5 and fNew > h * 0.3 and fNew < h * 4.0 then
 			ST.fScale = fNew / h
-			ST.fScaleFov = fov
+			ST.fScaleFov = format("%.2f:%s", w / h, tostring(fov))
 			core.Rec("K %.6f %s", ST.fScale, tostring(fov))
 			cx, cy, cz, yaw, pitch, rms, wyaw = fx, fy, fz, fyaw, fpitch, frms, 0
 			wpitch, covList, covN, covMode = 0, list, n, 0

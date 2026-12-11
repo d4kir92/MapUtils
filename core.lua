@@ -59,6 +59,7 @@ hooksecurefunc(WorldMapFrame, "Show", function()
 		return
 	end
 
+	if not MapUtils.nativeInstanceMaps then return end
 	if not IsArtEnabled(mapID) then return end
 	if WorldMapFrame:GetMapID() ~= mapID then MapUtils:SetWorldMapID(mapID) end
 end)
@@ -119,6 +120,8 @@ local function GetMapArtLayerTextures(uiMapID, layerIndex)
 end
 
 local function ClientHasOwnMaps()
+	local flavor = MapUtils.GetFlavor ~= nil and MapUtils:GetFlavor() or nil
+	if flavor == "forever" or flavor == "era" then return false end
 	if C_Map.GetMapInfo(947) == nil then return true end
 	for mapID in pairs(dungeonMaps) do
 		if HasOwnArt(mapID) then return true end
