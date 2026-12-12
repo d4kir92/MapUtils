@@ -58,6 +58,7 @@ data\classic\instances.lua
 data\classic\instanceminimap.lua
 data\classic\transports.lua
 core.lua
+textures.lua
 pinvisibility.lua
 api.lua
 comm.lua

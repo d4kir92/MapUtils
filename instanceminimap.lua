@@ -369,7 +369,8 @@ local function BuildTiles(plan, instID, mapData)
 				tex = plan.canvas:CreateTexture(nil, "ARTWORK")
 				plan.textures[idx] = tex
 			end
-			tex:SetTexture(fid)
+			local file, filter = MapUtils:ResolveTexture(fid, "instanceminimap")
+			tex:SetTexture(file, nil, nil, filter)
 			if isAdt then
 				tex:SetTexCoord(0, 1, 0, 1)
 			else

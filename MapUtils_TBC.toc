@@ -60,6 +60,7 @@ data\tbc\instances.lua
 data\classic\transports.lua
 data\tbc\transports.lua
 core.lua
+textures.lua
 pinvisibility.lua
 api.lua
 comm.lua

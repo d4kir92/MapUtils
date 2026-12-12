@@ -61,6 +61,7 @@ data\wrath\instances.lua
 data\cata\instances.lua
 data\mists\instances.lua
 core.lua
+textures.lua
 pinvisibility.lua
 api.lua
 comm.lua
