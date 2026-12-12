@@ -99,6 +99,8 @@ coords.lua
 battlefieldmap.lua
 reveal.lua
 data\forever\revealdata.lua
+discoveryareas.lua
+data\forever\discoveryareas.lua
 data\forever\zonemasks.lua
 zonedetail.lua
 data\forever\minimaptiles.lua

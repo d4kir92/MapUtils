@@ -26,6 +26,7 @@ ignore:
   - data/forever/minimapcoarse.lua
   - data/forever/minimaplod.lua
   - data/forever/minimaptiles.lua
+  - data/forever/discoveryareas.lua
   - data/forever/questgivers.lua
   - data/forever/revealdata.lua
   - data/forever/transports.lua

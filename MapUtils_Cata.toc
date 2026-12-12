@@ -92,6 +92,7 @@ simpleframe.lua
 coords.lua
 battlefieldmap.lua
 reveal.lua
+discoveryareas.lua
 zonedetail.lua
 debug.lua
 importexport.lua

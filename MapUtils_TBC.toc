@@ -94,6 +94,7 @@ coords.lua
 battlefieldmap.lua
 reveal.lua
 data\tbc\revealdata.lua
+discoveryareas.lua
 data\tbc\zonemasks.lua
 zonedetail.lua
 data\tbc\minimaptiles.lua

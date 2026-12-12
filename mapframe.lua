@@ -3669,7 +3669,19 @@ function MapLevelZoom.Install()
 end
 
 local MapView = {}
-function MapView.Save()
+function MapView.SpaceSpan(mapID)
+	if mapID == nil or not MapUtils:IsOneMap() or MapUtils.GetZoneDetailSpace == nil then return nil, nil end
+	local space = MapUtils:GetZoneDetailSpace(mapID)
+	if space == nil then return nil, nil end
+	local left, right
+	if MapUtils.GetZoneDetailSpaceRect ~= nil then left, right = MapUtils:GetZoneDetailSpaceRect(mapID) end
+	if left == nil and MapUtils.GetZoneDetailRawRect ~= nil then left, right = MapUtils:GetZoneDetailRawRect(mapID) end
+	if left == nil or right == nil or right <= left then return nil, nil end
+
+	return space, right - left
+end
+
+function MapView.Save(skipIfPending)
 	local container = WheelZoom.container
 	local mode = MapUtils:GetMapViewMode()
 	if mode == "PLAYER" or mode == "CENTERED" or container == nil or container.mapID == nil then
@@ -3678,7 +3690,10 @@ function MapView.Save()
 		return
 	end
 
-	local scale = SmoothZoom.IsTaintFree() and SmoothZoom.GetScale(container) or (container.targetScale or container:GetCanvasScale())
+	if InCombatLockdown() or IsInInstance() or (MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown()) then return end
+	if skipIfPending and not SmoothZoom.userMoved and MapView.saved ~= nil then return end
+
+	local scale = SmoothZoom.IsTaintFree() and SmoothZoom.GetScale(container) or (container.targetScale or container:GetCanvasScale() or (container.Child and container.Child:GetScale()))
 	local x, y
 	if SmoothZoom.IsTaintFree() then
 		x, y = SmoothZoom.GetScroll(container)
@@ -3686,6 +3701,14 @@ function MapView.Save()
 		x = container.targetScrollX or container:GetCurrentScrollX()
 		y = container.targetScrollY or container:GetCurrentScrollY()
 	end
+
+	local center = SmoothZoom.center
+	if center ~= nil and center.mapID == container.mapID and center.toScale ~= nil and center.toScale > 0 then
+		scale = center.toScale
+		x = center.toX or x
+		y = center.toY or y
+	end
+
 	local anim = SmoothZoom.anim
 	if anim ~= nil and anim.mapID == container.mapID and anim.target ~= nil and anim.target > 0 then
 		scale = anim.target
@@ -3700,9 +3723,24 @@ function MapView.Save()
 
 	if mode == "ZOOM" then
 		local minScale = container:GetScaleForMinZoom()
-		MapView.saved = minScale ~= nil and minScale > 0 and {
+		if minScale == nil or minScale <= 0 then
+			MapView.saved = nil
+
+			return
+		end
+
+		local entry = {
 			["zoom"] = scale / minScale,
-		} or nil
+		}
+		local space, span = MapView.SpaceSpan(container.mapID)
+		local childW = container.Child and container.Child:GetWidth()
+		local viewW = container:GetWidth()
+		if space ~= nil and span ~= nil and childW ~= nil and childW > 0 and viewW ~= nil and viewW > 0 then
+			entry.space = space
+			entry.spaceView = viewW / (scale * span * childW)
+		end
+
+		MapView.saved = entry
 
 		return
 	end
@@ -3716,7 +3754,15 @@ function MapView.Save()
 end
 
 MapView.guardTime = 0.5
-function MapView.ApplyZoom(container, zoom, centered)
+function MapView.ApplyZoom(container, saved)
+	local playerMapID = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+	if playerMapID ~= nil and not MapUtils:IsSecret(playerMapID) and C_Map.GetMapInfo(playerMapID) ~= nil and container.mapID ~= playerMapID then
+		MapLevelZoom.lastSwitch = GetTime()
+		WheelZoom.own = true
+		MapUtils:SetWorldMapID(playerMapID)
+		WheelZoom.own = false
+	end
+
 	local mapID = container.mapID
 	local minScale = mapID and container:GetScaleForMinZoom()
 	if minScale == nil or minScale <= 0 then return end
@@ -3732,14 +3778,25 @@ function MapView.ApplyZoom(container, zoom, centered)
 	end
 
 	local scale
-	if centered then
+	if saved.centered then
 		scale = minScale
 		if hasPlayer and not MapUtils:IsOneMap() then
 			local maxScale = container.GetScaleForMaxZoom and container:GetScaleForMaxZoom()
 			if maxScale ~= nil and maxScale > minScale then scale = maxScale end
 		end
 	else
-		scale = minScale * zoom
+		scale = minScale * saved.zoom
+		if saved.space ~= nil and saved.spaceView ~= nil and saved.spaceView > 0 then
+			local space, span = MapView.SpaceSpan(mapID)
+			local childW = container.Child and container.Child:GetWidth()
+			local viewW = container:GetWidth()
+			if space == saved.space and span ~= nil and childW ~= nil and childW > 0 and viewW ~= nil and viewW > 0 then scale = viewW / (saved.spaceView * span * childW) end
+		end
+
+		local maxScale = SmoothZoom.GetMaxScale(container, x, y)
+		local floorScale = SmoothZoom.GetMinScale(container)
+		if maxScale ~= nil and maxScale > 0 then scale = math.min(scale, maxScale) end
+		if floorScale ~= nil and floorScale > 0 then scale = math.max(scale, floorScale) end
 	end
 
 	SmoothZoom.pickMapID = mapID
@@ -3761,9 +3818,10 @@ function MapView.Apply()
 
 	MapView.applying = true
 	SmoothZoom.anim = nil
+	SmoothZoom.center = nil
 	WheelZoom.pending = nil
 	if saved.centered or saved.zoom ~= nil then
-		MapView.ApplyZoom(container, saved.zoom, saved.centered)
+		MapView.ApplyZoom(container, saved)
 		MapView.applying = false
 
 		return
@@ -3818,8 +3876,10 @@ end
 if frame ~= nil and WheelZoom.container ~= nil then
 	WaypointOverlay.Install()
 	frame:HookScript("OnHide", function()
+		local hadPending = MapView.pending ~= nil
 		MapView.pending = nil
-		MapView.Save()
+		MapView.Save(hadPending)
+		SmoothZoom.center = nil
 		SmoothZoom.view = nil
 		SmoothZoom.minDrag = nil
 		SmoothZoom.scaleAppliedMapID = nil

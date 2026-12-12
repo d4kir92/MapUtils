@@ -233,6 +233,7 @@ function MapUtils:SetModuleEnabled(key, enabled)
 			if MapUtils.RefreshSimpleMapFrame then MapUtils:RefreshSimpleMapFrame() end
 			if MapUtils.OnOneMapChanged then MapUtils:OnOneMapChanged() end
 			if MapUtils.RefreshReveal then MapUtils:RefreshReveal() end
+			if MapUtils.RefreshDiscoveryAreas then MapUtils:RefreshDiscoveryAreas() end
 			if MapUtils.RefreshCoords then MapUtils:RefreshCoords() end
 			if MapUtils.RefreshZoneInfo then MapUtils:RefreshZoneInfo() end
 		elseif key == "MAPICONS" or (MapUtils.PinVisibility ~= nil and MapUtils.PinVisibility.parentModules[key] == "MAPICONS") then
@@ -1427,13 +1428,21 @@ function MapUtils:InitSetting()
 	AddCheckbox("FISHINGLEVELS", true)
 	if MapUtils.GetLegacyProgressLines ~= nil then AddCheckbox("LEGACYPROGRESS", true, function() if MapUtils.RefreshZoneInfo ~= nil then MapUtils:RefreshZoneInfo() end end, nil, "2026-11-19") end
 
-	if MapUtils:HasRevealData() then
+	if MapUtils:HasRevealData() or (MapUtils.HasDiscoveryAreas ~= nil and MapUtils:HasDiscoveryAreas()) then
 		AddCategory("REVEAL", 2, nil, ADDED_0928)
-		local revealLabel = nil
-		if MapUtils:IsRevealedByLeatrix() then revealLabel = MapUtils:Trans("LID_REVEALMAP") .. " |cffff8000(" .. MapUtils:Trans("LID_REVEALLEATRIX") .. ")|r" end
-		AddCheckbox("REVEALMAP", true, function() MapUtils:RefreshReveal() MapUtils:RefreshZoneDetail() end, revealLabel, ADDED_0928)
-		local tint = AddDropdown("REVEALTINT", "BLUE", MapUtils:GetRevealTintChoices(), function() MapUtils:RefreshReveal() MapUtils:RefreshZoneDetail() end, nil, ADDED_0928)
-		maset:AddDependency(tint, function() return type(MAUTTAB) == "table" and (MAUTTAB["REVEALMAP"] == true or MAUTTAB["MAPSTYLE"] ~= "MAP" or (MAUTTAB["CITYMAPSTYLE"] or MAUTTAB["MAPSTYLE"]) ~= "MAP") end, 0)
+		if MapUtils:HasRevealData() then
+			local revealLabel = nil
+			if MapUtils:IsRevealedByLeatrix() then revealLabel = MapUtils:Trans("LID_REVEALMAP") .. " |cffff8000(" .. MapUtils:Trans("LID_REVEALLEATRIX") .. ")|r" end
+			AddCheckbox("REVEALMAP", true, function() MapUtils:RefreshReveal() MapUtils:RefreshZoneDetail() end, revealLabel, ADDED_0928)
+			local tint = AddDropdown("REVEALTINT", "BLUE", MapUtils:GetRevealTintChoices(), function() MapUtils:RefreshReveal() MapUtils:RefreshZoneDetail() end, nil, ADDED_0928)
+			maset:AddDependency(tint, function() return type(MAUTTAB) == "table" and (MAUTTAB["REVEALMAP"] == true or MAUTTAB["MAPSTYLE"] ~= "MAP" or (MAUTTAB["CITYMAPSTYLE"] or MAUTTAB["MAPSTYLE"]) ~= "MAP") end, 0)
+		end
+
+		if MapUtils.HasDiscoveryAreas ~= nil and MapUtils:HasDiscoveryAreas() then
+			AddTooltip(AddCheckbox("DISCOVERYAREAS", false, function() MapUtils:RefreshDiscoveryAreas() end, nil, "2026-12-12"), "LID_DISCOVERYAREAS", "LID_DISCOVERYAREASDESC")
+			local areaTint = AddDropdown("DISCOVERYAREATINT", "GOLD", MapUtils:GetDiscoveryAreaTintChoices(), function() MapUtils:RefreshDiscoveryAreas() end, nil, "2026-12-12")
+			maset:AddDependency(areaTint, function() return type(MAUTTAB) == "table" and MAUTTAB["DISCOVERYAREAS"] == true end, 0)
+		end
 	end
 
 	AddCategory("MAPICONS", 1, nil, nil, "LID_MODMAPICONSDESC", MakeModuleToggle("MAPICONS"))

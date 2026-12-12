@@ -92,6 +92,7 @@ coords.lua
 battlefieldmap.lua
 reveal.lua
 data\era\revealdata.lua
+discoveryareas.lua
 data\era\zonemasks.lua
 zonedetail.lua
 data\era\minimaptiles.lua
