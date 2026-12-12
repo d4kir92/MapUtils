@@ -627,8 +627,9 @@ Addon.INSTANCEPININFO = {
 		[5724] = {"Returning the Lost Satchel", {5722}},
 		[6561] = {"Blackfathom Villainy"},
 		[6921] = {"Amongst the Ruins"},
+		[7029] = {"Vyletongue Corruption"},
+		[7041] = {"Vyletongue Corruption"},
 		[92066] = {"The Twin Bears"},
-		[93016] = {"A Brief History Lesson"},
 		[96987] = {"Opportunistic Education"},
 	},
 }

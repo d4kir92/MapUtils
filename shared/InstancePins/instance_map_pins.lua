@@ -384,7 +384,10 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.246, 0.874, 12237},
         {"item", 0.500, 0.620, 17764, hint = "PAT"}, -- Gem of the Fourth Khan
         {"item", 0.450, 0.197, 17765, hint = "PAT"}, -- Gem of the Fifth Khan
-        {"objective", 0.543, 0.200, "Interface\\Icons\\INV_Misc_Herb_01", quest = 93016}, -- A Brief History Lesson
+        {"objective", 0.390, 0.411, "Interface\\Icons\\INV_Misc_Herb_01", quest = {7029, 7041}}, -- Vyletongue Corruption
+        {"objective", 0.410, 0.350, "Interface\\Icons\\INV_Misc_Herb_01", quest = {7029, 7041}}, -- Vyletongue Corruption
+        {"objective", 0.490, 0.233, "Interface\\Icons\\INV_Misc_Herb_01", quest = {7029, 7041}}, -- Vyletongue Corruption
+        {"objective", 0.543, 0.200, "Interface\\Icons\\INV_Misc_Herb_01", quest = {7029, 7041}}, -- Vyletongue Corruption
     },
     [230] = { -- Uldaman - Hall of the Keepers
         {"entrance", 0.285, 0.692},
@@ -590,7 +593,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.484, 0.686, 13601},
         {"boss", 0.413, 0.811, 13596}, -- Rotgrip
         {"boss", 0.242, 0.784, 12201},
-        {"item", 0.460, 0.810, 258296}, -- Vial of Earth Song Water
+        {"item", 0.520, 0.830, 258296}, -- Vial of Earth Song Water
     },
     [243] = { -- Blackrock Depths - Shadowforge City
         {"boss", 0.537, 0.684, 9443}, -- Dark Keeper Pelver
@@ -962,6 +965,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.460, 0.617, 25315}, -- Kil'jaeden
     },
     [1443] = { -- Desolace
+        {"item", 0.332, 0.657, 17696, hint = "Use: Vyletongue Corruption"}, -- Filled Cerulean Vial
         {"item", 0.305, 0.612, 17761, hint = "PAT"}, -- Gem of the First Khan
         {"item", 0.281, 0.560, 17762, hint = "PAT"}, -- Gem of the Second Khan
         {"item", 0.358, 0.604, 17763}, -- Gem of the Third Khan
