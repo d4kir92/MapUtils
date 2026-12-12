@@ -3824,18 +3824,18 @@ function MapView.ApplyZoom(container, saved)
 	local minScale = mapID and container:GetScaleForMinZoom()
 	if minScale == nil or minScale <= 0 then return end
 	local x, y = 0.5, 0.5
-	local hasPlayer = false
-	local pos = C_Map.GetPlayerMapPosition(mapID, "player")
-	if pos ~= nil then
-		local px, py = pos:GetXY()
-		if px ~= nil and py ~= nil and not MapUtils:IsSecret(px) and not MapUtils:IsSecret(py) and (px ~= 0 or py ~= 0) then
-			x, y = px, py
-			hasPlayer = true
-		end
-	end
-
 	local scale
 	if saved.centered then
+		local hasPlayer = false
+		local pos = C_Map.GetPlayerMapPosition(mapID, "player")
+		if pos ~= nil then
+			local px, py = pos:GetXY()
+			if px ~= nil and py ~= nil and not MapUtils:IsSecret(px) and not MapUtils:IsSecret(py) and (px ~= 0 or py ~= 0) then
+				x, y = px, py
+				hasPlayer = true
+			end
+		end
+
 		scale = minScale
 		if hasPlayer and not MapUtils:IsOneMap() then
 			local maxScale = container.GetScaleForMaxZoom and container:GetScaleForMaxZoom()
