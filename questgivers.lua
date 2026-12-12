@@ -1972,6 +1972,7 @@ updater:RegisterEvent("MINIMAP_UPDATE_TRACKING")
 updater:RegisterEvent("SKILL_LINES_CHANGED")
 updater:RegisterEvent("UPDATE_FACTION")
 updater:RegisterEvent("MODIFIER_STATE_CHANGED")
+pcall(updater.RegisterEvent, updater, "LEARNED_SPELL_IN_SKILL_LINE")
 pcall(updater.RegisterEvent, updater, "LEARNED_SPELL_IN_TAB")
 pcall(updater.RegisterEvent, updater, "USER_WAYPOINT_UPDATED")
 pcall(updater.RegisterEvent, updater, "SUPER_TRACKING_CHANGED")
@@ -2000,7 +2001,7 @@ updater:SetScript(
 			QG.staleBy = event
 			QG.minimapCacheKey = nil
 			if event == "QUEST_TURNED_IN" then QG.logDirty = true end
-			if event == "SKILL_LINES_CHANGED" or event == "LEARNED_SPELL_IN_TAB" or event == "PLAYER_LEVEL_UP" then QG.skillsDirty = true end
+			if event == "SKILL_LINES_CHANGED" or event == "LEARNED_SPELL_IN_SKILL_LINE" or event == "LEARNED_SPELL_IN_TAB" or event == "PLAYER_LEVEL_UP" then QG.skillsDirty = true end
 			QG.ScheduleWarm()
 
 			return

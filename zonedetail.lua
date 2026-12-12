@@ -3436,20 +3436,21 @@ function MapUtils:GetEmbeddedCityAtPosition(host, x, y)
 	return nil
 end
 
-function MapUtils:GetZoneDetailTilePixelsPerScale(mapID)
-	local style = GetStyle(mapID)
-	if container == nil or container.refWidth == nil or style == "MAP" and GetEmbeddedCityStyle(mapID) ~= "MIXED" and not MapUtils:IsMinimapInteriorsEnabled() then return nil end
+function MapUtils:GetZoneDetailTilePixelsPerScale(mapID, continentID)
+	if container == nil or container.refWidth == nil then return nil end
 	local scroll = WorldMapFrame and WorldMapFrame.ScrollContainer
 	local viewNorm = MinimapLayer.GetViewNorm(scroll)
 	local detail = UNDERGROUND[mapID]
 	if detail and detail.frame and detail.frame.host == mapID then return detail.frame:GetWidth() * MinimapLayer.tile / 1024 * viewNorm end
 	local left, right = GetSpaceRect(mapID)
-	local continentID = left and GetContinent(mapID)
+	if left == nil then left, right = GetHostRect(mapID) end
+	if left == nil or right <= left then return nil end
+	continentID = continentID or GetContinent(mapID)
 	local entry = continentID and base.continents[continentID]
 	if not entry or not entry.drawn then return nil end
 	local source = MinimapLayer.GetSources(continentID)[1]
 	local transform = source and MinimapLayer.GetTransform(source)
-	if transform == nil or MinimapLayer.GetTiles(source.instance) == nil then return nil end
+	if transform == nil then return nil end
 	local width = scroll and scroll.Child and scroll.Child:GetWidth()
 	if width == nil or width <= 0 then return nil end
 
@@ -3466,6 +3467,8 @@ function MapUtils:GetZoneDetailTileFullPixels(mapID)
 	elseif style ~= "MIXED" then
 		finish = style == "MAP" and MapUtils:IsMinimapInteriorsEnabled() and math.max(MinimapLayer.caveFadeEnd, MinimapLayer.buildingFadeEnd) or TERRAIN_FADE_END
 	end
+
+	if MapUtils:IsMinimapInteriorsEnabled() then finish = math.max(finish, MinimapLayer.caveFadeEnd, MinimapLayer.buildingFadeEnd) end
 
 	return finish
 end

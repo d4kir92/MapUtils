@@ -1579,6 +1579,8 @@ local SmoothZoom = {
 	factor = 1.22,
 	spaceZoom = 12,
 	zoneZoom = 6,
+	maxTilePixels = 1400,
+	cityMaxTilePixels = 2400,
 	tileFullMargin = 1.15,
 	panEdge = 0.3,
 	panOpenShare = 0.55,
@@ -1723,6 +1725,17 @@ function SmoothZoom.GetMinScale(container)
 	return math.min(minScale, fit)
 end
 
+function SmoothZoom.GetTargetTilePixels(mapID)
+	local isCity = mapID ~= nil and MapUtils.GetZoneDetailCityZone ~= nil and MapUtils:GetZoneDetailCityZone(mapID) ~= nil
+	local target = isCity and SmoothZoom.cityMaxTilePixels or SmoothZoom.maxTilePixels
+	if mapID ~= nil and MapUtils.GetZoneDetailTileFullPixels ~= nil then
+		local full = MapUtils:GetZoneDetailTileFullPixels(mapID)
+		if full ~= nil and full > 0 then target = math.max(target, full * SmoothZoom.tileFullMargin) end
+	end
+
+	return target
+end
+
 function SmoothZoom.GetDeepestScale(container, x, y)
 	local host = container.mapID
 	local left, right, top, bottom = MapUtils:GetZoneDetailSpaceRect(host)
@@ -1731,8 +1744,12 @@ function SmoothZoom.GetDeepestScale(container, x, y)
 	if left == nil or x == nil or y == nil or right <= left or bottom <= top then return nil end
 	local space = MapUtils:GetZoneDetailSpace(host)
 	local preferred = MapUtils:GetZoneDetailContinent(host)
-	local continent, zone = SmoothZoom.ContinentAt(space, (x - left) / (right - left), (y - top) / (bottom - top), preferred)
+	local continent, zone = SmoothZoom.ContinentAt(space, (x - left) / (right - left), (y - top) / (bottom - top), preferred, host)
 	if continent == nil then continent = preferred or MapUtils:GetZoneDetailContinents(space)[1] end
+	local hostIsCity = MapUtils.GetZoneDetailCityZone ~= nil and MapUtils:GetZoneDetailCityZone(host) ~= nil
+	local targetMapID = hostIsCity and x >= 0 and x <= 1 and y >= 0 and y <= 1 and host or (zone ~= nil and zone.mapID) or host
+	local perScale = MapUtils.GetZoneDetailTilePixelsPerScale ~= nil and MapUtils:GetZoneDetailTilePixelsPerScale(host, continent)
+	if perScale ~= nil and perScale > 0 then return SmoothZoom.GetTargetTilePixels(targetMapID) / perScale end
 	local deepest
 	local function Raise(value)
 		if type(value) == "number" and value > 0 and (deepest == nil or value > deepest) then deepest = value end
@@ -1743,9 +1760,6 @@ function SmoothZoom.GetDeepestScale(container, x, y)
 	if zone ~= nil and zone.mapType == Enum.UIMapType.Zone and SmoothZoom.IsSpace(zone.mapID) then
 		local zoneFit = SmoothZoom.GetFitOnHost(container, zone.mapID)
 		Raise(zoneFit and zoneFit * SmoothZoom.zoneZoom)
-		local perScale = MapUtils.GetZoneDetailTilePixelsPerScale ~= nil and MapUtils:GetZoneDetailTilePixelsPerScale(zone.mapID)
-		local zoneLeft, zoneRight = MapUtils:GetZoneDetailSpaceRect(zone.mapID)
-		if perScale and perScale > 0 and zoneLeft ~= nil and zoneRight > zoneLeft then Raise(MapUtils:GetZoneDetailTileFullPixels(zone.mapID) * SmoothZoom.tileFullMargin / (perScale * (right - left) / (zoneRight - zoneLeft))) end
 	end
 
 	return deepest
@@ -1753,20 +1767,19 @@ end
 
 function SmoothZoom.GetMaxScale(container, x, y)
 	local maxScale = container:GetScaleForMaxZoom()
+	if not MapUtils:IsOneMap() then return maxScale end
 	local mapID = container.mapID
 	if SmoothZoom.IsSpace(mapID) then
 		local deepest = SmoothZoom.GetDeepestScale(container, x, y)
 		if deepest ~= nil then return math.max(maxScale, deepest) end
 	end
+	local perScale = MapUtils.GetZoneDetailTilePixelsPerScale ~= nil and MapUtils:GetZoneDetailTilePixelsPerScale(mapID)
+	if perScale ~= nil and perScale > 0 then return math.max(maxScale, SmoothZoom.GetTargetTilePixels(mapID) / perScale) end
 	local info = mapID and C_Map.GetMapInfo(mapID)
 	local zone = info and info.mapType == Enum.UIMapType.Zone
 	if mapID == 1458 or SmoothZoom.IsSpace(mapID) then
 		local zoom = (zone or mapID == 1458) and SmoothZoom.zoneZoom or SmoothZoom.spaceZoom
 		maxScale = math.max(maxScale, container:GetScaleForMinZoom() * zoom)
-	end
-	if zone and MapUtils.GetZoneDetailTilePixelsPerScale ~= nil then
-		local perScale = MapUtils:GetZoneDetailTilePixelsPerScale(mapID)
-		if perScale ~= nil and perScale > 0 then maxScale = math.max(maxScale, MapUtils:GetZoneDetailTileFullPixels(mapID) * SmoothZoom.tileFullMargin / perScale) end
 	end
 
 	return maxScale
