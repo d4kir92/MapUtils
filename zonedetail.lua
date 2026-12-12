@@ -15,7 +15,7 @@ local NO_TINT = {1, 1, 1, 1}
 local MASK_PATH = "Interface\\AddOns\\MapUtils\\media\\zonemasks\\"
 local EDGE_PATH = MASK_PATH .. "edge"
 local TERRAIN_FADE_START = 200
-local TERRAIN_FADE_DEFAULT_END = 350
+local TERRAIN_FADE_DEFAULT_END = 500
 local TERRAIN_FADE_END = 800
 local ROUND_PATH = MASK_PATH .. "round"
 local TILE_SHIFTS = {
@@ -707,22 +707,39 @@ local function GetStyle(mapID)
 	return CITY_MAPS[mapID] and cityStyle or zoneStyle
 end
 
-function MapUtils:GetTerrainFadeThresholds(city)
-	local settings = type(MAUTTAB) == "table" and MAUTTAB or {}
-	if type(MAUTTAB) == "table" and MAUTTAB["TERRAINFADE_DEFAULTS_V2"] ~= true then
-		if MAUTTAB["ZONETERRAINFADESTART"] == 100 and MAUTTAB["ZONETERRAINFADEEND"] == 600 then
-			MAUTTAB["ZONETERRAINFADESTART"] = TERRAIN_FADE_START
-			MAUTTAB["ZONETERRAINFADEEND"] = TERRAIN_FADE_DEFAULT_END
-		end
-
-		if MAUTTAB["CITYTERRAINFADESTART"] == 100 and MAUTTAB["CITYTERRAINFADEEND"] == 600 then
-			MAUTTAB["CITYTERRAINFADESTART"] = TERRAIN_FADE_START
-			MAUTTAB["CITYTERRAINFADEEND"] = TERRAIN_FADE_DEFAULT_END
-		end
-
-		MAUTTAB["TERRAINFADE_DEFAULTS_V2"] = true
+local function MigrateTerrainFadeDefaults()
+	if type(MAUTTAB) ~= "table" or MAUTTAB["TERRAINFADE_DEFAULTS_V3"] == true then return end
+	if MAUTTAB["ZONETERRAINFADESTART"] == 100 and MAUTTAB["ZONETERRAINFADEEND"] == 600 or MAUTTAB["ZONETERRAINFADESTART"] == 200 and MAUTTAB["ZONETERRAINFADEEND"] == 350 then
+		MAUTTAB["ZONETERRAINFADESTART"] = TERRAIN_FADE_START
+		MAUTTAB["ZONETERRAINFADEEND"] = TERRAIN_FADE_DEFAULT_END
 	end
 
+	if MAUTTAB["CITYTERRAINFADESTART"] == 100 and MAUTTAB["CITYTERRAINFADEEND"] == 600 or MAUTTAB["CITYTERRAINFADESTART"] == 200 and MAUTTAB["CITYTERRAINFADEEND"] == 350 then
+		MAUTTAB["CITYTERRAINFADESTART"] = TERRAIN_FADE_START
+		MAUTTAB["CITYTERRAINFADEEND"] = TERRAIN_FADE_DEFAULT_END
+	end
+
+	MAUTTAB["TERRAINFADE_DEFAULTS_V3"] = true
+end
+
+function MapUtils:GetCityTerrainFadeMode()
+	local settings = type(MAUTTAB) == "table" and MAUTTAB or {}
+	MigrateTerrainFadeDefaults()
+	local mode = settings["CITYTERRAINFADEMODE"]
+	if mode == "MAP" or mode == "CUSTOM" then return mode end
+	local zoneStart = tonumber(settings["ZONETERRAINFADESTART"]) or TERRAIN_FADE_START
+	local zoneEnd = tonumber(settings["ZONETERRAINFADEEND"]) or TERRAIN_FADE_DEFAULT_END
+	local cityStart = tonumber(settings["CITYTERRAINFADESTART"]) or TERRAIN_FADE_START
+	local cityEnd = tonumber(settings["CITYTERRAINFADEEND"]) or TERRAIN_FADE_DEFAULT_END
+	if cityStart ~= zoneStart or cityEnd ~= zoneEnd then return "CUSTOM" end
+
+	return "MAP"
+end
+
+function MapUtils:GetTerrainFadeThresholds(city, raw)
+	local settings = type(MAUTTAB) == "table" and MAUTTAB or {}
+	MigrateTerrainFadeDefaults()
+	if city and not raw and MapUtils:GetCityTerrainFadeMode() ~= "CUSTOM" then city = false end
 	local prefix = city and "CITYTERRAINFADE" or "ZONETERRAINFADE"
 	local start = tonumber(settings[prefix .. "START"]) or TERRAIN_FADE_START
 	local finish = tonumber(settings[prefix .. "END"]) or TERRAIN_FADE_DEFAULT_END

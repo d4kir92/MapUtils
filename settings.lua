@@ -974,8 +974,35 @@ local function AddPinMinimapSize(key, minimapKey, refresh)
 end
 
 local function AddTerrainFadeSliders(prefix, city, dep)
-	local startValue, endValue = MapUtils:GetTerrainFadeThresholds(city)
-	local start, finish
+	local startValue, endValue = MapUtils:GetTerrainFadeThresholds(city, city)
+	local modeDropdown, start, finish
+	local currentStyle = MapUtils:GetMapStyleOption(city and "CITYMAPSTYLE" or "MAPSTYLE")
+	local function UpdateVisibility(style)
+		if style ~= nil then currentStyle = style end
+		local mixed = currentStyle == "MIXED"
+		if modeDropdown ~= nil then maset:SetElementShown(modeDropdown, mixed) end
+		local showSliders = mixed and (not city or MapUtils:GetCityTerrainFadeMode() == "CUSTOM")
+		maset:SetElementShown(start, showSliders)
+		maset:SetElementShown(finish, showSliders)
+	end
+
+	if city then
+		modeDropdown = AddDropdown(
+			"CITYTERRAINFADEMODE",
+			MapUtils:GetCityTerrainFadeMode(),
+			{
+				{["value"] = "MAP", ["label"] = MapUtils:Trans("LID_CITYTERRAINFADEMAP")},
+				{["value"] = "CUSTOM", ["label"] = MapUtils:Trans("LID_CITYTERRAINFADECUSTOM")}
+			},
+			function()
+				UpdateVisibility()
+				MapUtils:RefreshZoneDetail()
+			end,
+			nil,
+			"2026-12-12"
+		)
+	end
+
 	start = AddSlider(prefix .. "START", startValue, 0, 1990, 10, function()
 		if start.value >= finish.value then
 			finish.slider:SetValue(start.value + 10)
@@ -991,15 +1018,12 @@ local function AddTerrainFadeSliders(prefix, city, dep)
 		end
 	end, nil, "2026-11-11", true)
 	if dep ~= nil then
+		if modeDropdown ~= nil then maset:AddDependency(modeDropdown, dep, 0) end
 		maset:AddDependency(start, dep, 0)
 		maset:AddDependency(finish, dep, 0)
 	end
 
-	return function(style)
-		local shown = style == "MIXED"
-		maset:SetElementShown(start, shown)
-		maset:SetElementShown(finish, shown)
-	end
+	return UpdateVisibility
 end
 
 local function HandleSlash(args)
