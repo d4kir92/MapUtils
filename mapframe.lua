@@ -1587,7 +1587,8 @@ local SmoothZoom = {
 	enterArea = 1.5,
 	leaveArea = 2.0,
 	enterContinentArea = 1.1,
-	cityEnterShare = 0.5,
+	cityEnterShare = 0.25,
+	cityLeaveShare = 0.2,
 	cityCoreShare = 0.5,
 	cityZoomCoreShare = 0.85,
 	zoneEnterCover = 0.95,
@@ -1707,7 +1708,7 @@ end
 
 function SmoothZoom.GetCityLeaveScale(container)
 	local minScale = container:GetScaleForMinZoom()
-	if SmoothZoom.IsSpace(container.mapID) then return minScale / math.sqrt(SmoothZoom.leaveArea) end
+	if SmoothZoom.IsSpace(container.mapID) then return minScale * math.sqrt(SmoothZoom.cityLeaveShare) end
 
 	return minScale
 end
@@ -2387,7 +2388,8 @@ function SmoothZoom.PickMap(container)
 			local halfWidth, halfHeight = refW / 2, refH / 2
 			local overlapWidth = math.min(cr, u + halfWidth) - math.max(cl, u - halfWidth)
 			local overlapHeight = math.min(cb, v + halfHeight) - math.max(ct, v - halfHeight)
-			if overlapWidth > 0 and overlapHeight > 0 and overlapWidth * overlapHeight >= refW * refH * SmoothZoom.cityEnterShare then
+			local minShare = city == host and SmoothZoom.cityLeaveShare or SmoothZoom.cityEnterShare
+			if overlapWidth > 0 and overlapHeight > 0 and overlapWidth * overlapHeight >= refW * refH * minShare then
 				if SmoothZoom.IsSpace(city) then return city end
 				pick = city
 			end

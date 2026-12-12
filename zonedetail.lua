@@ -3396,7 +3396,7 @@ function MapUtils:GetVisibleCityLabelStates(includeMapMode)
 	end
 
 	if container == nil or not container:IsShown() then return states end
-	local hostLeft, hostRight, hostTop, hostBottom = GetHostRect(host)
+	local hostLeft, hostRight, hostTop, hostBottom = DrawnRect(width, height, GetHostRect(host))
 	if hostLeft == nil or hostRight <= hostLeft or hostBottom <= hostTop then return states end
 	local hostW, hostH = hostRight - hostLeft, hostBottom - hostTop
 	for cityID, city in pairs(cities) do
@@ -3404,8 +3404,8 @@ function MapUtils:GetVisibleCityLabelStates(includeMapMode)
 			local alpha = MinimapLayer.GetCityTerrainAlpha(cityID)
 			if includeMapMode or alpha > 0.02 then
 				local b = city.bounds
-				local u0, u1 = (b[1] - hostLeft) / hostW, (b[2] - hostLeft) / hostW
-				local v0, v1 = (b[3] - hostTop) / hostH, (b[4] - hostTop) / hostH
+				local u0, u1 = hostLeft + b[1] * hostW, hostLeft + b[2] * hostW
+				local v0, v1 = hostTop + b[3] * hostH, hostTop + b[4] * hostH
 				if u1 > u0 and v1 > v0 then
 					tinsert(states, {cityID = cityID, left = u0 * width, top = v0 * height, width = (u1 - u0) * width, height = (v1 - v0) * height, alpha = alpha, level = MinimapLayer.GetCityLabelLevel(cityID, baseLevel)})
 				end
@@ -3418,10 +3418,12 @@ end
 
 function MapUtils:GetEmbeddedCityAtPosition(host, x, y)
 	if host == nil or x == nil or y == nil or CITY_MAPS[host] or container == nil or not container:IsShown() then return nil end
-	local hostLeft, hostRight, hostTop, hostBottom = GetHostRect(host)
+	local child = WorldMapFrame and WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.Child
+	local width, height = child and child:GetWidth(), child and child:GetHeight()
+	local hostLeft, hostRight, hostTop, hostBottom = DrawnRect(width, height, GetHostRect(host))
 	if hostLeft == nil or hostRight <= hostLeft or hostBottom <= hostTop then return nil end
 	local hostW, hostH = hostRight - hostLeft, hostBottom - hostTop
-	local sx, sy = hostLeft + x * hostW, hostTop + y * hostH
+	local sx, sy = (x - hostLeft) / hostW, (y - hostTop) / hostH
 	for cityID, city in pairs(cities) do
 		if CITY_MAPS[cityID] and city.bounds ~= nil and city.frame:IsShown() then
 			local b = city.bounds
