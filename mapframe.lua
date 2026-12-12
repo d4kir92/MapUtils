@@ -3119,7 +3119,7 @@ function SmoothZoom.OnUpdate(container, elapsed)
 	if taintFree then
 		panning = SmoothZoom.StepDrag(container)
 	else
-		panning = SmoothZoom.StepMinDrag(container) or (container.mouseButtonInfo ~= nil and container.mouseButtonInfo.LeftButton ~= nil and container.mouseButtonInfo.LeftButton.down == true and container.CanPan ~= nil and container:CanPan())
+		panning = SmoothZoom.StepMinDrag(container) or (container.IsPanning ~= nil and container:IsPanning()) or (container.mouseButtonInfo ~= nil and container.mouseButtonInfo.LeftButton ~= nil and container.mouseButtonInfo.LeftButton.down == true and container.CanPan ~= nil and container:CanPan())
 	end
 
 	local finishedDrag = not panning and SmoothZoom.dragMapID ~= nil and SmoothZoom.dragMapID == container.mapID
@@ -3755,8 +3755,8 @@ function MapView.Save(skipIfPending)
 	if SmoothZoom.IsTaintFree() then
 		x, y = SmoothZoom.GetScroll(container)
 	else
-		x = container.targetScrollX or container:GetCurrentScrollX()
-		y = container.targetScrollY or container:GetCurrentScrollY()
+		x = container:GetCurrentScrollX() or container.targetScrollX
+		y = container:GetCurrentScrollY() or container.targetScrollY
 	end
 
 	local center = SmoothZoom.center
@@ -3787,7 +3787,10 @@ function MapView.Save(skipIfPending)
 		end
 
 		local entry = {
+			["mapID"] = container.mapID,
 			["zoom"] = scale / minScale,
+			["x"] = x,
+			["y"] = y,
 		}
 		local space, span = MapView.SpaceSpan(container.mapID)
 		local childW = container.Child and container.Child:GetWidth()
@@ -3842,6 +3845,10 @@ function MapView.ApplyZoom(container, saved)
 			if maxScale ~= nil and maxScale > minScale then scale = maxScale end
 		end
 	else
+		if saved.mapID == mapID and saved.x ~= nil and saved.y ~= nil then
+			x, y = saved.x, saved.y
+		end
+
 		scale = minScale * saved.zoom
 		if saved.space ~= nil and saved.spaceView ~= nil and saved.spaceView > 0 then
 			local space, span = MapView.SpaceSpan(mapID)
