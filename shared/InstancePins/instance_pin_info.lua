@@ -628,6 +628,7 @@ Addon.INSTANCEPININFO = {
 		[6561] = {"Blackfathom Villainy"},
 		[6921] = {"Amongst the Ruins"},
 		[92066] = {"The Twin Bears"},
+		[93016] = {"A Brief History Lesson"},
 		[96987] = {"Opportunistic Education"},
 	},
 }
