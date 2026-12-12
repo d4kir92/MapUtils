@@ -1085,11 +1085,6 @@ end
 function MapUtils:InitSetting()
 	if maset ~= nil then return end
 	MAUTTAB = MAUTTAB or {}
-	if MAUTTAB["QUESTNAMEPLATES_OPTIN_V1"] ~= true then
-		MAUTTAB["QUESTNAMEPLATES_OPTIN_V1"] = true
-		MAUTTAB["QUESTNAMEPLATES"] = false
-	end
-
 	local isFirstUse = MAUTTAB["PRESETSHOWN"] == nil and MAUTTAB["MMBTN"] == nil and MAUTTAB["WINDOWWIDTH"] == nil
 	if isFirstUse then
 		MAUTTAB["PRESETSHOWN"] = false
