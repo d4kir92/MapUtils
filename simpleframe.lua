@@ -385,7 +385,7 @@ local function Layout()
 		maxButton:SetSize(BUTTON_SIZE, BUTTON_SIZE)
 		for _, child in ipairs({maxButton:GetChildren()}) do
 			if CanChange(child) then
-				if child == maxButton.MapUtilsFullscreenButton then
+				if child == MapUtils.FullscreenButton then
 					Place(child, level + 1, {"RIGHT", maxButton, "LEFT", -2, 0})
 					child:SetSize(BUTTON_SIZE, BUTTON_SIZE)
 				else
@@ -394,7 +394,7 @@ local function Layout()
 			end
 		end
 
-		rightMost, rightPoint, rightOffset = maxButton.MapUtilsFullscreenButton or maxButton, "LEFT", -2
+		rightMost, rightPoint, rightOffset = MapUtils.FullscreenButton or maxButton, "LEFT", -2
 	end
 
 	local settingsButton = QuestScrollFrame and QuestScrollFrame.SettingsDropdown

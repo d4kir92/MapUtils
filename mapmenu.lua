@@ -298,8 +298,7 @@ function MapMenu.ReserveNav()
 	local button = MapMenu.button
 	if not MapMenu.daylightLayout or MapMenu.reserving or nav == nil or button == nil then return end
 	if map.QuestLog ~= nil and map.QuestLog:IsShown() then return end
-	local arrow = map.BorderFrame and map.BorderFrame.MaximizeMinimizeFrame
-	local fullscreen = arrow and arrow.MapUtilsFullscreenButton
+	local fullscreen = MapUtils.FullscreenButton
 	local reserve = button:GetWidth() + MapMenu.navGap + (fullscreen and fullscreen:GetWidth() or 0) + MapUtils:GetWorldMapBoxGap() * 2
 	for index = 1, nav:GetNumPoints() do
 		local point, relativeFrame, relativePoint, x, y = nav:GetPoint(index)
@@ -339,7 +338,7 @@ function MapUtils:LayoutMapMenuButton()
 	MapMenu.daylightLayout = false
 	if MapUtils.IsWorldMapByDaylight ~= nil and MapUtils:IsWorldMapByDaylight() and map.BorderFrame ~= nil then
 		local arrow = map.BorderFrame.MaximizeMinimizeFrame
-		local anchor = arrow and (arrow.MapUtilsFullscreenButton or arrow) or map.BorderFrame.CloseButton
+		local anchor = MapUtils.FullscreenButton or arrow or map.BorderFrame.CloseButton
 		if anchor ~= nil then
 			MapMenu.RestoreFilter()
 			button:SetSize(anchor:GetSize())
@@ -356,7 +355,7 @@ function MapUtils:LayoutMapMenuButton()
 	MapMenu.SetDaylightLook(false)
 	if MapUtils:IsClassicWorldMapSkinned() then
 		local arrow = map.BorderFrame.MaximizeMinimizeFrame
-		local anchor = arrow and (arrow.MapUtilsFullscreenButton or arrow) or map.BorderFrame.CloseButton
+		local anchor = MapUtils.FullscreenButton or arrow or map.BorderFrame.CloseButton
 		if anchor ~= nil then
 			button:SetSize(MapMenu.navSize, MapMenu.navSize)
 			button:SetPoint("RIGHT", anchor, "LEFT", 2, 0)
@@ -424,7 +423,7 @@ function MapMenu.Create()
 	local parent = map
 	if map.NavBar == nil then
 		parent = arrow or border
-		MapMenu.anchor = arrow and (arrow.MapUtilsFullscreenButton or arrow) or (border and border.CloseButton) or WorldMapFrameCloseButton
+		MapMenu.anchor = MapUtils.FullscreenButton or arrow or (border and border.CloseButton) or WorldMapFrameCloseButton
 		if parent == nil or MapMenu.anchor == nil then return end
 	end
 

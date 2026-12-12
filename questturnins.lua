@@ -1184,7 +1184,7 @@ local function CreatePin(canvas)
 			local entry = self.entry
 			if C_QuestLog.AddQuestWatch and (QuestUtils_IsQuestWatched == nil or not QuestUtils_IsQuestWatched(entry.questID)) then C_QuestLog.AddQuestWatch(entry.questID) end
 			if C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then C_SuperTrack.SetSuperTrackedQuestID(entry.questID) end
-			if QuestMapFrame_ShowQuestDetails then
+			if QuestMapFrame_ShowQuestDetails and not MapUtils:IsForever() then
 				QuestMapFrame_ShowQuestDetails(entry.questID)
 			elseif C_QuestLog.SetSelectedQuest then
 				C_QuestLog.SetSelectedQuest(entry.questID)

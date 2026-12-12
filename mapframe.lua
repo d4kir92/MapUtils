@@ -284,7 +284,7 @@ function MAP_SIZE.RaiseButtons(custom)
 	if arrow ~= nil then
 		tinsert(buttons, arrow.MaximizeButton)
 		tinsert(buttons, arrow.MinimizeButton)
-		tinsert(buttons, arrow.MapUtilsFullscreenButton)
+		tinsert(buttons, MapUtils.FullscreenButton)
 	end
 	for _, button in pairs(buttons) do
 		if button ~= nil and button:GetFrameLevel() < level and not (InCombatLockdown() and button:IsProtected()) then button:SetFrameLevel(level) end
@@ -1021,7 +1021,7 @@ local function CreateFullscreenButton()
 	if not arrow or not arrow.Maximize or not arrow.Minimize or not frame.SynchronizeDisplayState then return end
 
 	local button = CreateFrame("Button", nil, arrow, "UIPanelCloseButton")
-	arrow.MapUtilsFullscreenButton = button
+	MapUtils.FullscreenButton = button
 	function MapUtils:LayoutWorldMapFullscreenButton()
 		if self.IsSimpleMapFrameActive ~= nil and self:IsSimpleMapFrameActive() then return end
 		if self:IsWorldMapByDaylight() then
@@ -1605,7 +1605,7 @@ local SmoothZoom = {
 	settleEpsilon = 0.0005,
 	centerDuration = 0.6,
 	pinZoomRange = 150,
-	taintFree = false,
+	taintFree = MapUtils:IsForever(),
 	nearbyRadii = {0.05, 0.125},
 }
 
@@ -1995,7 +1995,7 @@ function SmoothZoom.ScanExternalChildren(canvas)
 	local children = {canvas:GetChildren()}
 	for i = 1, #children do
 		local child = children[i]
-		if child ~= nil and child ~= SmoothZoom.catcher and child.owningMap == nil and not (child.IsForbidden ~= nil and child:IsForbidden()) then
+		if child ~= nil and child.owningMap == nil and not (child.IsForbidden ~= nil and child:IsForbidden()) then
 			if type(child.startScale) == "number" and type(child.endScale) == "number" and child.insetIndex == nil then
 				pins[#pins + 1] = child
 			elseif child.startScale == nil and child.GetObjectType ~= nil and child:GetObjectType() == "Frame" and child.GetNumChildren ~= nil then
@@ -2113,7 +2113,7 @@ end
 function SmoothZoom.BlizzardSetMapID(map, mapID)
 	if map == WorldMapFrame and MapUtils:IsForever() and C_Map.OpenWorldMap ~= nil and map:IsShown() then
 		C_Map.OpenWorldMap(mapID)
-		if map:GetMapID() == mapID then return end
+		if map:GetMapID() == mapID or InCombatLockdown() then return end
 	end
 
 	map:SetMapID(mapID)
@@ -2721,9 +2721,8 @@ function SmoothZoom.Step(container, elapsed)
 end
 
 function SmoothZoom.SyncWheelMode(container)
-	if SmoothZoom.IsTaintFree() then return end
 	if container.SetMouseWheelZoomMode == nil or MAP_CANVAS_MOUSE_WHEEL_ZOOM_BEHAVIOR_NONE == nil then return end
-	if MapUtils:IsOneMap() then
+	if MapUtils:IsOneMap() and not SmoothZoom.IsGamepad() then
 		if container.mouseWheelZoomMode ~= MAP_CANVAS_MOUSE_WHEEL_ZOOM_BEHAVIOR_NONE then
 			SmoothZoom.blizzardWheelMode = container.mouseWheelZoomMode
 			container:SetMouseWheelZoomMode(MAP_CANVAS_MOUSE_WHEEL_ZOOM_BEHAVIOR_NONE)
@@ -2731,6 +2730,31 @@ function SmoothZoom.SyncWheelMode(container)
 	elseif SmoothZoom.blizzardWheelMode ~= nil then
 		container:SetMouseWheelZoomMode(SmoothZoom.blizzardWheelMode)
 		SmoothZoom.blizzardWheelMode = nil
+	end
+end
+
+function SmoothZoom.SyncClickMode(container)
+	if not SmoothZoom.taintFree then return end
+	if MapUtils:IsOneMap() and not SmoothZoom.IsGamepad() then
+		if container.SetShouldNavigateOnClick ~= nil and container.ShouldNavigateOnClick ~= nil and container:ShouldNavigateOnClick() then
+			if SmoothZoom.blizzardNavigateOnClick == nil then SmoothZoom.blizzardNavigateOnClick = true end
+			container:SetShouldNavigateOnClick(false)
+		end
+
+		if container.SetShouldZoomInOnClick ~= nil and container.ShouldZoomInOnClick ~= nil and container:ShouldZoomInOnClick() then
+			if SmoothZoom.blizzardZoomOnClick == nil then SmoothZoom.blizzardZoomOnClick = true end
+			container:SetShouldZoomInOnClick(false)
+		end
+	else
+		if SmoothZoom.blizzardNavigateOnClick ~= nil and container.SetShouldNavigateOnClick ~= nil then
+			container:SetShouldNavigateOnClick(SmoothZoom.blizzardNavigateOnClick)
+			SmoothZoom.blizzardNavigateOnClick = nil
+		end
+
+		if SmoothZoom.blizzardZoomOnClick ~= nil and container.SetShouldZoomInOnClick ~= nil then
+			container:SetShouldZoomInOnClick(SmoothZoom.blizzardZoomOnClick)
+			SmoothZoom.blizzardZoomOnClick = nil
+		end
 	end
 end
 
@@ -2804,17 +2828,25 @@ function SmoothZoom.StepMinDrag(container)
 	return drag.dragged
 end
 
-function SmoothZoom.OnCatcherMouseUp(container, button)
-	if SmoothZoom.IsGamepad() then return end
+function SmoothZoom.OnTaintFreeMouseUp(container, button)
+	if not SmoothZoom.taintFree or SmoothZoom.IsGamepad() or not MapUtils:IsOneMap() then return end
 	if button == "LeftButton" then
 		local drag = SmoothZoom.drag
 		SmoothZoom.drag = nil
 		if drag == nil or drag.dragged then return end
 		local cx, cy = SmoothZoom.CanvasCursor(container)
-		if IsControlKeyDown() and C_Map.CanSetUserWaypointOnMap ~= nil and UiMapPoint ~= nil and container.mapID ~= nil and C_Map.CanSetUserWaypointOnMap(container.mapID) and cx ~= nil and cy ~= nil and cx >= 0 and cx <= 1 and cy >= 0 and cy <= 1 then
-			C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(container.mapID, cx, cy))
-		else
-			SmoothZoom.OnCanvasClick(frame, "LeftButton", cx, cy)
+		if drag.waypointAction or IsControlKeyDown() then
+			local childScale = container.Child and container.Child:GetScale()
+			local blizzScale = container.GetCanvasScale and container:GetCanvasScale()
+			local zoomed = childScale ~= nil and blizzScale ~= nil and blizzScale > 0 and math.abs(childScale - blizzScale) > 0.001
+			if zoomed and C_Map.CanSetUserWaypointOnMap ~= nil and UiMapPoint ~= nil and container.mapID ~= nil and C_Map.CanSetUserWaypointOnMap(container.mapID) and cx ~= nil and cy ~= nil and cx >= 0 and cx <= 1 and cy >= 0 and cy <= 1 then C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(container.mapID, cx, cy)) end
+
+			return
+		end
+
+		if not SmoothZoom.OnCanvasClick(frame, "LeftButton", cx, cy) and container.mapID ~= nil and cx ~= nil and cy ~= nil and cx >= 0 and cx <= 1 and cy >= 0 and cy <= 1 and C_Map.GetMapInfoAtPosition ~= nil then
+			local info = C_Map.GetMapInfoAtPosition(container.mapID, cx, cy)
+			if info ~= nil and info.mapID ~= nil and info.mapID ~= container.mapID then MapUtils:SetWorldMapID(info.mapID) end
 		end
 
 		return
@@ -2833,11 +2865,7 @@ function SmoothZoom.OnCatcherMouseUp(container, button)
 			local info = container.mapID and C_Map.GetMapInfo(container.mapID)
 			if info ~= nil and info.parentMapID ~= nil and info.parentMapID > 0 then MapUtils:SetWorldMapID(info.parentMapID) end
 		end
-
-		return
 	end
-
-	if button == "MiddleButton" and MapUtils.OnCustomMarkerMouseUp ~= nil then MapUtils:OnCustomMarkerMouseUp(container, button) end
 end
 
 function SmoothZoom.GetWaypointProvider()
@@ -2862,85 +2890,43 @@ function SmoothZoom.GetWaypointProvider()
 	return SmoothZoom.waypointProvider
 end
 
-function SmoothZoom.ShouldPassThroughWaypoint(container)
-	if SmoothZoom.drag ~= nil or SmoothZoom.rightDown ~= nil then return false end
-	local provider = SmoothZoom.GetWaypointProvider()
-	if not IsControlKeyDown() and not (provider ~= nil and provider.toggleActive == true) then return false end
-	if container == nil or container.Child == nil or container.GetCanvasScale == nil then return false end
-	local childScale = container.Child:GetScale()
-	local blizzScale = container:GetCanvasScale()
-	if childScale == nil or blizzScale == nil or blizzScale <= 0 then return false end
-
-	return math.abs(childScale - blizzScale) <= 0.001
-end
-
-function SmoothZoom.SyncCatcher(container)
-	if not SmoothZoom.IsTaintFree() then return end
-	local want = MapUtils:IsOneMap() and not SmoothZoom.IsGamepad()
-	local catcher = SmoothZoom.catcher
-	if not want then
-		if catcher ~= nil then catcher:Hide() end
+function SmoothZoom.InstallTaintFreeMouse(container)
+	if SmoothZoom.taintFreeMouseInstalled or container == nil then return end
+	SmoothZoom.taintFreeMouseInstalled = true
+	container:HookScript("OnMouseDown", function(_, button)
+		if not SmoothZoom.taintFree or SmoothZoom.IsGamepad() or not MapUtils:IsOneMap() then return end
+		local cx, cy = SmoothZoom.ScaledCursorPosition(container)
+		if button == "LeftButton" then
+			if MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown() then return end
+			local provider = SmoothZoom.GetWaypointProvider()
+			local waypointAction = IsControlKeyDown() or (provider ~= nil and provider.toggleActive == true)
+			SmoothZoom.drag = {
+				["startX"] = cx,
+				["startY"] = cy,
+				["lastX"] = cx,
+				["lastY"] = cy,
+				["dragged"] = false,
+				["mapID"] = container.mapID,
+				["waypointAction"] = waypointAction,
+			}
+		elseif button == "RightButton" then
+			SmoothZoom.rightDown = {
+				["startX"] = cx,
+				["startY"] = cy,
+			}
+		end
+	end)
+	container:HookScript("OnMouseUp", function(_, button) SmoothZoom.OnTaintFreeMouseUp(container, button) end)
+	container:HookScript("OnHide", function()
 		SmoothZoom.drag = nil
 		SmoothZoom.rightDown = nil
-
-		return
-	end
-
-	if catcher == nil then
-		local parent = container.Child or container
-		catcher = CreateFrame("Frame", nil, parent)
-		catcher:SetPoint("TOPLEFT", parent, "TOPLEFT", -4000, 4000)
-		catcher:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 4000, -4000)
-		catcher:EnableMouse(true)
-		SmoothZoom.catcherMouse = true
-		catcher:EnableMouseWheel(true)
-		catcher:SetScript("OnMouseWheel", function(_, delta)
-			MapLevelZoom.OnMouseWheel(container, delta)
-			SmoothZoom.OnMouseWheel(container, delta)
-		end)
-		catcher:SetScript("OnMouseDown", function(_, button)
-			if SmoothZoom.IsGamepad() then return end
-			local cx, cy = SmoothZoom.ScaledCursorPosition(container)
-			if button == "LeftButton" then
-				SmoothZoom.drag = {
-					["startX"] = cx,
-					["startY"] = cy,
-					["lastX"] = cx,
-					["lastY"] = cy,
-					["dragged"] = false,
-					["mapID"] = container.mapID,
-				}
-			elseif button == "RightButton" then
-				SmoothZoom.rightDown = {
-					["startX"] = cx,
-					["startY"] = cy,
-				}
-			end
-		end)
-		catcher:SetScript("OnMouseUp", function(_, button) SmoothZoom.OnCatcherMouseUp(container, button) end)
-		catcher:SetScript("OnHide", function()
-			SmoothZoom.drag = nil
-			SmoothZoom.rightDown = nil
-		end)
-		SmoothZoom.catcher = catcher
-	end
-
-	local childLevel = container.Child and container.Child:GetFrameLevel() or container:GetFrameLevel()
-	local targetLevel = childLevel + 1
-	if catcher:GetFrameLevel() ~= targetLevel then catcher:SetFrameLevel(targetLevel) end
-	local wantMouse = not SmoothZoom.ShouldPassThroughWaypoint(container)
-	if SmoothZoom.catcherMouse ~= wantMouse then
-		SmoothZoom.catcherMouse = wantMouse
-		catcher:EnableMouse(wantMouse)
-	end
-
-	if not catcher:IsShown() then catcher:Show() end
+	end)
 end
 
 function SmoothZoom.StepDrag(container)
 	local drag = SmoothZoom.drag
-	if drag == nil then return false end
-	if not IsMouseButtonDown("LeftButton") or drag.mapID ~= container.mapID then
+	if drag == nil or drag.waypointAction then return false end
+	if not IsMouseButtonDown("LeftButton") or drag.mapID ~= container.mapID or not MapUtils:IsOneMap() or SmoothZoom.IsGamepad() then
 		SmoothZoom.drag = nil
 
 		return false
@@ -3127,7 +3113,13 @@ end
 function SmoothZoom.OnUpdate(container, elapsed)
 	local taintFree = SmoothZoom.taintFree
 	if C_InputInterfaceStyle ~= nil and SmoothZoom.IsGamepad() then
-		if taintFree then SmoothZoom.SyncCatcher(container) end
+		if taintFree then
+			SmoothZoom.SyncWheelMode(container)
+			SmoothZoom.SyncClickMode(container)
+			SmoothZoom.drag = nil
+			SmoothZoom.rightDown = nil
+		end
+
 		WaypointOverlay.Hide()
 
 		return
@@ -3137,7 +3129,8 @@ function SmoothZoom.OnUpdate(container, elapsed)
 	if not MapUtils.combatPinsInstalled then MapUtils:InstallCombatPins() end
 	if not taintFree and not SmoothZoom.clickHandlerInstalled then SmoothZoom.InstallClickHandler() end
 	if taintFree then
-		SmoothZoom.SyncCatcher(container)
+		SmoothZoom.SyncWheelMode(container)
+		SmoothZoom.SyncClickMode(container)
 		if SmoothZoom.view ~= nil then SmoothZoom.EnforceView(container) end
 	end
 
@@ -3749,6 +3742,7 @@ function MapLevelZoom.Install()
 	container:HookScript("OnUpdate", MapUtils.Profile("mapframe SmoothZoom OnUpdate", SmoothZoom.OnUpdate))
 	container:HookScript("OnMouseWheel", SmoothZoom.OnMouseWheel)
 	SmoothZoom.InstallMinDrag(container)
+	SmoothZoom.InstallTaintFreeMouse(container)
 end
 
 local MapView = {}
@@ -4057,6 +4051,8 @@ if frame ~= nil and WheelZoom.container ~= nil then
 		WheelZoom.userChangedView = false
 		SmoothZoom.center = nil
 		SmoothZoom.view = nil
+		SmoothZoom.drag = nil
+		SmoothZoom.rightDown = nil
 		SmoothZoom.minDrag = nil
 		SmoothZoom.scaleAppliedMapID = nil
 		SmoothZoom.RestoreQuestBlobs(WheelZoom.container)

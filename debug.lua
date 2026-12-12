@@ -1531,6 +1531,31 @@ function MapUtils:PrintTaintReport()
 		end
 	end
 
+	local function CheckPool(label, pool)
+		if pool == nil then return end
+		Check(label .. "Pool", pool)
+		for _, enumerate in ipairs({"EnumerateActive", "EnumerateInactive"}) do
+			if type(pool[enumerate]) == "function" then
+				local ok, iter, state, init = pcall(pool[enumerate], pool)
+				if ok and iter ~= nil then
+					for item in iter, state, init do
+						Check(label, item)
+					end
+				end
+			end
+		end
+	end
+
+	if QuestMapFrame ~= nil then
+		Check("QuestMapFrame", QuestMapFrame)
+		Check("QuestMapFrame.DetailsFrame", QuestMapFrame.DetailsFrame)
+	end
+
+	if QuestScrollFrame ~= nil then
+		Check("QuestScrollFrame", QuestScrollFrame)
+		CheckPool("QuestLogTitleButton", QuestScrollFrame.titleFramePool)
+	end
+
 	Check("UIPanelWindows.WorldMapFrame", UIPanelWindows and UIPanelWindows["WorldMapFrame"])
 	if GamepadMode ~= nil then Check("GamepadMode.FrameControlsManager", GamepadMode.FrameControlsManager) end
 	if GamepadSharedUtility ~= nil then
