@@ -1013,6 +1013,29 @@ function PinEdit.CreateUI()
 	PinEdit.convergences = convergences
 end
 
+local FLAVOR_LABELS = {
+	forever = "WoW Forever",
+	era = "Classic Era",
+	tbc = "TBC",
+	wrath = "Wrath",
+	cata = "Cataclysm",
+	mists = "Mists",
+}
+
+function MapUtils:GetDebugVersionHeader()
+	local flavor = MapUtils.GetFlavor ~= nil and MapUtils:GetFlavor() or nil
+	local label = FLAVOR_LABELS[flavor] or (MapUtils.GetWoWBuild ~= nil and MapUtils:GetWoWBuild()) or "Retail"
+	local version, build, _, toc = GetBuildInfo()
+	local client = version or ""
+	if build ~= nil and build ~= "" then client = client ~= "" and (client .. "." .. tostring(build)) or tostring(build) end
+	if toc ~= nil then client = client ~= "" and format("%s, toc %d", client, toc) or format("toc %d", toc) end
+	local addonVer = MapUtils.GetAddonVersion ~= nil and MapUtils:GetAddonVersion() or nil
+	local text = client ~= "" and format("-- %s (%s)", label, client) or format("-- %s", label)
+	if addonVer ~= nil and addonVer ~= "" then text = text .. " | MapUtils v" .. tostring(addonVer) end
+
+	return text
+end
+
 function PinEdit.RefreshConvergences()
 	local convergences = PinEdit.convergences
 	if convergences == nil then return end
@@ -1024,7 +1047,8 @@ function PinEdit.RefreshConvergences()
 
 	local lines = MapUtils:GetConvergenceReport()
 	convergences.TitleText:SetText(format("MapUtils Debug – Convergences not in MapUtils (%d)", #lines))
-	if not convergences.edit:HasFocus() then MapUtils:SetReadOnlyText(convergences.edit, table.concat(lines, "\n")) end
+	local outputText = #lines > 0 and (MapUtils:GetDebugVersionHeader() .. "\n" .. table.concat(lines, "\n")) or ""
+	if not convergences.edit:HasFocus() then MapUtils:SetReadOnlyText(convergences.edit, outputText) end
 	convergences:Show()
 end
 
@@ -1117,7 +1141,8 @@ function PinEdit.Refresh()
 
 	table.sort(lines)
 	PinEdit.output.TitleText:SetText(format("MapUtils Debug – Pin changes (%d)", #lines))
-	if not PinEdit.output.edit:HasFocus() then MapUtils:SetReadOnlyText(PinEdit.output.edit, table.concat(lines, "\n")) end
+	local outputText = #lines > 0 and (MapUtils:GetDebugVersionHeader() .. "\n" .. table.concat(lines, "\n")) or ""
+	if not PinEdit.output.edit:HasFocus() then MapUtils:SetReadOnlyText(PinEdit.output.edit, outputText) end
 	local instance = MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown()
 	local kinds = instance and PinEdit.instanceKinds or PinEdit.worldKinds
 	MapUtils:SetDropdownText(PinEdit.output.kind, kinds[PinEdit.addKindIndex] or kinds[1])

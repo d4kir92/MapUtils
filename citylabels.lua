@@ -587,7 +587,9 @@ end
 function CityLabels.Export(cityID)
 	local entries = CityLabels.GetEntries(cityID)
 	if entries == nil then return "" end
-	local lines = {format("[%d] = {", cityID)}
+	local lines = {}
+	if MapUtils.GetDebugVersionHeader ~= nil then tinsert(lines, MapUtils:GetDebugVersionHeader()) end
+	tinsert(lines, format("[%d] = {", cityID))
 	for _, entry in ipairs(entries) do
 		local parts = {format("name = %q", entry.name or "")}
 		if entry.areaID ~= nil then tinsert(parts, format("areaID = %d", entry.areaID)) end
