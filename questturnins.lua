@@ -4,7 +4,8 @@ function MapUtils:UpdateVisibleQuestPins(state)
 	if WorldMapFrame and WorldMapFrame.EnumeratePinsByTemplate then
 		for pin in WorldMapFrame:EnumeratePinsByTemplate("QuestPinTemplate") do
 			local questID = pin.GetQuestID and pin:GetQuestID() or pin.questID
-			if questID and not self:IsSecret(questID) and pin:IsVisible() and pin:GetAlpha() > 0 then state.pending[questID] = true end
+			local alpha = pin:GetAlpha()
+			if questID and not self:IsSecret(questID) and pin:IsVisible() and not self:IsSecret(alpha) and alpha > 0 then state.pending[questID] = true end
 		end
 	end
 
@@ -922,6 +923,9 @@ local entries = {}
 local seen = {}
 local nativeQuests = {current = {}, pending = {}}
 local nativeTurnInOverlays = setmetatable({}, {__mode = "k"})
+local nativeOverlayHooked = setmetatable({}, {__mode = "k"})
+local customTurnInProbes = {}
+local UpdatePins
 local mapTypes = {}
 local zoneChildren = {}
 local dirty = true
@@ -1048,20 +1052,87 @@ local function SetPinAtlas(texture, atlas, fallback)
 	end
 end
 
+local function IsTextureLoaded(texture)
+	if texture == nil then return false end
+	if texture.IsObjectLoaded ~= nil then
+		local loaded = texture:IsObjectLoaded()
+		if MapUtils:IsSecret(loaded) then return false end
+		return loaded == true
+	end
+
+	local tex = texture.GetTexture ~= nil and texture:GetTexture() or nil
+	return tex ~= nil and tex ~= "" and not MapUtils:IsSecret(tex)
+end
+
+local function IsCustomTurnInIconReady(tex)
+	if type(tex) ~= "string" or tex == "" then return false end
+	local probe = customTurnInProbes[tex]
+	if probe == nil then
+		probe = updater:CreateTexture(nil, "BACKGROUND")
+		probe:SetSize(1, 1)
+		probe:SetAlpha(0)
+		probe:SetTexture(tex)
+		probe:Show()
+		customTurnInProbes[tex] = probe
+	end
+
+	return IsTextureLoaded(probe)
+end
+
+local function ScheduleTurnInLoadRetry()
+	if updater.loadRetryPending or (updater.loadRetryCount or 0) >= 6 then return end
+	if C_Timer == nil or C_Timer.After == nil then return end
+	updater.loadRetryPending = true
+	updater.loadRetryCount = (updater.loadRetryCount or 0) + 1
+	C_Timer.After(0.05, function()
+		updater.loadRetryPending = false
+		updater.nativeDirty = true
+		updater.layoutMapID = nil
+		if WorldMapFrame ~= nil and WorldMapFrame:IsShown() and UpdatePins ~= nil then UpdatePins() end
+	end)
+end
+
+local function RestoreNativePinIcon(pin)
+	local overlay = nativeTurnInOverlays[pin]
+	if overlay ~= nil then overlay:Hide() end
+	local icon = pin.Display and pin.Display.Icon or pin.Texture
+	if icon ~= nil then
+		local alpha = icon:GetAlpha()
+		if not MapUtils:IsSecret(alpha) and alpha == 0 then icon:SetAlpha(1) end
+	end
+end
+
+local function IsNativeTurnInPin(pin)
+	if POIButtonUtil ~= nil and POIButtonUtil.Style ~= nil and POIButtonUtil.Style.QuestComplete ~= nil and pin.GetStyle ~= nil then
+		local style = pin:GetStyle()
+		if MapUtils:IsSecret(style) or style ~= POIButtonUtil.Style.QuestComplete then return false end
+	end
+
+	return true
+end
+
 local function SetPinTurnInIcon(pin, kind)
+	if kind >= 1 and kind <= 3 then
+		local icon = kind == 3 and MapUtils.QUEST_RAID_TURNIN_ICON or kind == 2 and MapUtils.QUEST_DUNGEON_TURNIN_ICON or MapUtils.QUEST_PVP_TURNIN_ICON
+		if IsCustomTurnInIconReady(icon) then
+			if pin.iconKind == kind then return end
+			pin.iconKind = kind
+			local size = (pin.normal.pixelHeight or 32) * 0.5
+			pin.icon:SetPoint("CENTER")
+			pin.icon:SetTexCoord(0, 1, 0, 1)
+			pin.icon:SetTexture(icon)
+			pin.icon.pixelWidth, pin.icon.pixelHeight = size, size
+			pin.icon:Show()
+			return
+		end
+
+		ScheduleTurnInLoadRetry()
+		kind = 0
+	end
+
 	if pin.iconKind == kind then return end
 	pin.iconKind = kind
-	if kind >= 1 and kind <= 3 then
-		local size = (pin.normal.pixelHeight or 32) * 0.5
-		local icon = kind == 3 and MapUtils.QUEST_RAID_TURNIN_ICON or kind == 2 and MapUtils.QUEST_DUNGEON_TURNIN_ICON or MapUtils.QUEST_PVP_TURNIN_ICON
-		pin.icon:SetPoint("CENTER")
-		pin.icon:SetTexCoord(0, 1, 0, 1)
-		pin.icon:SetTexture(icon)
-		pin.icon.pixelWidth, pin.icon.pixelHeight = size, size
-		pin.icon:Show()
-	else
-		SetPinAtlas(pin.icon, "UI-QuestIcon-TurnIn-Normal", "Interface\\GossipFrame\\ActiveQuestIcon")
-	end
+	SetPinAtlas(pin.icon, "UI-QuestIcon-TurnIn-Normal", "Interface\\GossipFrame\\ActiveQuestIcon")
 end
 
 local function CreatePin(canvas)
@@ -1132,11 +1203,12 @@ local function UpdateNativeTurnInPins()
 		local icon = pin.Display and pin.Display.Icon or pin.Texture
 		local overlay = nativeTurnInOverlays[pin]
 		local kind = 0
-		if questID and not MapUtils:IsSecret(questID) and pin:IsVisible() and pin:GetAlpha() > 0 and C_QuestLog.ReadyForTurnIn(questID) then
+		local pinAlpha = pin:GetAlpha()
+		if questID and not MapUtils:IsSecret(questID) and pin:IsVisible() and not MapUtils:IsSecret(pinAlpha) and pinAlpha > 0 and C_QuestLog.ReadyForTurnIn(questID) and IsNativeTurnInPin(pin) then
 			kind = MapUtils:GetQuestPinKind(questID, nil, true)
 		end
 
-		if kind >= 1 and kind <= 3 and icon ~= nil then
+		if kind >= 1 and kind <= 3 and icon ~= nil and icon:IsShown() then
 			if overlay == nil then
 				overlay = (icon:GetParent() or pin):CreateTexture(nil, "OVERLAY", nil, 7)
 				overlay:SetPoint("CENTER", icon, "CENTER")
@@ -1144,22 +1216,46 @@ local function UpdateNativeTurnInPins()
 				nativeTurnInOverlays[pin] = overlay
 			end
 
+			if not nativeOverlayHooked[pin] and pin.HookScript ~= nil then
+				nativeOverlayHooked[pin] = true
+				pin:HookScript("OnHide", function(self)
+					RestoreNativePinIcon(self)
+					updater.nativeDirty = true
+				end)
+			end
+
 			local tex = kind == 3 and MapUtils.QUEST_RAID_TURNIN_ICON or kind == 2 and MapUtils.QUEST_DUNGEON_TURNIN_ICON or MapUtils.QUEST_PVP_TURNIN_ICON
 			local normal = pin.NormalTexture or (pin.GetNormalTexture and pin:GetNormalTexture())
 			local normalH = normal and normal:GetHeight() or 0
-			local size = normalH > 20 and normalH * 0.5 or math.max(14, (pin:GetHeight() or 24) * 0.65)
-			overlay:SetTexture(tex)
+			if MapUtils:IsSecret(normalH) then normalH = 0 end
+			local pinH = pin:GetHeight() or 24
+			if MapUtils:IsSecret(pinH) then pinH = 24 end
+			local size = normalH > 20 and normalH * 0.5 or math.max(14, pinH * 0.65)
+			if overlay.turnInTex ~= tex then
+				overlay.turnInTex = tex
+				overlay:SetTexture(tex)
+			end
+
 			overlay:SetSize(size, size)
-			overlay:Show()
-			if icon:GetAlpha() ~= 0 then icon:SetAlpha(0) end
+			if IsCustomTurnInIconReady(tex) and IsTextureLoaded(overlay) then
+				overlay:SetAlpha(1)
+				overlay:Show()
+				local iconAlpha = icon:GetAlpha()
+				if not MapUtils:IsSecret(iconAlpha) and iconAlpha ~= 0 then icon:SetAlpha(0) end
+			else
+				overlay:SetAlpha(0)
+				overlay:Show()
+				local iconAlpha = icon:GetAlpha()
+				if not MapUtils:IsSecret(iconAlpha) and iconAlpha == 0 then icon:SetAlpha(1) end
+				ScheduleTurnInLoadRetry()
+			end
 		elseif overlay ~= nil then
-			overlay:Hide()
-			if icon ~= nil and icon:GetAlpha() == 0 then icon:SetAlpha(1) end
+			RestoreNativePinIcon(pin)
 		end
 	end
 end
 
-local function UpdatePins()
+UpdatePins = function()
 	local mapID = WorldMapFrame:GetMapID()
 	local nativeChanged = MapUtils:UpdateVisibleQuestPins(nativeQuests)
 	if dirty or nativeChanged or mapID ~= lastMapID or updater.nativeDirty then
@@ -1259,6 +1355,7 @@ tinsert(MapUtils.CanvasPinUpdaters, UpdatePins)
 function MapUtils:RefreshQuestTurnIns()
 	dirty = true
 	updater.nativeDirty = true
+	updater.loadRetryCount = 0
 	HidePins()
 end
 
@@ -1269,6 +1366,7 @@ pcall(updater.RegisterEvent, updater, "SUPER_TRACKING_CHANGED")
 updater:SetScript("OnEvent", function()
 	dirty = true
 	updater.nativeDirty = true
+	updater.loadRetryCount = 0
 end)
 updater:SetScript("OnUpdate", MapUtils.Profile("questturnins OnUpdate", function(_, elapsed)
 	elapsedTime = elapsedTime + elapsed
@@ -1280,6 +1378,7 @@ end))
 WorldMapFrame:HookScript("OnShow", function()
 	dirty = true
 	updater.nativeDirty = true
+	updater.loadRetryCount = 0
 	elapsedTime = 0.25
 end)
 
