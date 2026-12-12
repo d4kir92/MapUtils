@@ -2,6 +2,7 @@ local _, MapUtils = ...
 local CityLabels = {
 	minScreenW = 160,
 	fullScreenW = 260,
+	minTerrainAlpha = 0.8,
 	aspect = 1.5,
 	textColor = {1, 0.92, 0.70},
 	flavorOrder = {
@@ -393,7 +394,7 @@ end
 function CityLabels.BuildStateKey(states, scale, debugOn)
 	local parts = {tostring(CityLabels.revision), tostring(debugOn), tostring(math.floor((scale or 1) * 100 + 0.5)), tostring(CityLabels.selectedCity or 0), tostring(CityLabels.selectedIndex or 0)}
 	for _, s in ipairs(states) do
-		tinsert(parts, format("%d:%d:%d:%d:%d:%d:%d", s.cityID, math.floor(s.left + 0.5), math.floor(s.top + 0.5), math.floor(s.width + 0.5), math.floor(s.height + 0.5), math.floor(s.alpha * 50 + 0.5), s.level or 0))
+		tinsert(parts, format("%d:%d:%d:%d:%d:%d:%d", s.cityID, math.floor(s.left + 0.5), math.floor(s.top + 0.5), math.floor(s.width + 0.5), math.floor(s.height + 0.5), math.floor(s.alpha * 100 + 0.5), s.level or 0))
 	end
 
 	return table.concat(parts, "|")
@@ -452,7 +453,8 @@ function MapUtils:UpdateCityLabels(force)
 	for _, s in ipairs(states) do
 		local screenW = s.width * scale
 		local sizeFade = debugOn and 1 or math.max(0, math.min(1, (screenW - CityLabels.minScreenW) / (CityLabels.fullScreenW - CityLabels.minScreenW)))
-		local alpha = debugOn and 1 or (s.alpha * sizeFade)
+		local terrainFade = debugOn and 1 or math.max(0, math.min(1, (s.alpha - CityLabels.minTerrainAlpha) / (1 - CityLabels.minTerrainAlpha)))
+		local alpha = debugOn and 1 or (terrainFade * sizeFade)
 		local entries = alpha > 0.02 and CityLabels.GetEntries(s.cityID) or nil
 		if entries ~= nil then
 			if debugOn and firstDebugCity == nil then firstDebugCity = s.cityID end

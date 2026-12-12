@@ -749,9 +749,10 @@ end
 
 local function GetEmbeddedCityStyle(mapID)
 	if not mapID then return nil end
-	local style = type(MAUTTAB) == "table" and MAUTTAB["CITYMAPSTYLE"]
-	if not style then return nil end
-	if style == GetStyle() then
+	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPWINDOW") then return nil end
+	local zoneStyle = GetStyle()
+	local style = type(MAUTTAB) == "table" and MAUTTAB["CITYMAPSTYLE"] or zoneStyle
+	if style == zoneStyle then
 		if style ~= "MIXED" then return nil end
 		local zoneStart, zoneEnd = MapUtils:GetTerrainFadeThresholds(false)
 		local cityStart, cityEnd = MapUtils:GetTerrainFadeThresholds(true)
@@ -1740,6 +1741,8 @@ function base.ApplyLevels(level, embedded)
 	if MinimapLayer.frame == nil then
 		MinimapLayer.frame = CreateFrame("FRAME", nil, container)
 		MinimapLayer.frame:SetAllPoints(container)
+		MinimapLayer.frame:SetAlpha(0)
+		MinimapLayer.alpha = 0
 		base.levelKey = nil
 	end
 
@@ -1848,7 +1851,7 @@ function base.fade.Apply()
 	if MinimapLayer.caveFrame ~= nil and MinimapLayer.caveAlpha ~= nil then MinimapLayer.caveFrame:SetAlpha(MinimapLayer.caveAlpha * fade.detail) end
 	if MinimapLayer.buildingFrame ~= nil and MinimapLayer.buildingAlpha ~= nil then MinimapLayer.buildingFrame:SetAlpha(MinimapLayer.buildingAlpha * fade.detail) end
 	for _, city in pairs(MinimapLayer.cityOverlays or {}) do
-		if city.terrain then city.terrain:SetAlpha((MinimapLayer.cityAlpha or 1) * fade.detail) end
+		if city.terrain then city.terrain:SetAlpha((MinimapLayer.cityAlpha or 0) * fade.detail) end
 	end
 
 	for continentID, entry in pairs(base.continents) do
@@ -2638,6 +2641,12 @@ function MinimapLayer.HideAll()
 	wipe(MinimapLayer.placeCache)
 	MinimapLayer.HideCaves()
 	MinimapLayer.HideBuildings()
+	MinimapLayer.alpha, MinimapLayer.cityAlpha = 0, 0
+	if MinimapLayer.frame ~= nil then MinimapLayer.frame:SetAlpha(0) end
+	for _, city in pairs(cities) do
+		if city.terrain ~= nil then city.terrain:SetAlpha(0) end
+	end
+
 	MinimapLayer.signature = nil
 end
 
@@ -3164,6 +3173,7 @@ function MinimapLayer.Update()
 			if CITY_MAPS[mapID] and not UNDERGROUND[mapID] and city.count > 0 then
 				if not city.terrain then
 					city.terrain = CreateFrame("FRAME", nil, city.frame)
+					city.terrain:SetAlpha(0)
 					base.syncedCityLevel = nil
 				end
 				MinimapLayer.cityOverlays[mapID] = city
@@ -3357,7 +3367,8 @@ function MinimapLayer.Update()
 	end
 end
 
-function MinimapLayer.GetCityTerrainAlpha(cityID)
+function MinimapLayer.GetCityTerrainAlpha(cityID, host)
+	if GetStyle(cityID) == "MAP" then return 0 end
 	local detail = UNDERGROUND[cityID]
 	if detail ~= nil then
 		if detail.frame ~= nil and detail.frame:IsShown() then return math.min(1, detail.frame:GetAlpha() / MinimapLayer.maxAlpha) end
@@ -3365,8 +3376,14 @@ function MinimapLayer.GetCityTerrainAlpha(cityID)
 		return 0
 	end
 
+	if container == nil or not container:IsShown() then return 0 end
 	local city = cities[cityID]
-	if city ~= nil and city.terrain ~= nil and city.terrain:IsShown() then return math.min(1, city.terrain:GetAlpha() / MinimapLayer.maxAlpha) end
+	if GetEmbeddedCityStyle(host or WorldMapFrame and WorldMapFrame:GetMapID()) ~= nil then
+		if city ~= nil and city.terrain ~= nil and city.terrain:IsShown() then return math.min(1, city.terrain:GetAlpha() / MinimapLayer.maxAlpha) end
+
+		return 0
+	end
+
 	if MinimapLayer.frame ~= nil and MinimapLayer.frame:IsShown() then return math.min(1, MinimapLayer.frame:GetAlpha() / MinimapLayer.maxAlpha) end
 
 	return 0
@@ -3404,7 +3421,7 @@ function MapUtils:GetVisibleCityLabelStates(includeMapMode)
 	if host == nil or width == nil or width <= 0 or height == nil or height <= 0 then return states end
 	local baseLevel = child:GetFrameLevel() + 20
 	if CITY_MAPS[host] then
-		local alpha = MinimapLayer.GetCityTerrainAlpha(host)
+		local alpha = MinimapLayer.GetCityTerrainAlpha(host, host)
 		if includeMapMode or alpha > 0.02 then
 			tinsert(states, {cityID = host, left = 0, top = 0, width = width, height = height, alpha = alpha, level = MinimapLayer.GetCityLabelLevel(host, baseLevel)})
 		end
@@ -3418,7 +3435,7 @@ function MapUtils:GetVisibleCityLabelStates(includeMapMode)
 	local hostW, hostH = hostRight - hostLeft, hostBottom - hostTop
 	for cityID, city in pairs(cities) do
 		if CITY_MAPS[cityID] and city.bounds ~= nil and city.frame:IsShown() then
-			local alpha = MinimapLayer.GetCityTerrainAlpha(cityID)
+			local alpha = MinimapLayer.GetCityTerrainAlpha(cityID, host)
 			if includeMapMode or alpha > 0.02 then
 				local b = city.bounds
 				local u0, u1 = hostLeft + b[1] * hostW, hostLeft + b[2] * hostW
