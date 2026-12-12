@@ -59,6 +59,45 @@ function MapMenu.AddPinToggles(entries)
 	end
 end
 
+function MapMenu.AddDiscoveryAreas(entries)
+	if MapUtils.HasDiscoveryAreas == nil or not MapUtils:HasDiscoveryAreas() then return end
+	local tintChoices = MapUtils.GetDiscoveryAreaTintChoices ~= nil and MapUtils:GetDiscoveryAreaTintChoices() or nil
+	local children = nil
+	if tintChoices ~= nil then
+		children = {}
+		for _, choice in ipairs(tintChoices) do
+			local value = choice.value
+			tinsert(children, {
+				["text"] = choice.label,
+				["radio"] = true,
+				["keepOpen"] = true,
+				["checked"] = function() return (type(MAUTTAB) == "table" and MAUTTAB["DISCOVERYAREATINT"] or "GOLD") == value end,
+				["func"] = function()
+					if type(MAUTTAB) ~= "table" then MAUTTAB = {} end
+					MAUTTAB["DISCOVERYAREATINT"] = value
+					if MapUtils.RefreshDiscoveryAreas ~= nil then MapUtils:RefreshDiscoveryAreas() end
+
+					return MenuResponse ~= nil and MenuResponse.Refresh or nil
+				end,
+			})
+		end
+	end
+
+	tinsert(entries, {
+		["text"] = MapUtils:Trans("LID_DISCOVERYAREAS"),
+		["keepOpen"] = true,
+		["checked"] = function() return MapUtils.IsDiscoveryAreasEnabled ~= nil and MapUtils:IsDiscoveryAreasEnabled() end,
+		["func"] = function()
+			if type(MAUTTAB) ~= "table" then MAUTTAB = {} end
+			MAUTTAB["DISCOVERYAREAS"] = MAUTTAB["DISCOVERYAREAS"] ~= true
+			if MapUtils.RefreshDiscoveryAreas ~= nil then MapUtils:RefreshDiscoveryAreas() end
+
+			return MenuResponse ~= nil and MenuResponse.Refresh or nil
+		end,
+		["children"] = children,
+	})
+end
+
 function MapMenu.GetEntries()
 	local entries = {
 		{
@@ -71,11 +110,13 @@ function MapMenu.GetEntries()
 			["checked"] = function() return MapUtils.IsMapEditGrid ~= nil and MapUtils:IsMapEditGrid() end,
 			["func"] = function() if MapUtils.SetMapEditGrid ~= nil then MapUtils:SetMapEditGrid(not MapUtils:IsMapEditGrid()) end end,
 		},
-		{
-			["text"] = MapUtils:Trans("LID_OPENSETTINGS"),
-			["func"] = function() MapUtils:ToggleSettings() end,
-		}
 	}
+
+	MapMenu.AddDiscoveryAreas(entries)
+	tinsert(entries, {
+		["text"] = MapUtils:Trans("LID_OPENSETTINGS"),
+		["func"] = function() MapUtils:ToggleSettings() end,
+	})
 
 	MapMenu.AddPinToggles(entries)
 	MapMenu.AddParty(entries)
