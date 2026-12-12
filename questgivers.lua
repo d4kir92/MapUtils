@@ -2508,13 +2508,241 @@ function QG.UpdateMinimapTooltipSig(tooltip)
 	QG.lastMinimapSig = QG.GetMinimapTooltipSignature(tooltip, prefix, tooltip:NumLines() or 0)
 end
 
-function QG.ClearMinimapTooltipSig()
+function QG.ClearMinimapTooltipSig(tooltip)
 	QG.lastMinimapSig = nil
 	QG.minimapStamped = nil
 	QG.minimapExpectedLines = 0
 	QG.lastMinimapCursorX = nil
 	QG.lastMinimapCursorY = nil
+	if tooltip ~= nil then
+		QG.unitStamped[tooltip] = nil
+	else
+		wipe(QG.unitStamped)
+	end
+
 	if MapUtils.ClearQuestTitleTooltip ~= nil then MapUtils:ClearQuestTitleTooltip(GameTooltip) end
+end
+
+MapUtils.HasQuestNpcTooltip = true
+QG.UNIT_MAX_AVAILABLE = 12
+QG.INCOMPLETE_FILE = "Interface\\GossipFrame\\IncompleteQuestIcon"
+QG.UNIT_READY_COLOR = "|cff40ff40"
+QG.UNIT_ACTIVE_COLOR = "|cffffd100"
+QG.unitStamped = setmetatable({}, {__mode = "k"})
+
+function QG.NpcIDFromGUID(guid)
+	if type(guid) ~= "string" or MapUtils:IsSecret(guid) then return nil end
+	local unitType, _, _, _, _, npcID = strsplit("-", guid)
+	if unitType ~= "Creature" and unitType ~= "Vehicle" then return nil end
+
+	return tonumber(npcID)
+end
+
+function QG.GetUnitNpcID(tooltip, data)
+	if type(data) == "table" then
+		local npcID = QG.NpcIDFromGUID(data.guid)
+		if npcID ~= nil then return npcID end
+	end
+
+	if tooltip.GetUnit ~= nil then
+		local ok, _, unit = pcall(tooltip.GetUnit, tooltip)
+		if ok and type(unit) == "string" and not MapUtils:IsSecret(unit) and UnitGUID ~= nil then
+			local okGuid, guid = pcall(UnitGUID, unit)
+			if okGuid then return QG.NpcIDFromGUID(guid) end
+		end
+	end
+
+	return nil
+end
+
+function QG.GetNpcIndex()
+	if QG.byNpcID ~= nil then return QG.byNpcID end
+	local byNpc = {}
+	for _, rows in pairs(GIVERS) do
+		for _, giver in ipairs(rows) do
+			local ref = giver[11]
+			if type(ref) == "number" and ref > 0 and giver[6] == nil then
+				local entry = byNpc[ref]
+				if entry == nil then
+					entry = {
+						["side"] = giver[4],
+						["starts"] = {},
+						["turnins"] = {},
+						["seenStarts"] = {},
+						["seenTurnins"] = {},
+					}
+					byNpc[ref] = entry
+				elseif entry.side ~= giver[4] then
+					entry.side = nil
+				end
+
+				QG.MergeUnique(entry.starts, entry.seenStarts, giver[3])
+				QG.MergeUnique(entry.turnins, entry.seenTurnins, giver[5])
+			end
+		end
+	end
+
+	for _, entry in pairs(byNpc) do
+		entry.seenStarts = nil
+		entry.seenTurnins = nil
+	end
+
+	QG.byNpcID = byNpc
+
+	return byNpc
+end
+
+function QG.IsNpcQuestAvailable(questID, quest, giverSide)
+	if quest == nil then return false end
+	if inLog[questID] or quest[2] > player.level then return false end
+	local level = QG.GetLevel(quest)
+	if quest[2] <= 1 and level - player.level >= 10 then return false end
+	if not player.showLowLevel then
+		if player.level - level > player.green then return false end
+		if GetQuestDifficultyColor and QuestDifficultyColors and QuestDifficultyColors.trivial and GetQuestDifficultyColor(level) == QuestDifficultyColors.trivial then return false end
+	end
+
+	if quest[6] and player.level > quest[6] then return false end
+	if player.side ~= 0 and ((quest[4] and quest[4] ~= player.side) or (giverSide and giverSide ~= player.side)) then return false end
+	if quest[5] == 1 and not enabledCategories[1] then return false end
+	if quest[7] and player.race and not QG.HasBit(quest[7], player.race) then return false end
+	if quest[8] and player.class and not QG.HasBit(quest[8], player.class) then return false end
+	if QG.IsDone(questID) then return false end
+	if quest[9] and not QG.AllDone(quest[9]) then return false end
+	if quest[10] and not QG.AnyDone(quest[10]) then return false end
+	if quest[11] and QG.AnyTaken(quest[11]) then return false end
+	if quest[12] and (inLog[quest[12]] or QG.IsDone(quest[12])) then return false end
+	if quest[13] and (skills[quest[13][1]] or -1) < quest[13][2] then return false end
+	if quest[14] and (QG.GetStanding(quest[14][1]) or -math.huge) < quest[14][2] then return false end
+	if quest[15] and (QG.GetStanding(quest[15][1]) or -math.huge) >= quest[15][2] then return false end
+	if quest[16] and QG.KnowsSpell(math.abs(quest[16])) ~= (quest[16] > 0) then return false end
+	if quest[17] and not inLog[quest[17]] then return false end
+
+	return true
+end
+
+function QG.GetUnitStartIcon(questID, quest)
+	local kind = MapUtils:GetQuestPinKind(questID, quest, true)
+	if kind == 3 and MapUtils.QUEST_RAID_START_ICON ~= nil then return MapUtils.QUEST_RAID_START_ICON end
+	if kind == 2 and MapUtils.QUEST_DUNGEON_START_ICON ~= nil then return MapUtils.QUEST_DUNGEON_START_ICON end
+	if kind == 1 and MapUtils.QUEST_PVP_START_ICON ~= nil then return MapUtils.QUEST_PVP_START_ICON end
+	if quest ~= nil and QG.IsRepeatable(questID, quest) then return REPEATABLE_FILE end
+
+	return ICON_FILE
+end
+
+function QG.GetUnitTurnInIcon(questID, quest, ready)
+	if not ready then return QG.INCOMPLETE_FILE end
+	local kind = MapUtils:GetQuestPinKind(questID, quest, true)
+	if kind == 3 and MapUtils.QUEST_RAID_TURNIN_ICON ~= nil then return MapUtils.QUEST_RAID_TURNIN_ICON end
+	if kind == 2 and MapUtils.QUEST_DUNGEON_TURNIN_ICON ~= nil then return MapUtils.QUEST_DUNGEON_TURNIN_ICON end
+	if kind == 1 and MapUtils.QUEST_PVP_TURNIN_ICON ~= nil then return MapUtils.QUEST_PVP_TURNIN_ICON end
+
+	return TURNIN_FILE
+end
+
+function QG.FormatUnitIcon(path)
+	return "|T" .. path .. ":14:14:0:0|t "
+end
+
+function QG.SortUnitQuests(a, b)
+	local qa, qb = INFO[a], INFO[b]
+	local la = qa ~= nil and QG.GetLevel(qa) or 0
+	local lb = qb ~= nil and QG.GetLevel(qb) or 0
+	if la ~= lb then return la < lb end
+
+	return a < b
+end
+
+function QG.CollectUnitQuests(npcID)
+	local entry = QG.GetNpcIndex()[npcID]
+	if entry == nil then return nil, nil, nil end
+	QG.ReadLog()
+	QG.ReadSkills()
+	QG.ReadPlayer()
+	local readyTurnins, activeTurnins, available = {}, {}, {}
+	for _, questID in ipairs(entry.turnins) do
+		if complete[questID] then
+			tinsert(readyTurnins, questID)
+		elseif inLog[questID] then
+			tinsert(activeTurnins, questID)
+		end
+	end
+
+	for _, questID in ipairs(entry.starts) do
+		local quest = INFO[questID]
+		if quest ~= nil and QG.IsNpcQuestAvailable(questID, quest, entry.side) then tinsert(available, questID) end
+	end
+
+	if #readyTurnins == 0 and #activeTurnins == 0 and #available == 0 then return nil, nil, nil end
+	if #readyTurnins > 1 then table.sort(readyTurnins, QG.SortUnitQuests) end
+	if #activeTurnins > 1 then table.sort(activeTurnins, QG.SortUnitQuests) end
+	if #available > 1 then table.sort(available, QG.SortUnitQuests) end
+
+	return readyTurnins, activeTurnins, available
+end
+
+function QG.MakeUnitTurnInWatch(questID, fallbackTitle, iconPrefix)
+	return function() return iconPrefix .. (QG.FormatTurnInLine(questID, fallbackTitle)) end
+end
+
+function QG.OnTooltipSetUnit(tooltip, data)
+	if tooltip == nil or (tooltip.IsForbidden ~= nil and tooltip:IsForbidden()) then return end
+	if tooltip ~= GameTooltip then return end
+	if not MapUtils:IsModuleEnabled("QUESTS") or not MapUtils:GetConfig("QUESTNPCTOOLTIP", true) then return end
+	if QG.unitStamped[tooltip] then return end
+	local npcID = QG.GetUnitNpcID(tooltip, data)
+	if npcID == nil then return end
+	local readyTurnins, activeTurnins, available = QG.CollectUnitQuests(npcID)
+	if readyTurnins == nil then return end
+	QG.unitStamped[tooltip] = true
+	local addonIcon = MapUtils.GetAddonIcon and MapUtils:GetAddonIcon()
+	local headerPrefix = addonIcon and ("|T" .. addonIcon .. ":14:14:0:0|t ") or ""
+	tooltip:AddLine(headerPrefix .. MapUtils:Trans("LID_QUESTS"), 1, 0.82, 0)
+	local readyLabel = QG.UNIT_READY_COLOR .. MapUtils:Trans("LID_QUESTITEMREADY") .. "|r"
+	for _, questID in ipairs(readyTurnins) do
+		local quest = INFO[questID]
+		local fallbackTitle = quest and quest[3] or nil
+		local iconPrefix = QG.INDENT .. QG.FormatUnitIcon(QG.GetUnitTurnInIcon(questID, quest, true))
+		local line, r, g, b, loaded = QG.FormatTurnInLine(questID, fallbackTitle)
+		tooltip:AddDoubleLine(iconPrefix .. line, readyLabel, r, g, b, 0.25, 1, 0.25)
+		if not loaded and MapUtils.WatchQuestTitleLine ~= nil then
+			MapUtils:WatchQuestTitleLine(tooltip, questID, tooltip:NumLines(), QG.MakeUnitTurnInWatch(questID, fallbackTitle, iconPrefix))
+		end
+
+		QG.AddFollowUps(tooltip, questID, QG.CHAIN_INDENT, QG.CHAIN_INDENT .. QG.INDENT, true)
+	end
+
+	local activeLabel = QG.UNIT_ACTIVE_COLOR .. MapUtils:Trans("LID_QUESTITEMACTIVE") .. "|r"
+	for _, questID in ipairs(activeTurnins) do
+		local quest = INFO[questID]
+		local fallbackTitle = quest and quest[3] or nil
+		local iconPrefix = QG.INDENT .. QG.FormatUnitIcon(QG.GetUnitTurnInIcon(questID, quest, false))
+		local line, r, g, b, loaded = QG.FormatTurnInLine(questID, fallbackTitle)
+		tooltip:AddDoubleLine(iconPrefix .. line, activeLabel, r, g, b, 1, 0.82, 0)
+		if not loaded and MapUtils.WatchQuestTitleLine ~= nil then
+			MapUtils:WatchQuestTitleLine(tooltip, questID, tooltip:NumLines(), QG.MakeUnitTurnInWatch(questID, fallbackTitle, iconPrefix))
+		end
+	end
+
+	local shown = 0
+	local overflow = 0
+	for _, questID in ipairs(available) do
+		if shown < QG.UNIT_MAX_AVAILABLE then
+			shown = shown + 1
+			local quest = INFO[questID]
+			local iconPrefix = QG.INDENT .. QG.FormatUnitIcon(QG.GetUnitStartIcon(questID, quest))
+			local line, r, g, b, loaded = QG.FormatQuestLine(questID, quest, iconPrefix)
+			tooltip:AddLine(line, r, g, b, true)
+			if not loaded and MapUtils.WatchQuestTitleLine ~= nil then
+				MapUtils:WatchQuestTitleLine(tooltip, questID, tooltip:NumLines(), QG.MakeQuestLineWatch(questID, quest, iconPrefix))
+			end
+		else
+			overflow = overflow + 1
+		end
+	end
+
+	if overflow > 0 then tooltip:AddLine(QG.INDENT .. "+" .. overflow, 0.6, 0.6, 0.6) end
 end
 
 function QG.OnMinimapTooltipPostCall(tooltip)
@@ -2558,6 +2786,12 @@ if GameTooltip ~= nil then
 			QG.minimapStamped = nil
 			QG.EnhanceMinimapTooltip(tooltip, false)
 		end))
+	end
+
+	if GameTooltip:HasScript("OnTooltipSetUnit") then
+		GameTooltip:HookScript("OnTooltipSetUnit", function(tooltip) QG.OnTooltipSetUnit(tooltip) end)
+	elseif TooltipDataProcessor ~= nil and TooltipDataProcessor.AddTooltipPostCall ~= nil and Enum ~= nil and Enum.TooltipDataType ~= nil and Enum.TooltipDataType.Unit ~= nil then
+		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tooltip, data) QG.OnTooltipSetUnit(tooltip, data) end)
 	end
 
 	if GameTooltip:HasScript("OnShow") then GameTooltip:HookScript("OnShow", QG.OnMinimapTooltipHover) end

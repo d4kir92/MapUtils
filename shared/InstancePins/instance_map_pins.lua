@@ -382,6 +382,8 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.162, 0.340, 12258},
         {"boss", 0.377, 0.694, 12236},
         {"boss", 0.246, 0.874, 12237},
+        {"item", 0.510, 0.530, 17764}, -- Gem of the Fourth Khan
+        {"item", 0.540, 0.227, 17765}, -- Gem of the Fifth Khan
     },
     [230] = { -- Uldaman - Hall of the Keepers
         {"entrance", 0.285, 0.692},

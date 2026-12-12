@@ -330,6 +330,8 @@ MapUtils:AddTrans("frFR", "LID_QUESTNAMEPLATETOP", "Au-dessus de la barre de nom
 MapUtils:AddTrans("frFR", "LID_QUESTNAMEPLATEX", "Décalage X de l'icône")
 MapUtils:AddTrans("frFR", "LID_QUESTNAMEPLATEY", "Décalage Y de l'icône")
 MapUtils:AddTrans("frFR", "LID_QUESTNEXT", "Quêtes suivantes")
+MapUtils:AddTrans("frFR", "LID_QUESTNPCTOOLTIP", "Afficher les quêtes dans l'infobulle des PNJ")
+MapUtils:AddTrans("frFR", "LID_QUESTNPCTOOLTIPDESC", "Affiche les quêtes disponibles et les quêtes à rendre dans l'infobulle en survolant un donneur de quêtes dans le monde.")
 MapUtils:AddTrans("frFR", "LID_QUESTPREQUESTDUNGEON", "Pré-quête de donjon")
 MapUtils:AddTrans("frFR", "LID_QUESTPREQUESTRAID", "Pré-quête de raid")
 MapUtils:AddTrans("frFR", "LID_QUESTREPUTATION", "Réputation")

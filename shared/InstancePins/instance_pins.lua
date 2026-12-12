@@ -35,6 +35,7 @@ local PIN_TIER = {
     ["boss"] = 2,
     ["item"] = 3,
     ["marker"] = 3,
+    ["objective"] = 3,
     ["queststart"] = 4,
     ["questend"] = 4,
 }
@@ -46,6 +47,8 @@ local ITEM_PIN_QUESTS = {
     [7670] = {2201, 2339},
     [7671] = {2201, 2339},
     [7672] = {2204, 2339},
+    [17764] = {7067},
+    [17765] = {7067},
     [267137] = {-94973, -94980},
     [267138] = {-94973, -94980},
     [268579] = {-95189, -95204},
@@ -259,13 +262,13 @@ end
 function D4:IsInstanceMarkerPinVisible(row)
     if row == nil then return false end
     local quest = row.quest
-    if quest == nil then return true end
+    if quest == nil then return row[1] ~= "objective" end
     if type(quest) == "number" then
-        if quest <= 0 then return true end
+        if quest <= 0 then return row[1] ~= "objective" end
         return D4:IsInstanceQuestActive(quest) and not D4:IsInstanceQuestReady(quest)
     end
     if type(quest) == "table" then
-        if #quest == 0 then return true end
+        if #quest == 0 then return row[1] ~= "objective" end
         for _, qid in ipairs(quest) do
             if type(qid) == "number" and qid > 0 and D4:IsInstanceQuestActive(qid) and not D4:IsInstanceQuestReady(qid) then return true end
         end
@@ -273,7 +276,7 @@ function D4:IsInstanceMarkerPinVisible(row)
         return false
     end
 
-    return true
+    return row[1] ~= "objective"
 end
 
 function D4:IsInstanceQuestPinVisible(row)
@@ -541,7 +544,7 @@ end
 local function StylePin(pin, row, media, killed)
     local isBoss = row[1] == "boss"
     local isItem = row[1] == "item"
-    local isMarker = row[1] == "marker"
+    local isMarker = row[1] == "marker" or row[1] == "objective"
     local isRoundMarker = isMarker and IsSquareIcon(row[4])
     local usePortrait = isBoss or isItem or isRoundMarker
     local size = isBoss and BOSS_PIN_SIZE or PIN_SIZE
@@ -610,7 +613,7 @@ local function StylePin(pin, row, media, killed)
         if isRoundMarker then
             pin.portrait:SetTexture(icon)
             pcall(pin.portrait.SetTexCoord, pin.portrait, 0.07, 0.93, 0.07, 0.93)
-            if row.quest ~= nil then pin.rankBorder:SetVertexColor(1, 0.82, 0.2, 1) end
+            if row[1] == "objective" or row.quest ~= nil then pin.rankBorder:SetVertexColor(1, 0.82, 0.2, 1) end
         else
             D4:SetIconTexture(pin.icon, icon, true)
             D4:SetIconTexture(pin.highlight, icon, true)
@@ -810,7 +813,7 @@ end
 
 function InstancePins:IsRowKindEnabled(row)
     local kind = row[1]
-    if kind == "marker" and row.quest ~= nil then kind = "quest" end
+    if kind == "objective" or kind == "marker" and row.quest ~= nil then kind = "quest" end
     return self:IsKindEnabled(kind)
 end
 
@@ -1287,7 +1290,8 @@ function InstancePins:IsItemRowVisible(row)
 end
 
 function InstancePins:IsMarkerRowVisible(row)
-    if row[1] ~= "marker" then return true end
+    if row[1] ~= "marker" and row[1] ~= "objective" then return true end
+    if row.debugEntry ~= nil then return true end
     if self.options.isMarkerVisible ~= nil then return self.options.isMarkerVisible(row) ~= false end
 
     return D4:IsInstanceMarkerPinVisible(row)

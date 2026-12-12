@@ -1621,6 +1621,7 @@ function MapUtils:InitSetting()
 
 		if MapUtils.RefreshQuestTurnIns then AddPinCategory("QUESTTURNINWORLDMAPPINS", function() MapUtils:RefreshQuestTurnIns() end, "LID_QUESTTURNINWORLDMAPPINS", "2026-10-07", "Interface\\GossipFrame\\ActiveQuestIcon") end
 		if MapUtils.HasQuestItemTooltip then AddTooltip(AddCheckbox("QUESTITEMTOOLTIP", true, nil, nil, "2026-11-24"), "LID_QUESTITEMTOOLTIP", "LID_QUESTITEMTOOLTIPDESC") end
+		if MapUtils.HasQuestNpcTooltip then AddTooltip(AddCheckbox("QUESTNPCTOOLTIP", true, nil, nil, "2026-12-12"), "LID_QUESTNPCTOOLTIP", "LID_QUESTNPCTOOLTIPDESC") end
 		if MapUtils.RefreshQuestNameplates then
 			local function RefreshNameplates()
 				MapUtils:RefreshQuestNameplates()

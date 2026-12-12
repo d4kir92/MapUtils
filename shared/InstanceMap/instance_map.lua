@@ -1273,14 +1273,15 @@ function D4:CreateInstanceMap(provider)
             local text = provider.getQuestKindText and provider.getQuestKindText(row)
             if text then GameTooltip:AddLine(text, 1, 0.82, 0) end
             if row.hint ~= nil and row.hint ~= "" then GameTooltip:AddLine(row.hint, 0.6, 0.9, 1, true) end
-        elseif row[1] == "marker" then
+        elseif row[1] == "marker" or row[1] == "objective" then
             if row.label ~= nil and row.label ~= "" then
                 GameTooltip:SetText(row.label)
                 if row.tip ~= nil and row.tip ~= "" then GameTooltip:AddLine(row.tip, 1, 1, 1, true) end
             elseif row.tip ~= nil and row.tip ~= "" then
                 GameTooltip:SetText(row.tip)
             else
-                GameTooltip:SetText(" ")
+                local fallbackTitle = row[1] == "objective" and (provider.getQuestName and provider.getQuestName(row) or row.questName) or " "
+                GameTooltip:SetText(fallbackTitle ~= "" and fallbackTitle or " ")
             end
             if row.quest ~= nil then
                 local qid = type(row.quest) == "number" and row.quest or (type(row.quest) == "table" and row.quest[1] or nil)
@@ -1723,7 +1724,7 @@ function D4:CreateInstanceMap(provider)
                 local done = D4.IsInstanceItemQuestCompleted ~= nil and D4:IsInstanceItemQuestCompleted(row[4])
                 local owned = D4.IsInstanceItemOwned ~= nil and D4:IsInstanceItemOwned(row[4])
                 tinsert(questKey, (visible and "1" or "0") .. (done and "1" or "0") .. (owned and "1" or "0"))
-            elseif row[1] == "marker" and row.quest ~= nil then
+            elseif row[1] == "objective" or (row[1] == "marker" and row.quest ~= nil) then
                 local visible = provider.isMarkerPinVisible ~= nil and provider.isMarkerPinVisible(row) or provider.isMarkerPinVisible == nil and (D4.IsInstanceMarkerPinVisible == nil or D4:IsInstanceMarkerPinVisible(row))
                 tinsert(questKey, visible and "1" or "0")
             elseif row[1] == "boss" and provider.isBossKilled ~= nil then
@@ -2101,6 +2102,11 @@ function D4:CreateInstanceMap(provider)
         mapPinKey = nil
         lastKey = nil
         if overlay ~= nil and overlay:IsShown() then Refresh() end
+    end
+
+    function map:GetCurrentLevel()
+        if overlay == nil or not overlay:IsShown() or shownLevels == nil or shownIndex == nil then return nil, nil, nil end
+        return shownLevels[shownIndex], overlay.art, shownLevels
     end
 
     if WorldMapFrame ~= nil then

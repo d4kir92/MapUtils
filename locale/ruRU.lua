@@ -330,6 +330,8 @@ MapUtils:AddTrans("ruRU", "LID_QUESTNAMEPLATETOP", "Над индикаторо�
 MapUtils:AddTrans("ruRU", "LID_QUESTNAMEPLATEX", "Смещение значка по X")
 MapUtils:AddTrans("ruRU", "LID_QUESTNAMEPLATEY", "Смещение значка по Y")
 MapUtils:AddTrans("ruRU", "LID_QUESTNEXT", "Следующие задания")
+MapUtils:AddTrans("ruRU", "LID_QUESTNPCTOOLTIP", "Показывать задания в подсказке НИП")
+MapUtils:AddTrans("ruRU", "LID_QUESTNPCTOOLTIPDESC", "Показывает доступные задания и сдачу заданий в подсказке при наведении на НИП в мире.")
 MapUtils:AddTrans("ruRU", "LID_QUESTPREQUESTDUNGEON", "Пре-квест подземелья")
 MapUtils:AddTrans("ruRU", "LID_QUESTPREQUESTRAID", "Пре-квест рейда")
 MapUtils:AddTrans("ruRU", "LID_QUESTREPUTATION", "Репутация")
