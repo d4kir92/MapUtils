@@ -13,6 +13,7 @@ local Discovery = {
 		flight = "FLIGHTSHOWUNEXPLORED",
 		crossing = "CROSSINGSHOWUNEXPLORED",
 		librarybook = "LIBRARYBOOKSHOWUNEXPLORED",
+		profession = "PROFESSIONSHOWUNEXPLORED",
 	},
 }
 
@@ -91,7 +92,7 @@ end
 
 function Discovery.ScanMap(mapID, wx, wy, store, changed)
 	local forever = MapUtils:IsForever()
-	local list = MapUtils.BuildPinList(mapID, true, true, true, true, true, forever, forever, true, forever)
+	local list = MapUtils.BuildPinList(mapID, true, true, true, true, true, forever, forever, true, forever, true)
 	local radiusSq = Discovery.radius * Discovery.radius
 	for _, entry in ipairs(list or {}) do
 		local key = Discovery.GetKey(mapID, entry)

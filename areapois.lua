@@ -19,6 +19,81 @@ local AreaPOIs = {
 		[1785] = true,
 		[1961] = true
 	},
+	factions = {
+		[1] = "Alliance",
+		[2] = "Horde",
+		[3] = "Alliance",
+		[4] = "Horde",
+		[5] = "Alliance",
+		[7] = "Alliance",
+		[8] = "Alliance",
+		[9] = "Alliance",
+		[10] = "Alliance",
+		[11] = "Alliance",
+		[13] = "Alliance",
+		[15] = "Alliance",
+		[16] = "Alliance",
+		[17] = "Horde",
+		[18] = "Horde",
+		[19] = "Alliance",
+		[22] = "Alliance",
+		[23] = "Horde",
+		[24] = "Alliance",
+		[25] = "Horde",
+		[26] = "Horde",
+		[28] = "Horde",
+		[29] = "Horde",
+		[30] = "Horde",
+		[31] = "Horde",
+		[32] = "Horde",
+		[33] = "Horde",
+		[34] = "Horde",
+		[35] = "Horde",
+		[36] = "Alliance",
+		[37] = "Alliance",
+		[38] = "Alliance",
+		[41] = "Horde",
+		[42] = "Alliance",
+		[44] = "Alliance",
+		[45] = "Alliance",
+		[46] = "Horde",
+		[701] = "Horde",
+		[788] = "Horde",
+		[790] = "Horde",
+		[791] = "Alliance",
+		[792] = "Alliance",
+		[795] = "Horde",
+		[796] = "Alliance",
+		[798] = "Alliance",
+		[799] = "Alliance",
+		[1469] = "Horde",
+		[1471] = "Horde",
+		[1507] = "Horde",
+		[1683] = "Horde",
+		[1704] = "Horde",
+		[1705] = "Horde",
+		[1709] = "Horde",
+		[1714] = "Alliance",
+		[1715] = "Horde",
+		[1720] = "Horde",
+		[1784] = "Alliance",
+		[1785] = "Alliance",
+		[1940] = "Alliance",
+		[2034] = "Alliance",
+		[2058] = "Horde",
+		[2060] = "Alliance",
+		[2061] = "Alliance",
+		[2063] = "Horde",
+		[2064] = "Horde",
+		[2065] = "Alliance",
+		[2066] = "Alliance",
+		[2067] = "Horde",
+		[2069] = "Alliance",
+		[2073] = "Horde",
+		[2074] = "Alliance",
+		[2075] = "Horde",
+		[2076] = "Alliance"
+	},
 	icons = {},
 	captured = {},
 	maps = {},
@@ -45,9 +120,43 @@ function AreaPOIs.GetKind(mapID, pin)
 	return nil
 end
 
+function AreaPOIs.GetFaction(mapID, pin)
+	local id = AreaPOIs.GetID(pin)
+	if id == nil or (issecretvalue ~= nil and issecretvalue(id)) then return nil end
+	local faction = AreaPOIs.factions[id]
+	if faction ~= nil then return faction end
+	local info = mapID and C_AreaPoiInfo.GetAreaPOIInfo(mapID, id)
+	if info == nil and type(pin.poiInfo) == "table" and pin.poiInfo.areaPoiID == id then info = pin.poiInfo end
+	if info ~= nil and info.factionID ~= nil and (issecretvalue == nil or not issecretvalue(info.factionID)) then
+		if info.factionID == 469 then return "Alliance" end
+		if info.factionID == 67 then return "Horde" end
+	end
+
+	return nil
+end
+
+function AreaPOIs.IsOppositeFaction(mapID, pin)
+	local faction = AreaPOIs.GetFaction(mapID, pin)
+	if faction == nil then return false end
+	local playerFaction = UnitFactionGroup("player")
+	if issecretvalue ~= nil and issecretvalue(playerFaction) then return false end
+	if playerFaction ~= "Alliance" and playerFaction ~= "Horde" then return false end
+
+	return faction ~= playerFaction
+end
+
 function AreaPOIs.IsHidden(mapID, pin, kind)
-	if kind == "capital" then return not MapUtils:IsPinShownOnMap("CAPITALPOIS", false, mapID) end
-	if kind == "town" then return not MapUtils:IsPinShownOnMap("TOWNPOIS", false, mapID) end
+	if kind == "capital" then
+		if not MapUtils:IsPinShownOnMap("CAPITALPOIS", false, mapID) then return true end
+
+		return AreaPOIs.IsOppositeFaction(mapID, pin) and MapUtils:GetConfig("CAPITALPOISOPPOSITEFACTION", false) ~= true
+	end
+
+	if kind == "town" then
+		if not MapUtils:IsPinShownOnMap("TOWNPOIS", false, mapID) then return true end
+
+		return AreaPOIs.IsOppositeFaction(mapID, pin) and MapUtils:GetConfig("TOWNPOISOPPOSITEFACTION", false) ~= true
+	end
 
 	return false
 end

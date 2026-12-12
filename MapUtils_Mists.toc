@@ -66,6 +66,7 @@ api.lua
 comm.lua
 pins.lua
 transports.lua
+professionlocations.lua
 discovery.lua
 gathernodes.lua
 questturnins.lua
@@ -95,6 +96,7 @@ battlefieldmap.lua
 reveal.lua
 discoveryareas.lua
 zonedetail.lua
+citylabels.lua
 debug.lua
 importexport.lua
 settings.lua

@@ -66,6 +66,7 @@ comm.lua
 pins.lua
 transports.lua
 areapois.lua
+professionlocations.lua
 discovery.lua
 gathernodes.lua
 questturnins.lua
@@ -102,6 +103,7 @@ data\tbc\minimapcaves.lua
 data\tbc\minimapbuildings.lua
 data\tbc\minimaplod.lua
 data\tbc\minimapcoarse.lua
+citylabels.lua
 debug.lua
 importexport.lua
 settings.lua

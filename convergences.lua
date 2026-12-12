@@ -842,14 +842,20 @@ function Convergence.IsShipped(mapID, point, rect)
 end
 
 function MapUtils:IsSkyborne()
+	if UnitRace == nil then return false end
 	local _, raceFile = UnitRace("player")
 
-	return raceFile == "Skyborne"
+	return type(raceFile) == "string" and strlower(raceFile) == "skyborne"
+end
+
+function MapUtils:ConvergencePinsAvailable()
+	if not MapUtils:IsForever() then return false end
+
+	return MapUtils:IsSkyborne() or MapUtils:GetConfig("CONVERGENCENONSKYBORNE", false) == true
 end
 
 function MapUtils:ConvergencePinsEnabled(worldMap)
-	if not MapUtils:IsForever() then return false end
-	if not MapUtils:IsSkyborne() and MapUtils:GetConfig("CONVERGENCENONSKYBORNE", false) ~= true then return false end
+	if not MapUtils:ConvergencePinsAvailable() then return false end
 	if worldMap then return MapUtils:IsPinShownOnMap("CONVERGENCEWORLDMAPPINS", true) end
 
 	return (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("CONVERGENCES")) and MapUtils:GetConfig("CONVERGENCEMINIMAPPINS", false) == true

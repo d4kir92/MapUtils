@@ -64,6 +64,7 @@ Preset.LIST = {
 			["FRIENDMEMBERPINS"] = false,
 			["COMMUNITYMEMBERPINS"] = false,
 			["LIBRARYBOOKWORLDMAPPINS"] = false,
+			["PROFESSIONWORLDMAPPINS"] = false,
 			["CONVERGENCEWORLDMAPPINS"] = false
 		},
 		["pinAzeroth"] = {
@@ -104,6 +105,7 @@ Preset.LIST = {
 			["FRIENDMEMBERPINS"] = true,
 			["COMMUNITYMEMBERPINS"] = true,
 			["LIBRARYBOOKWORLDMAPPINS"] = true,
+			["PROFESSIONWORLDMAPPINS"] = true,
 			["CONVERGENCEWORLDMAPPINS"] = true,
 			["VESSELWORLDMAPPINS"] = false,
 			["CROSSINGWORLDMAPPINS"] = false,
@@ -151,6 +153,7 @@ Preset.LIST = {
 			["FRIENDMEMBERPINS"] = true,
 			["COMMUNITYMEMBERPINS"] = true,
 			["LIBRARYBOOKWORLDMAPPINS"] = true,
+			["PROFESSIONWORLDMAPPINS"] = true,
 			["CONVERGENCEWORLDMAPPINS"] = true
 		},
 		["pinAzeroth"] = {
@@ -241,6 +244,7 @@ function MapUtils:SetModuleEnabled(key, enabled)
 			if MapUtils.RefreshTransports then MapUtils:RefreshTransports() end
 			if MapUtils.RefreshAreaPOIs then MapUtils:RefreshAreaPOIs() end
 			if MapUtils.RefreshLibraryBooks then MapUtils:RefreshLibraryBooks() end
+			if MapUtils.RefreshProfessionLocations then MapUtils:RefreshProfessionLocations() end
 			if MapUtils.RefreshGatherNodes then MapUtils:RefreshGatherNodes() end
 			if MapUtils.RefreshQuestGivers then MapUtils:RefreshQuestGivers() end
 			if MapUtils.RefreshQuestTurnIns then MapUtils:RefreshQuestTurnIns() end
@@ -1466,6 +1470,9 @@ function MapUtils:InitSetting()
 	if MapUtils.LibraryBookPinsAvailable ~= nil and MapUtils:LibraryBookPinsAvailable() then
 		tinsert(iconModules, MakeModuleEntry("LIBRARYBOOKS", "LID_LIBRARYBOOKS", "LID_SUBLIBRARYBOOKSDESC", "Interface\\Icons\\INV_Misc_Book_09"))
 	end
+	if MapUtils.RefreshProfessionLocations ~= nil then
+		tinsert(iconModules, MakeModuleEntry("PROFESSIONLOCATIONS", "LID_PROFESSIONLOCATIONS", "LID_SUBPROFESSIONLOCATIONSDESC", "Interface\\Icons\\Spell_Nature_MoonGlow"))
+	end
 	if MapUtils:IsForever() or MapUtils.RefreshQuestTurnIns or MapUtils.RefreshQuestGivers or MapUtils.HasQuestItemTooltip then
 		tinsert(iconModules, MakeModuleEntry("QUESTS", "LID_QUESTS", "LID_MODQUESTSDESC", "Interface\\GossipFrame\\AvailableQuestIcon"))
 	end
@@ -1518,7 +1525,10 @@ function MapUtils:InitSetting()
 		AddPinCategory("CONVERGENCEWORLDMAPPINS", RefreshPins, nil, ADDED_1017)
 		AddCheckbox("CONVERGENCEMINIMAPPINS", false, function() MapUtils:RefreshPins() end, "LID_MINIMAPPINS", ADDED_1017)
 		AddPinMinimapSize("CONVERGENCEWORLDMAPPINS", "CONVERGENCEMINIMAPPINS")
-		AddCheckbox("CONVERGENCENONSKYBORNE", false, function() MapUtils:RefreshPins() end, "LID_CONVERGENCENONSKYBORNE", ADDED_1017)
+		AddCheckbox("CONVERGENCENONSKYBORNE", false, function()
+			MapUtils:RefreshPins()
+			if MapUtils.RefreshPinToggles ~= nil then MapUtils:RefreshPinToggles() end
+		end, "LID_CONVERGENCENONSKYBORNE", ADDED_1017)
 		AddExploreCheckbox("CONVERGENCE")
 	end
 
@@ -1526,6 +1536,7 @@ function MapUtils:InitSetting()
 	AddPinCategory("FLIGHTWORLDMAPPINS", RefreshPins)
 	AddCheckbox("FLIGHTMINIMAPPINS", true, function() MapUtils:RefreshPins() end, "LID_MINIMAPPINS")
 	AddPinMinimapSize("FLIGHTWORLDMAPPINS", "FLIGHTMINIMAPPINS")
+	AddTooltip(AddCheckbox("FLIGHTOPPOSITEFACTION", false, RefreshPins, nil, "2026-12-12"), "LID_FLIGHTOPPOSITEFACTION", "LID_FLIGHTOPPOSITEFACTIONDESC")
 	AddExploreCheckbox("FLIGHT")
 	AddCategory("ZONECROSSINGS", 2, nil, ADDED_1003, "LID_SUBZONECROSSINGSDESC", MakeModuleToggle("ZONECROSSINGS"), true)
 	AddPinCategory("CROSSINGWORLDMAPPINS", RefreshPins, nil, ADDED_1003)
@@ -1533,7 +1544,9 @@ function MapUtils:InitSetting()
 	if MapUtils.RefreshAreaPOIs ~= nil then
 		AddCategory("AREAPOIS", 2, nil, "2026-10-28", "LID_SUBAREAPOISDESC", MakeModuleToggle("AREAPOIS"), true)
 		AddPinEnabled("TOWNPOIS", function() MapUtils:RefreshAreaPOIs() end, "LID_TOWNPOIS", "2026-10-28")
+		AddTooltip(Requires(AddCheckbox("TOWNPOISOPPOSITEFACTION", false, function() MapUtils:RefreshAreaPOIs() end, nil, "2026-12-12"), "TOWNPOIS_ENABLED"), "LID_TOWNPOISOPPOSITEFACTION", "LID_TOWNPOISOPPOSITEFACTIONDESC")
 		AddPinEnabled("CAPITALPOIS", function() MapUtils:RefreshAreaPOIs() end, "LID_CAPITALPOIS", "2026-10-28")
+		AddTooltip(Requires(AddCheckbox("CAPITALPOISOPPOSITEFACTION", false, function() MapUtils:RefreshAreaPOIs() end, nil, "2026-12-12"), "CAPITALPOIS_ENABLED"), "LID_CAPITALPOISOPPOSITEFACTION", "LID_CAPITALPOISOPPOSITEFACTIONDESC")
 	end
 
 	if MapUtils.LibraryBookPinsAvailable ~= nil and MapUtils:LibraryBookPinsAvailable() then
@@ -1542,6 +1555,15 @@ function MapUtils:InitSetting()
 		AddCheckbox("LIBRARYBOOKMINIMAPPINS", true, function() MapUtils:RefreshPins() end, "LID_MINIMAPPINS", "2026-11-13")
 		AddPinMinimapSize("LIBRARYBOOKWORLDMAPPINS", "LIBRARYBOOKMINIMAPPINS")
 		AddTooltip(AddCheckbox("LIBRARYBOOKSHOWUNEXPLORED", true, function() MapUtils.LibraryBooks.Set("LIBRARYBOOKSHOWUNEXPLORED", MAUTTAB["LIBRARYBOOKSHOWUNEXPLORED"] == true) end, "LID_SHOWUNEXPLORED", "2026-11-13"), "LID_SHOWUNEXPLORED", "LID_LIBRARYBOOKSHOWUNEXPLOREDDESC")
+	end
+
+	if MapUtils.RefreshProfessionLocations ~= nil then
+		local refreshProf = function() MapUtils:RefreshProfessionLocations() end
+		AddCategory("PROFESSIONLOCATIONS", 2, nil, "2026-12-12", "LID_SUBPROFESSIONLOCATIONSDESC", MakeModuleToggle("PROFESSIONLOCATIONS"), true)
+		AddTooltip(AddPinCategory("PROFESSIONWORLDMAPPINS", refreshProf, "LID_PROFESSIONWORLDMAPPINS", "2026-12-12"), "LID_PROFESSIONWORLDMAPPINS", "LID_PROFESSIONWORLDMAPPINSDESC")
+		AddCheckbox("PROFESSIONMINIMAPPINS", true, refreshProf, "LID_MINIMAPPINS", "2026-12-12")
+		AddPinMinimapSize("PROFESSIONWORLDMAPPINS", "PROFESSIONMINIMAPPINS", refreshProf)
+		AddExploreCheckbox("PROFESSION")
 	end
 
 	if MapUtils:IsForever() or MapUtils.RefreshQuestTurnIns or MapUtils.RefreshQuestGivers or MapUtils.HasQuestItemTooltip then

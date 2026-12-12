@@ -90,7 +90,8 @@ local Toggles = {
 				Horde = "Interface\\Icons\\Spell_Nature_Cyclone",
 				Alliance = "Interface\\Icons\\Spell_Arcane_Arcane04"
 			},
-			available = function() return MapUtils:IsForever() end
+			dynamic = function() return MapUtils:IsForever() end,
+			available = function() return MapUtils.ConvergencePinsAvailable ~= nil and MapUtils:ConvergencePinsAvailable() end
 		},
 		{
 			key = "LIBRARYBOOKWORLDMAPPINS",
@@ -99,6 +100,15 @@ local Toggles = {
 			sync = true,
 			file = "Interface\\Icons\\INV_Misc_Book_09",
 			available = function() return MapUtils.LibraryBookPinsAvailable ~= nil and MapUtils:LibraryBookPinsAvailable() end
+		},
+		{
+			key = "PROFESSIONWORLDMAPPINS",
+			label = "LID_PROFESSIONLOCATIONS",
+			default = true,
+			refresh = "RefreshProfessionLocations",
+			file = "Interface\\Icons\\Spell_Nature_MoonGlow",
+			dynamic = true,
+			available = function() return MapUtils.ProfessionLocationPinsAvailable ~= nil and MapUtils:ProfessionLocationPinsAvailable() end
 		},
 		{
 			key = "FLIGHTWORLDMAPPINS",
@@ -920,6 +930,44 @@ function Toggles.LayoutHandle(edge)
 	end
 end
 
+function Toggles.GetAvailableSpan(vertical, sidebar)
+	local container = map.ScrollContainer
+	local frame = Toggles.frame
+	if container == nil or frame == nil then return nil end
+	local cw, ch = container:GetWidth(), container:GetHeight()
+	if cw == nil or ch == nil or cw <= 0 or ch <= 0 then return nil end
+	local cScale = container.GetEffectiveScale ~= nil and container:GetEffectiveScale() or 0
+	local fScale = frame.GetEffectiveScale ~= nil and frame:GetEffectiveScale() or 0
+	local ratio = cScale > 0 and fScale > 0 and (fScale / cScale) or (frame:GetScale() or 1)
+	if ratio <= 0 then ratio = 1 end
+	local margin = sidebar and 0 or Widgets.inset
+	local point = MapUtils:GetConfig("TOGGLEWIDGET_POINT", nil)
+	local span
+	if point == nil then
+		span = (vertical and ch or cw) - margin * 2
+	elseif vertical then
+		local y = MapUtils:GetConfig("TOGGLEWIDGET_Y", 1)
+		if point:find("TOP", 1, true) ~= nil then
+			span = y * ch - margin
+		elseif point:find("BOTTOM", 1, true) ~= nil then
+			span = (1 - y) * ch - margin
+		else
+			span = math.min(y, 1 - y) * 2 * ch - margin * 2
+		end
+	else
+		local x = MapUtils:GetConfig("TOGGLEWIDGET_X", 1)
+		if point:find("LEFT", 1, true) ~= nil then
+			span = (1 - x) * cw - margin
+		elseif point:find("RIGHT", 1, true) ~= nil then
+			span = x * cw - margin
+		else
+			span = math.min(x, 1 - x) * 2 * cw - margin * 2
+		end
+	end
+
+	return span / ratio
+end
+
 function Toggles.Layout()
 	local frame = Toggles.frame
 	if frame == nil then return end
@@ -929,23 +977,30 @@ function Toggles.Layout()
 	if sidebar then vertical = edge == "LEFT" or edge == "RIGHT" end
 	local pad = sidebar and Toggles.sidebarPad or 0
 	local list = Toggles.GetVisibleButtons()
-	local previous = nil
-	for _, button in ipairs(list) do
+	local count = math.max(#list, 1)
+	local step = Toggles.size + Toggles.gap
+	local avail = Toggles.GetAvailableSpan(vertical, sidebar)
+	local perLine = avail ~= nil and math.max(1, math.floor((avail - pad * 2 + Toggles.gap) / step)) or count
+	local lines = math.max(1, math.ceil(count / perLine))
+	local inLine = math.min(count, perLine)
+	local point = MapUtils:GetConfig("TOGGLEWIDGET_POINT", nil)
+	local align = MapUtils.GetMapEditAlign ~= nil and MapUtils:GetMapEditAlign(Toggles.element) or Toggles.element.defaultAlign
+	local fromRight = vertical and (edge == "RIGHT" or (edge == nil and align == "RIGHT"))
+	local fromBottom = not vertical and (edge == "BOTTOM" or (edge == nil and point ~= nil and point:find("BOTTOM", 1, true) ~= nil))
+	local anchor = (fromBottom and "BOTTOM" or "TOP") .. (fromRight and "RIGHT" or "LEFT")
+	for index, button in ipairs(list) do
+		local lineIndex = math.floor((index - 1) / perLine)
+		local slotIndex = (index - 1) % perLine
+		local col = vertical and lineIndex or slotIndex
+		local row = vertical and slotIndex or lineIndex
+		local x = pad + col * step
+		local y = pad + row * step
 		button:ClearAllPoints()
-		if previous == nil then
-			button:SetPoint("TOPLEFT", Toggles.content, "TOPLEFT", pad, -pad)
-		elseif vertical then
-			button:SetPoint("TOP", previous, "BOTTOM", 0, -Toggles.gap)
-		else
-			button:SetPoint("LEFT", previous, "RIGHT", Toggles.gap, 0)
-		end
-
-		previous = button
+		button:SetPoint(anchor, Toggles.content, anchor, fromRight and -x or x, fromBottom and y or -y)
 	end
 
-	local count = math.max(#list, 1)
-	local length = count * Toggles.size + (count - 1) * Toggles.gap + pad * 2
-	local depth = Toggles.size + pad * 2
+	local length = inLine * Toggles.size + (inLine - 1) * Toggles.gap + pad * 2
+	local depth = lines * Toggles.size + (lines - 1) * Toggles.gap + pad * 2
 	if vertical then
 		frame:SetSize(depth, length)
 	else
@@ -1010,7 +1065,9 @@ function Toggles.Create()
 	end
 
 	for _, category in ipairs(Toggles.categories) do
-		if category.external or Toggles.IsAvailable(category) then tinsert(Toggles.buttons, Toggles.CreateButton(category)) end
+		local create = category.external or Toggles.IsAvailable(category)
+		if not create and category.dynamic then create = type(category.dynamic) ~= "function" or category.dynamic() end
+		if create then tinsert(Toggles.buttons, Toggles.CreateButton(category)) end
 	end
 
 	MapUtils:RegisterMapEditElement(Toggles.element)

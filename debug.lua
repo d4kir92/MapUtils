@@ -1265,6 +1265,7 @@ function MapUtils:ToggleDebug()
 		PinEdit.CreateUI()
 		PinEdit.Refresh()
 		PinEdit.RefreshPins()
+		if MapUtils.RefreshCityLabels ~= nil then MapUtils:RefreshCityLabels() end
 		frame.elapsed = 0
 		frame:SetScript("OnUpdate", OnUpdate)
 		MapUtils:INFO("Debug mode on - the cursor shows uiMapID and coordinates while the world map is open, off again after a /reload")
@@ -1277,6 +1278,7 @@ function MapUtils:ToggleDebug()
 		PinEdit.patrolPreview = false
 		PinEdit.Refresh()
 		PinEdit.RefreshPins()
+		if MapUtils.RefreshCityLabels ~= nil then MapUtils:RefreshCityLabels() end
 		MapUtils:INFO("Debug mode off")
 	end
 end

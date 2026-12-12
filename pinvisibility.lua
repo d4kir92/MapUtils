@@ -17,10 +17,12 @@ local PinVisibility = {
 		["spirithealer"] = "SPIRITHEALERWORLDMAPPINS",
 		["convergence"] = "CONVERGENCEWORLDMAPPINS",
 		["librarybook"] = "LIBRARYBOOKWORLDMAPPINS",
+		["profession"] = "PROFESSIONWORLDMAPPINS",
 	},
 	pierKey = "WORLDMAPPINS",
 	sizeDefaults = {
 		["LIBRARYBOOKWORLDMAPPINS"] = 65,
+		["PROFESSIONWORLDMAPPINS"] = 75,
 	},
 	zoneOnly = {
 		["CROSSINGWORLDMAPPINS"] = true,
@@ -42,6 +44,7 @@ local PinVisibility = {
 		["TOWNPOIS"] = false,
 		["CAPITALPOIS"] = false,
 		["LIBRARYBOOKWORLDMAPPINS"] = false,
+		["PROFESSIONWORLDMAPPINS"] = true,
 	},
 	parentModules = {
 		["PIERS"] = "MAPICONS",
@@ -54,6 +57,7 @@ local PinVisibility = {
 		["ZONECROSSINGS"] = "MAPICONS",
 		["AREAPOIS"] = "MAPICONS",
 		["LIBRARYBOOKS"] = "MAPICONS",
+		["PROFESSIONLOCATIONS"] = "MAPICONS",
 		["QUESTS"] = "MAPICONS",
 	},
 	moduleKeys = {
@@ -66,6 +70,7 @@ local PinVisibility = {
 		["SPIRITHEALERWORLDMAPPINS"] = "SPIRITHEALERS",
 		["CONVERGENCEWORLDMAPPINS"] = "CONVERGENCES",
 		["LIBRARYBOOKWORLDMAPPINS"] = "LIBRARYBOOKS",
+		["PROFESSIONWORLDMAPPINS"] = "PROFESSIONLOCATIONS",
 		["TOWNPOIS"] = "AREAPOIS",
 		["CAPITALPOIS"] = "AREAPOIS",
 		["QUESTGIVERWORLDMAPPINS"] = "QUESTS",

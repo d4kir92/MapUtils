@@ -1705,9 +1705,16 @@ function SmoothZoom.GetSpaceFit(container)
 	return SmoothZoom.GetFitOnHost(container, MapUtils:GetZoneDetailSpace(container.mapID))
 end
 
+function SmoothZoom.GetCityLeaveScale(container)
+	local minScale = container:GetScaleForMinZoom()
+	if SmoothZoom.IsSpace(container.mapID) then return minScale / math.sqrt(SmoothZoom.leaveArea) end
+
+	return minScale
+end
+
 function SmoothZoom.GetMinScale(container)
 	local minScale = container:GetScaleForMinZoom()
-	if MapUtils.GetZoneDetailCityZone ~= nil and MapUtils:GetZoneDetailCityZone(container.mapID) ~= nil then return minScale end
+	if MapUtils.GetZoneDetailCityZone ~= nil and MapUtils:GetZoneDetailCityZone(container.mapID) ~= nil then return SmoothZoom.GetCityLeaveScale(container) end
 	if not SmoothZoom.IsSpace(container.mapID) then return minScale end
 	local fit = SmoothZoom.GetSpaceFit(container)
 	if fit == nil or fit <= 0 then return minScale end
@@ -2356,7 +2363,7 @@ function SmoothZoom.PickMap(container)
 	local cover = (host ~= continent and host ~= space) and 1 or SmoothZoom.zoneEnterCover
 	local continentVisible = viewWidth >= (r - l) * cover and viewHeight >= (b - t) * cover
 	if zone ~= nil and zone.mapID ~= continent and zone.mapType == Enum.UIMapType.Zone and SmoothZoom.IsSpace(zone.mapID) and not continentVisible and Fits(zone.mapID, false)
-		and (not SmoothZoom.zoomingOut or zone.mapID == host or MapUtils:GetZoneDetailCityZone(zone.mapID) == nil) then
+		and (MapUtils.GetZoneDetailCityZone == nil or MapUtils:GetZoneDetailCityZone(zone.mapID) == nil) then
 		pick = zone.mapID
 	end
 	if pick == continent and zone ~= nil and not continentVisible and MapUtils.GetZoneDetailCityZone ~= nil then
@@ -2370,16 +2377,20 @@ function SmoothZoom.PickMap(container)
 		if inner and inner.mapID ~= pick and MapUtils:GetZoneDetailCityZone(inner.mapID) ~= nil and (inner.mapID == host or SmoothZoom.InCityCore(inner.mapID, space, u, v, SmoothZoom.cityZoomCoreShare)) then city = inner.mapID end
 	end
 
-	city = cityAtCenter or city
+	city = cityAtCenter or city or (hostCity and host or nil)
 	if city ~= nil and not continentVisible and (city == host or not SmoothZoom.zoomingOut) then
 		local cl, cr, ct, cb = C_Map.GetMapRectOnMap(city, space)
-		if cl ~= nil and u >= cl and u <= cr and v >= ct and v <= cb then
-			if SmoothZoom.IsSpace(city) then return city end
-
-			local halfWidth, halfHeight = viewWidth / 2, viewHeight / 2
+		if cl ~= nil and cr > cl and cb > ct and (city == host or (u >= cl and u <= cr and v >= ct and v <= cb)) then
+			local cw, ch = cr - cl, cb - ct
+			local refW = math.min(viewWidth, viewHeight * cw / ch)
+			local refH = math.min(viewHeight, viewWidth * ch / cw)
+			local halfWidth, halfHeight = refW / 2, refH / 2
 			local overlapWidth = math.min(cr, u + halfWidth) - math.max(cl, u - halfWidth)
 			local overlapHeight = math.min(cb, v + halfHeight) - math.max(ct, v - halfHeight)
-			if overlapWidth * overlapHeight >= viewWidth * viewHeight * SmoothZoom.cityEnterShare then pick = city end
+			if overlapWidth > 0 and overlapHeight > 0 and overlapWidth * overlapHeight >= refW * refH * SmoothZoom.cityEnterShare then
+				if SmoothZoom.IsSpace(city) then return city end
+				pick = city
+			end
 		end
 	end
 
@@ -3209,9 +3220,9 @@ end
 
 function SmoothZoom.LeaveCity(container, delta, base)
 	if delta >= 0 or not MapUtils:IsOneMap() or InCombatLockdown() or MapUtils.GetZoneDetailCityZone == nil then return false end
-	if base * SmoothZoom.factor ^ delta >= container:GetScaleForMinZoom() * 1.001 then return false end
 	local zone = MapUtils:GetZoneDetailCityZone(container.mapID)
 	if zone == nil then return false end
+	if base * SmoothZoom.factor ^ delta >= SmoothZoom.GetCityLeaveScale(container) * 1.001 then return false end
 	SmoothZoom.anim = nil
 
 	return SmoothZoom.Switch(container, zone)

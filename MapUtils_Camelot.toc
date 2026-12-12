@@ -70,6 +70,7 @@ convergences_wowhead.lua
 convergences.lua
 data\forever\librarybooks.lua
 librarybooks.lua
+professionlocations.lua
 discovery.lua
 gathernodes.lua
 questturnins.lua
@@ -109,6 +110,7 @@ data\forever\minimapbuildings.lua
 data\forever\minimaplod.lua
 data\forever\minimapcoarse.lua
 data\forever\extraart.lua
+citylabels.lua
 debug.lua
 importexport.lua
 settings.lua

@@ -14,8 +14,8 @@ local FRAME_LEVEL_OFFSET = 5
 local NO_TINT = {1, 1, 1, 1}
 local MASK_PATH = "Interface\\AddOns\\MapUtils\\media\\zonemasks\\"
 local EDGE_PATH = MASK_PATH .. "edge"
-local TERRAIN_FADE_START = 100
-local TERRAIN_FADE_DEFAULT_END = 600
+local TERRAIN_FADE_START = 200
+local TERRAIN_FADE_DEFAULT_END = 350
 local TERRAIN_FADE_END = 800
 local ROUND_PATH = MASK_PATH .. "round"
 local TILE_SHIFTS = {
@@ -40,6 +40,17 @@ local CITY_MAPS = {
 	[1947] = true,
 	[1954] = true,
 	[1955] = true
+}
+local CITY_ZONES = {
+	[1453] = 1429,
+	[1454] = 1411,
+	[1455] = 1426,
+	[1456] = 1412,
+	[1457] = 1438,
+	[1458] = 1420,
+	[1947] = 1943,
+	[1954] = 1941,
+	[1955] = 1952
 }
 local UNDERGROUND = {
 	[1455] = {"ironforge-detail", -4350, -600},
@@ -698,6 +709,20 @@ end
 
 function MapUtils:GetTerrainFadeThresholds(city)
 	local settings = type(MAUTTAB) == "table" and MAUTTAB or {}
+	if type(MAUTTAB) == "table" and MAUTTAB["TERRAINFADE_DEFAULTS_V2"] ~= true then
+		if MAUTTAB["ZONETERRAINFADESTART"] == 100 and MAUTTAB["ZONETERRAINFADEEND"] == 600 then
+			MAUTTAB["ZONETERRAINFADESTART"] = TERRAIN_FADE_START
+			MAUTTAB["ZONETERRAINFADEEND"] = TERRAIN_FADE_DEFAULT_END
+		end
+
+		if MAUTTAB["CITYTERRAINFADESTART"] == 100 and MAUTTAB["CITYTERRAINFADEEND"] == 600 then
+			MAUTTAB["CITYTERRAINFADESTART"] = TERRAIN_FADE_START
+			MAUTTAB["CITYTERRAINFADEEND"] = TERRAIN_FADE_DEFAULT_END
+		end
+
+		MAUTTAB["TERRAINFADE_DEFAULTS_V2"] = true
+	end
+
 	local prefix = city and "CITYTERRAINFADE" or "ZONETERRAINFADE"
 	local start = tonumber(settings[prefix .. "START"]) or TERRAIN_FADE_START
 	local finish = tonumber(settings[prefix .. "END"]) or TERRAIN_FADE_DEFAULT_END
@@ -894,6 +919,13 @@ function MapUtils:GetZoneDetailCityZone(mapID)
 		container.cityZones[mapID] = false
 
 		return nil
+	end
+
+	local known = CITY_ZONES[mapID]
+	if known ~= nil and HasArt(known) then
+		container.cityZones[mapID] = known
+
+		return known
 	end
 
 	if info.parentMapID ~= nil and info.parentMapID ~= continentID and HasArt(info.parentMapID) then
@@ -1886,6 +1918,7 @@ function MapUtils:UpdateZoneDetailView()
 	base.fade.Update()
 	MinimapLayer.Update()
 	MinimapLayer.UpdateCityDetail(true)
+	if MapUtils.UpdateCityLabels ~= nil then MapUtils:UpdateCityLabels() end
 	local cull = base.cull.RunProfiled or base.cull.Run
 	cull()
 end
@@ -1896,6 +1929,7 @@ function MapUtils:RefreshZoneDetail()
 	Update(true)
 	if container ~= nil then MinimapLayer.UpdateCityDetail(true) end
 	SyncBlizzardArt()
+	if MapUtils.UpdateCityLabels ~= nil then MapUtils:UpdateCityLabels(true) end
 end
 
 MinimapLayer = {
@@ -3306,6 +3340,100 @@ function MinimapLayer.Update()
 	end
 end
 
+function MinimapLayer.GetCityTerrainAlpha(cityID)
+	local detail = UNDERGROUND[cityID]
+	if detail ~= nil then
+		if detail.frame ~= nil and detail.frame:IsShown() then return math.min(1, detail.frame:GetAlpha() / MinimapLayer.maxAlpha) end
+
+		return 0
+	end
+
+	local city = cities[cityID]
+	if city ~= nil and city.terrain ~= nil and city.terrain:IsShown() then return math.min(1, city.terrain:GetAlpha() / MinimapLayer.maxAlpha) end
+	if MinimapLayer.frame ~= nil and MinimapLayer.frame:IsShown() then return math.min(1, MinimapLayer.frame:GetAlpha() / MinimapLayer.maxAlpha) end
+
+	return 0
+end
+
+function MinimapLayer.GetCityLabelLevel(cityID, fallback)
+	local level = fallback or 0
+	if MinimapLayer.frame ~= nil then level = math.max(level, MinimapLayer.frame:GetFrameLevel()) end
+	if MinimapLayer.caveFrame ~= nil then level = math.max(level, MinimapLayer.caveFrame:GetFrameLevel()) end
+	if MinimapLayer.buildingFrame ~= nil then level = math.max(level, MinimapLayer.buildingFrame:GetFrameLevel()) end
+	local detail = UNDERGROUND[cityID]
+	if detail ~= nil and detail.frame ~= nil then level = math.max(level, detail.frame:GetFrameLevel()) end
+	local city = cities[cityID]
+	if city ~= nil then
+		level = math.max(level, city.frame:GetFrameLevel())
+		if city.terrain ~= nil then level = math.max(level, city.terrain:GetFrameLevel()) end
+	end
+
+	return level + 5
+end
+
+function MapUtils:GetVisibleCityLabelStates(includeMapMode)
+	local states = MinimapLayer.cityLabelStates
+	if states == nil then
+		states = {}
+		MinimapLayer.cityLabelStates = states
+	else
+		wipe(states)
+	end
+
+	if WorldMapFrame == nil or WorldMapFrame.ScrollContainer == nil or WorldMapFrame.ScrollContainer.Child == nil then return states end
+	local host = WorldMapFrame:GetMapID()
+	local child = WorldMapFrame.ScrollContainer.Child
+	local width, height = child:GetSize()
+	if host == nil or width == nil or width <= 0 or height == nil or height <= 0 then return states end
+	local baseLevel = child:GetFrameLevel() + 20
+	if CITY_MAPS[host] then
+		local alpha = MinimapLayer.GetCityTerrainAlpha(host)
+		if includeMapMode or alpha > 0.02 then
+			tinsert(states, {cityID = host, left = 0, top = 0, width = width, height = height, alpha = alpha, level = MinimapLayer.GetCityLabelLevel(host, baseLevel)})
+		end
+
+		return states
+	end
+
+	if container == nil or not container:IsShown() then return states end
+	local hostLeft, hostRight, hostTop, hostBottom = GetHostRect(host)
+	if hostLeft == nil or hostRight <= hostLeft or hostBottom <= hostTop then return states end
+	local hostW, hostH = hostRight - hostLeft, hostBottom - hostTop
+	for cityID, city in pairs(cities) do
+		if CITY_MAPS[cityID] and city.bounds ~= nil and city.frame:IsShown() then
+			local alpha = MinimapLayer.GetCityTerrainAlpha(cityID)
+			if includeMapMode or alpha > 0.02 then
+				local b = city.bounds
+				local u0, u1 = (b[1] - hostLeft) / hostW, (b[2] - hostLeft) / hostW
+				local v0, v1 = (b[3] - hostTop) / hostH, (b[4] - hostTop) / hostH
+				if u1 > u0 and v1 > v0 then
+					tinsert(states, {cityID = cityID, left = u0 * width, top = v0 * height, width = (u1 - u0) * width, height = (v1 - v0) * height, alpha = alpha, level = MinimapLayer.GetCityLabelLevel(cityID, baseLevel)})
+				end
+			end
+		end
+	end
+
+	return states
+end
+
+function MapUtils:GetEmbeddedCityAtPosition(host, x, y)
+	if host == nil or x == nil or y == nil or CITY_MAPS[host] or container == nil or not container:IsShown() then return nil end
+	local hostLeft, hostRight, hostTop, hostBottom = GetHostRect(host)
+	if hostLeft == nil or hostRight <= hostLeft or hostBottom <= hostTop then return nil end
+	local hostW, hostH = hostRight - hostLeft, hostBottom - hostTop
+	local sx, sy = hostLeft + x * hostW, hostTop + y * hostH
+	for cityID, city in pairs(cities) do
+		if CITY_MAPS[cityID] and city.bounds ~= nil and city.frame:IsShown() then
+			local b = city.bounds
+			if sx >= b[1] and sx <= b[2] and sy >= b[3] and sy <= b[4] and b[2] > b[1] and b[4] > b[3] then
+				return cityID, (sx - b[1]) / (b[2] - b[1]), (sy - b[3]) / (b[4] - b[3])
+			end
+		end
+	end
+
+	return nil
+end
+
 function MapUtils:GetZoneDetailTilePixelsPerScale(mapID)
 	local style = GetStyle(mapID)
 	if container == nil or container.refWidth == nil or style == "MAP" and GetEmbeddedCityStyle(mapID) ~= "MIXED" and not MapUtils:IsMinimapInteriorsEnabled() then return nil end
@@ -3543,6 +3671,7 @@ local function Install()
 		Update(false)
 		if not MapUtils.zoneSwitching then MinimapLayer.UpdateCityDetail(true) end
 		SyncBlizzardArt()
+		if MapUtils.UpdateCityLabels ~= nil then MapUtils:UpdateCityLabels() end
 	end
 
 	local function OnChildSizeChanged(_, width, height)
@@ -3604,6 +3733,9 @@ local function Install()
 	end
 
 	WorldMapFrame:HookScript("OnShow", MapUtils.Profile("zonedetail Refresh", Refresh))
+	WorldMapFrame:HookScript("OnHide", function()
+		if MapUtils.UpdateCityLabels ~= nil then MapUtils:UpdateCityLabels(true) end
+	end)
 	child:HookScript("OnSizeChanged", MapUtils.Profile("zonedetail size changed", OnChildSizeChanged))
 	WorldMapFrame.ScrollContainer:HookScript(
 		"OnUpdate",
@@ -3613,6 +3745,7 @@ local function Install()
 				base.fade.Update()
 				MinimapLayer.Update()
 				MinimapLayer.UpdateCityDetail()
+				if MapUtils.UpdateCityLabels ~= nil then MapUtils:UpdateCityLabels() end
 			end
 
 			if recheckDue or base.blizzardArtDirty then

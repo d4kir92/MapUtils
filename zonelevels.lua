@@ -282,12 +282,18 @@ function ZoneInfo.FindAreaName(mapID, zoneID, x, y)
 		vec:SetXY(x, y)
 	end
 
-	local ok, areaIDs = pcall(C_MapExplorationInfo.GetExploredAreaIDsAtPosition, zoneID, vec)
-	if not ok or type(areaIDs) ~= "table" then return nil end
 	local zoneName = ZoneInfo.GetZoneName(zoneID)
-	for _, areaID in ipairs(areaIDs) do
-		local name = C_Map.GetAreaInfo(areaID)
-		if name ~= nil and name ~= "" and name ~= zoneName then return name end
+	local ok, areaIDs = pcall(C_MapExplorationInfo.GetExploredAreaIDsAtPosition, zoneID, vec)
+	if ok and type(areaIDs) == "table" then
+		for _, areaID in ipairs(areaIDs) do
+			local name = C_Map.GetAreaInfo(areaID)
+			if name ~= nil and name ~= "" and name ~= zoneName then return name end
+		end
+	end
+
+	if MapUtils.GetCityDistrictAtPosition ~= nil then
+		local district = MapUtils:GetCityDistrictAtPosition(zoneID, x, y)
+		if district ~= nil and district ~= "" and district ~= zoneName then return district end
 	end
 
 	return nil
@@ -331,8 +337,20 @@ function ZoneInfo.GetZoneContent(mapID, x, y)
 	local recOn = modOn and MapUtils:GetConfig("ZONERECLEVELS", true) == true
 	local fishingOn = modOn and MapUtils:GetConfig("FISHINGLEVELS", true) == true
 	local zoneID = mapID and ZoneInfo.GetZoneID(mapID, x, y)
+	local areaName = nil
+	if mapID ~= nil and x ~= nil and y ~= nil and MapUtils.GetEmbeddedCityAtPosition ~= nil and MapUtils.GetCityDistrictAtPosition ~= nil then
+		local cityID, cx, cy = MapUtils:GetEmbeddedCityAtPosition(mapID, x, y)
+		if cityID ~= nil then
+			local district = MapUtils:GetCityDistrictAtPosition(cityID, cx, cy)
+			if district ~= nil and district ~= "" then
+				zoneID = cityID
+				areaName = district
+			end
+		end
+	end
+
 	local title = ZoneInfo.GetTitle(zoneID, levelsOn)
-	local areaName = zoneID and ZoneInfo.GetAreaName(mapID, zoneID, x, y)
+	if areaName == nil then areaName = zoneID and ZoneInfo.GetAreaName(mapID, zoneID, x, y) end
 	local lines = zoneID and ZoneInfo.GetLines(zoneID, recOn, fishingOn, areaName, modOn)
 	local body = lines ~= nil and #lines > 0 and table.concat(lines, "\n") or ""
 
