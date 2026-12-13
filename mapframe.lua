@@ -1995,7 +1995,7 @@ function SmoothZoom.ScanExternalChildren(canvas)
 	local children = {canvas:GetChildren()}
 	for i = 1, #children do
 		local child = children[i]
-		if child ~= nil and child.owningMap == nil and not (child.IsForbidden ~= nil and child:IsForbidden()) then
+		if child ~= nil and child.owningMap ~= frame and not (child.IsForbidden ~= nil and child:IsForbidden()) then
 			if type(child.startScale) == "number" and type(child.endScale) == "number" and child.insetIndex == nil then
 				pins[#pins + 1] = child
 			elseif child.startScale == nil and child.GetObjectType ~= nil and child:GetObjectType() == "Frame" and child.GetNumChildren ~= nil then
