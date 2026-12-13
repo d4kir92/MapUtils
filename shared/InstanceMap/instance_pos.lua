@@ -4551,7 +4551,8 @@ function D4:UpdateInstanceGroupPlanPins(layer, canvas, mapData, instID, tileScal
 		D4:HideInstanceGroupPins(layer)
 		return 0
 	end
-	if mapData.wx == nil or mapData.wy == nil or mapData.ps == nil then
+	local hasAffine = type(mapData.affine) == "table"
+	if not hasAffine and (mapData.wx == nil or mapData.wy == nil or mapData.ps == nil) then
 		D4:HideInstanceGroupPins(layer)
 		return 0
 	end
@@ -4564,8 +4565,15 @@ function D4:UpdateInstanceGroupPlanPins(layer, canvas, mapData, instID, tileScal
 	local shown = 0
 	for i = 1, count do
 		local row = grpScratch[i]
-		local px = (mapData.wy - row.y) * mapData.ps
-		local py = (mapData.wx - row.x) * mapData.ps
+		local px, py
+		if hasAffine then
+			local m = mapData.affine
+			px = (m[1] * row.x + m[2] * row.y + m[3]) * mapData.w
+			py = (m[4] * row.x + m[5] * row.y + m[6]) * mapData.h
+		else
+			px = (mapData.wy - row.y) * mapData.ps
+			py = (mapData.wx - row.x) * mapData.ps
+		end
 		if px >= -48 and px <= (mapData.w + 48) and py >= -48 and py <= (mapData.h + 48) then
 			shown = shown + 1
 			local pin = AcquireGroupPin(layer, shown)

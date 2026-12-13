@@ -34,14 +34,27 @@ local function IsSecret(v)
 	return issecretvalue ~= nil and issecretvalue(v) == true
 end
 
+local function GetMapData(instID)
+	local store = MapUtils.INSTANCEMINIMAP
+	if store == nil or store.maps == nil or instID == nil then return nil end
+	return store.maps[instID]
+end
+
+local function GetViewInstID(instID)
+	local mapData = GetMapData(instID)
+	return (mapData ~= nil and mapData.inst) or instID
+end
+
 local function IsMinimapViewOn(instID)
-	if instID == nil or MAUTTAB == nil then return false end
+	local key = GetViewInstID(instID)
+	if key == nil or MAUTTAB == nil then return false end
 	local views = MAUTTAB["INSTANCEMINIMAPVIEWS"]
-	return type(views) == "table" and views[instID] == true
+	return type(views) == "table" and views[key] == true
 end
 
 local function SetMinimapViewOn(instID, enabled)
-	if instID == nil then return end
+	local key = GetViewInstID(instID)
+	if key == nil then return end
 	MAUTTAB = MAUTTAB or {}
 	local views = MAUTTAB["INSTANCEMINIMAPVIEWS"]
 	if type(views) ~= "table" then
@@ -49,16 +62,10 @@ local function SetMinimapViewOn(instID, enabled)
 		MAUTTAB["INSTANCEMINIMAPVIEWS"] = views
 	end
 	if enabled == true then
-		views[instID] = true
+		views[key] = true
 	else
-		views[instID] = nil
+		views[key] = nil
 	end
-end
-
-local function GetMapData(instID)
-	local store = MapUtils.INSTANCEMINIMAP
-	if store == nil or store.maps == nil or instID == nil then return nil end
-	return store.maps[instID]
 end
 
 local Refresh
@@ -166,7 +173,11 @@ local function EnsurePlanArrow(plan)
 end
 
 local function BuildPinProjector(artKey, mapData)
-	if artKey == nil or mapData == nil or mapData.wx == nil or mapData.wy == nil or mapData.ps == nil or mapData.w == nil or mapData.h == nil or mapData.w <= 0 or mapData.h <= 0 then
+	if artKey == nil or mapData == nil or mapData.w == nil or mapData.h == nil or mapData.w <= 0 or mapData.h <= 0 then
+		return nil
+	end
+	local hasAffine = type(mapData.affine) == "table"
+	if not hasAffine and (mapData.wx == nil or mapData.wy == nil or mapData.ps == nil) then
 		return nil
 	end
 	local artTable = MapUtils.INSTANCEPOS ~= nil and MapUtils.INSTANCEPOS.art or nil
@@ -174,6 +185,14 @@ local function BuildPinProjector(artKey, mapData)
 	local bounds = artTable[artKey] or artTable[strlower(artKey)]
 	if bounds == nil then return nil end
 	if bounds[3] - bounds[2] <= 0 or bounds[5] - bounds[4] <= 0 or MapUtils.InstanceArtWorld == nil then return nil end
+	if hasAffine then
+		local m = mapData.affine
+		return function(u, v)
+			if u == nil or v == nil then return nil, nil end
+			local wx, wy = MapUtils:InstanceArtWorld(bounds, u, v)
+			return m[1] * wx + m[2] * wy + m[3], m[4] * wx + m[5] * wy + m[6]
+		end
+	end
 	return function(u, v)
 		if u == nil or v == nil then return nil, nil end
 		local wx, wy = MapUtils:InstanceArtWorld(bounds, u, v)
@@ -278,7 +297,7 @@ local function ApplyView(mapData)
 	plan.canvas:ClearAllPoints()
 	plan.canvas:SetPoint("CENTER", plan, "CENTER", IM.panX, IM.panY)
 	local tileScale = cw / mapData.w
-	local isAdt = mapData.kind == "adt"
+	local isAdt = mapData.kind == "adt" or mapData.kind == "adt180"
 	for i = 1, #IM.tiles do
 		local t = IM.tiles[i]
 		local tex = plan.textures[i]
@@ -351,7 +370,8 @@ end
 
 local function BuildTiles(plan, instID, mapData)
 	wipe(IM.tiles)
-	local isAdt = mapData.kind == "adt"
+	local isAdt180 = mapData.kind == "adt180"
+	local isAdt = mapData.kind == "adt" or isAdt180
 	local idx = 0
 	for item in string.gmatch(mapData.tiles, "[^,]+") do
 		local fid, col, row, tw, th, mask = strsplit(":", item)
@@ -370,7 +390,9 @@ local function BuildTiles(plan, instID, mapData)
 				plan.textures[idx] = tex
 			end
 			tex:SetTexture(fid)
-			if isAdt then
+			if isAdt180 then
+				tex:SetTexCoord(1, 0, 1, 0)
+			elseif isAdt then
 				tex:SetTexCoord(0, 1, 0, 1)
 			else
 				tex:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)
@@ -580,8 +602,15 @@ local function UpdatePlayerDot(mapData, instID)
 		IM.arrowPy = nil
 		return false
 	end
-	local px = (mapData.wy - wy) * mapData.ps
-	local py = (mapData.wx - wx) * mapData.ps
+	local px, py
+	if type(mapData.affine) == "table" then
+		local m = mapData.affine
+		px = (m[1] * wx + m[2] * wy + m[3]) * mapData.w
+		py = (m[4] * wx + m[5] * wy + m[6]) * mapData.h
+	else
+		px = (mapData.wy - wy) * mapData.ps
+		py = (mapData.wx - wx) * mapData.ps
+	end
 	if px < -48 or px > mapData.w + 48 or py < -48 or py > mapData.h + 48 then
 		if IM.arrow ~= nil and IM.arrow:IsShown() then IM.arrow:Hide() end
 		IM.arrowPx = nil
@@ -616,15 +645,17 @@ end
 local function UpdatePlanArrow(mapData, instID)
 	local playerEnabled = MapUtils:GetConfig("INSTANCEPLAYERPOS", true) ~= false
 	local groupEnabled = MapUtils:GetConfig("INSTANCEGROUPPOS", true) ~= false
-	local planShown = IM.plan ~= nil and IM.plan:IsShown() and mapData ~= nil and mapData.wx ~= nil and mapData.wy ~= nil and mapData.ps ~= nil and IM.baseW > 0
+	local hasCoords = mapData ~= nil and ((mapData.wx ~= nil and mapData.wy ~= nil and mapData.ps ~= nil) or type(mapData.affine) == "table")
+	local planShown = IM.plan ~= nil and IM.plan:IsShown() and hasCoords and IM.baseW > 0
 	if not planShown then
 		HidePlanArrow()
 		return
 	end
+	local realInst = mapData.inst or instID
 	if groupEnabled and MapUtils.UpdateInstanceGroupPlanPins ~= nil then
 		local layer = EnsurePlanGroupLayer(IM.plan)
 		local tileScale = (IM.baseW * IM.zoom) / mapData.w
-		MapUtils:UpdateInstanceGroupPlanPins(layer, IM.plan.canvas, mapData, instID, tileScale, true)
+		MapUtils:UpdateInstanceGroupPlanPins(layer, IM.plan.canvas, mapData, realInst, tileScale, true)
 	elseif MapUtils.HideInstanceGroupPins ~= nil then
 		MapUtils:HideInstanceGroupPins(IM.groupLayer)
 	end
@@ -642,8 +673,8 @@ local function UpdatePlanArrow(mapData, instID)
 		return
 	end
 	IM.dotMap = mapData
-	IM.dotInst = instID
-	if UpdatePlayerDot(mapData, instID) then PlacePlanArrow(mapData) end
+	IM.dotInst = realInst
+	if UpdatePlayerDot(mapData, realInst) then PlacePlanArrow(mapData) end
 	if IM.arrow ~= nil and IM.arrowPx ~= nil and not IM.arrow:IsShown() then IM.arrow:Show() end
 end
 

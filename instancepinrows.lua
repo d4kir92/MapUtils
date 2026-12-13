@@ -81,7 +81,10 @@ for art, entries in pairs(MapUtils.INSTANCEMAPPINS or {}) do
 		for _, entry in ipairs(entries) do
 			if not IsParked(entry[2], entry[3]) then
 				local row = BuildRow(art, entry)
-				if row ~= nil then tinsert(rows, row) end
+				if row ~= nil then
+					if type(entry.minimap) == "table" then row.minimap = entry.minimap end
+					tinsert(rows, row)
+				end
 			end
 		end
 

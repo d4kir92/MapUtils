@@ -1188,7 +1188,14 @@ function InstancePins:Update(rows, art, scale, project, artScale)
                 local ex, ey = D4:EvalInstancePatrol(row.path, row.loop, row.speed, now)
                 if ex ~= nil then px, py = ex, ey end
             end
-            if project ~= nil then px, py = project(px, py) end
+            if project ~= nil then
+                local debugMoved = row.debugEntry ~= nil and (row.debugEntry.x ~= row.debugEntry.origX or row.debugEntry.y ~= row.debugEntry.origY)
+                if not animate and not debugMoved and type(row.minimap) == "table" and row.minimap[1] ~= nil and row.minimap[2] ~= nil then
+                    px, py = row.minimap[1], row.minimap[2]
+                else
+                    px, py = project(px, py)
+                end
+            end
             if px ~= nil and py ~= nil and px >= -0.15 and px <= 1.15 and py >= -0.15 and py <= 1.15 then
                 count = count + 1
                 local pin = self.pins[count]
