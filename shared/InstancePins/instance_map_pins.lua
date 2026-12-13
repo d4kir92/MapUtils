@@ -50,6 +50,11 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.644, 0.337, 255391}, -- Overseer Wrex
         {"entrance", 0.354, 0.163},
         {"level", 0.250, 0.522, 900003002, true},
+        {"queststart", 0.050, 0.300, 95263},
+        {"queststart", 0.125, 0.300, 95454},
+        {"queststart", 0.200, 0.300, 96335},
+        {"queststart", 0.275, 0.300, 96337},
+        {"queststart", 0.350, 0.300, 96369},
     },
     [900004] = {
         {"boss", 0.424, 0.701, 247206}, -- Impaan the Imprisoner
@@ -59,6 +64,7 @@ Addon.INSTANCEMAPPINS = {
         {"level", 0.711, 0.328, 900004002},
         {"level", 0.493, 0.335, 900004002, true},
         {"level", 0.787, 0.513, 900004003},
+        {"queststart", 0.050, 0.300, 92067},
     },
     [900004002] = {
         {"boss", 0.715, 0.269, 247195}, -- Withermaw
@@ -157,6 +163,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.717, 0.465, 261316}, -- Magmatus
         {"boss", 0.509, 0.516, 261311}, -- Plunder
         {"boss", 0.510, 0.167, 261319}, -- Durgen Dirgehammer
+        {"queststart", 0.050, 0.300, 96395},
     },
     [2999] = { -- Ruins of Lordaeron
         {"entrance", 0.612, 0.216},
@@ -179,6 +186,8 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.550, 0.360, 260322}, -- Saltspine
         {"boss", 0.325, 0.700, 260326}, -- Relic Guardian
         {"boss", 0.285, 0.450, 260325, ["path"] = {{0.285, 0.450}, {0.315, 0.530}, {0.335, 0.490}, {0.365, 0.480}, {0.415, 0.490}}}, -- Shadetooth
+        {"queststart", 0.050, 0.300, 95795},
+        {"queststart", 0.125, 0.300, 95809},
     },
     [2959] = { -- City of Dalaran
         {"level", 0.616, 0.542, 2959002},
@@ -442,6 +451,12 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.188, 0.837, 10813},
         {"boss", 0.558, 0.684, 11143}, -- Postmaster Malown
         {"boss", 0.127, 0.483, 11120}, -- Crimson Hammersmith
+        {"queststart", 0.050, 0.300, 5122},
+        {"queststart", 0.125, 0.300, 5125},
+        {"queststart", 0.200, 0.300, 8727},
+        {"queststart", 0.275, 0.300, 84318},
+        {"queststart", 0.350, 0.300, 84319},
+        {"queststart", 0.425, 0.300, 84330},
     },
     [220] = { -- The Temple of Atal'Hakkar
         {"entrance", 0.499, 0.107},
@@ -453,6 +468,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.448, 0.851, 5722},
         {"boss", 0.666, 0.874, 5709}, -- Shade of Eranikus
         {"boss", 0.240, 0.457, 8443},
+        {"queststart", 0.050, 0.300, 3374},
     },
     [242] = { -- Blackrock Depths - Detention Block
         {"boss", 0.489, 0.582, 16059}, -- Theldren
@@ -616,6 +632,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.930, 0.096, 8929},
         {"boss", 0.480, 0.580, 9537},
         {"boss", 0.505, 0.354, 8923},
+        {"queststart", 0.050, 0.300, 82062},
     },
     [251] = { -- Blackrock Spire - Skitterweb Tunnels
         {"boss", 0.544, 0.750, 10376}, -- Crystal Fang
@@ -668,6 +685,13 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.318, 0.498, 14325},
         {"boss", 0.304, 0.254, 14324},
         {"boss", 0.319, 0.259, 11501},
+        {"queststart", 0.050, 0.300, 1193},
+        {"queststart", 0.125, 0.300, 5518},
+        {"queststart", 0.200, 0.300, 5519},
+        {"queststart", 0.275, 0.300, 5525},
+        {"queststart", 0.350, 0.300, 5528},
+        {"queststart", 0.425, 0.300, 7429},
+        {"queststart", 0.500, 0.300, 7703},
     },
     [236] = { -- Dire Maul - Capital Gardens
         {"boss", 0.389, 0.809, 14308}, -- Ferra
@@ -677,16 +701,28 @@ Addon.INSTANCEMAPPINS = {
         {"level", 0.304, 0.430, 238},
         {"boss", 0.332, 0.530, 11489},
         {"boss", 0.212, 0.782, 11488},
+        {"queststart", 0.050, 0.300, 7461},
+        {"queststart", 0.125, 0.300, 7644},
+        {"queststart", 0.200, 0.300, 7877},
     },
     [237] = { -- Dire Maul - Court of the Highborne
         {"level", 0.415, 0.120, 236},
         {"boss", 0.335, 0.436, 11487},
         {"boss", 0.322, 0.143, 11467},
+        {"queststart", 0.050, 0.300, 7463},
+        {"queststart", 0.125, 0.300, 7483},
+        {"queststart", 0.200, 0.300, 7484},
+        {"queststart", 0.275, 0.300, 7485},
+        {"queststart", 0.350, 0.300, 7509},
+        {"queststart", 0.425, 0.300, 8949},
+        {"queststart", 0.500, 0.300, 8950},
+        {"queststart", 0.575, 0.300, 9015},
     },
     [238] = { -- Dire Maul - Prison of Immol'Thar
         {"level", 0.745, 0.400, 236, true},
         {"boss", 0.350, 0.576, 11496},
         {"boss", 0.620, 0.230, 11486},
+        {"queststart", 0.050, 0.300, 98830},
     },
     [239] = { -- Dire Maul - Warpwood Quarter
         {"entrance", 0.070, 0.392},
@@ -736,6 +772,8 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.644, 0.752, 10435},
         {"boss", 0.372, 0.199, 10440},
         {"boss", 0.455, 0.200, 10439},
+        {"queststart", 0.050, 0.300, 5464},
+        {"queststart", 0.125, 0.300, 8946},
     },
     [320] = { -- Temple of Ahn'Qiraj - The Temple Gates
         {"level", 0.125, 0.080, 321},
