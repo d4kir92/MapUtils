@@ -1478,6 +1478,7 @@ AddDungeon(
 	},
 	{
 		[2482] = {0.700, 0.620},
+		[1452] = {0.497, 0.473},
 	}
 )
 
@@ -2918,7 +2919,12 @@ local function IsSameEntry(a, b)
 	if a == b or a.source == b or b.source == a then return true end
 	if a.kind ~= b.kind then return false end
 	if a.kind == "flight" then return a.nodeID ~= nil and a.nodeID == b.nodeID end
-	if a.kind == "dungeon" or a.kind == "meetingstone" then return a.instance ~= nil and a.instance == b.instance end
+	if a.kind == "dungeon" or a.kind == "meetingstone" then
+		if a.instance == nil or a.instance ~= b.instance then return false end
+		local sa, sb = a.source or a, b.source or b
+
+		return sa.pinMapID == sb.pinMapID and sa.entrance == sb.entrance and sa.x == sb.x and sa.y == sb.y
+	end
 	if a.kind == "librarybook" or a.kind == "profession" then
 		local sa, sb = a.source or a, b.source or b
 

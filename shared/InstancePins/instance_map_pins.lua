@@ -36,6 +36,8 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.553, 0.640, 259905},
         {"boss", 0.710, 0.346, 259912},
         {"entrance", 0.215, 0.706},
+        {"entrance", 0.137, 0.249},
+        {"entrance", 0.424, 0.900},
     },
     [900003002] = {
         {"boss", 0.391, 0.716, 257016}, -- Katerina the Cleaner

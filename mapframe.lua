@@ -3168,7 +3168,14 @@ function WaypointOverlay.Sync()
 		return
 	end
 
-	local wx, wy = point.position:GetXY()
+	local pos = point.position
+	local wx, wy = pos.x, pos.y
+	if (wx == nil or wy == nil) and pos.GetXY ~= nil then wx, wy = pos:GetXY() end
+	if wx == nil or wy == nil then
+		WaypointOverlay.Hide()
+
+		return
+	end
 	local hx, hy = SmoothZoom.ProjectToHost(host, point.uiMapID, wx, wy)
 	local canvas = container.Child
 	local scale = SmoothZoom.GetScale(container)
