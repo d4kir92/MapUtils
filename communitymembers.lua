@@ -45,13 +45,23 @@ end
 
 function Community.GetName(name)
 	if Comm.IsSecret(name) or type(name) ~= "string" or name == "" then return nil end
-	if Ambiguate ~= nil then return Ambiguate(name, "none") end
+	if Ambiguate ~= nil then
+		name = Ambiguate(name, "none")
+		if Comm.IsSecret(name) or type(name) ~= "string" or name == "" then return nil end
+	end
 
 	return name
 end
 
+function Community.GetClubName(club)
+	if not Comm.IsSecret(club.shortName) and type(club.shortName) == "string" and club.shortName ~= "" then return club.shortName end
+	if not Comm.IsSecret(club.name) and type(club.name) == "string" and club.name ~= "" then return club.name end
+
+	return nil
+end
+
 function Community.GetClassFile(classID)
-	if type(classID) ~= "number" or classID <= 0 then return nil end
+	if Comm.IsSecret(classID) or type(classID) ~= "number" or classID <= 0 then return nil end
 	if C_CreatureInfo ~= nil and C_CreatureInfo.GetClassInfo ~= nil then
 		local info = C_CreatureInfo.GetClassInfo(classID)
 		if type(info) == "table" and type(info.classFile) == "string" then return info.classFile end
@@ -66,6 +76,7 @@ function Community.GetClassFile(classID)
 end
 
 function Community.ParsePresence(presence)
+	if Comm.IsSecret(presence) then return false, nil end
 	local pEnum = Enum and Enum.ClubMemberPresence
 	local onlineVal = pEnum and pEnum.Online or 1
 	local awayVal = pEnum and pEnum.Away or 4
@@ -78,36 +89,39 @@ function Community.ParsePresence(presence)
 end
 
 function Community.ScanClub(club, online, rosterZones, clubNames, statuses, charType)
-	local clubName = (type(club.shortName) == "string" and club.shortName ~= "" and club.shortName) or (type(club.name) == "string" and club.name ~= "" and club.name) or nil
+	if Comm.IsSecret(club.clubId, club.clubType) then return end
+	local clubName = Community.GetClubName(club)
 	local isCharClub = club.clubType == charType
 	local okMembers, memberIds = pcall(C_Club.GetClubMembers, club.clubId)
 	if not okMembers or type(memberIds) ~= "table" then return end
 	for _, memberId in ipairs(memberIds) do
-		local okInfo, info = pcall(C_Club.GetMemberInfo, club.clubId, memberId)
-		local valid = okInfo and type(info) == "table" and not Comm.IsSecret(info.isSelf, info.name, info.presence, info.zone, info.classID, info.level) and not info.isSelf
-		local isOnline, status = false, nil
-		if valid then isOnline, status = Community.ParsePresence(info.presence) end
-		local name = isOnline and Community.GetName(info.name) or nil
-		if name ~= nil and not Comm.IsSelf(name) then
-			if clubNames[name] == nil then clubNames[name] = clubName or true end
-			if status ~= nil and statuses[name] == nil then statuses[name] = status end
-			if isCharClub and online[name] == nil then
-				online[name] = {
-					whisper = info.name,
-					clubName = clubName
-				}
-			end
+		if not Comm.IsSecret(memberId) then
+			local okInfo, info = pcall(C_Club.GetMemberInfo, club.clubId, memberId)
+			local valid = okInfo and type(info) == "table" and not Comm.IsSecret(info.isSelf, info.name, info.presence) and not info.isSelf
+			local isOnline, status = false, nil
+			if valid then isOnline, status = Community.ParsePresence(info.presence) end
+			local name = isOnline and Community.GetName(info.name) or nil
+			if name ~= nil and not Comm.IsSelf(name) then
+				if clubNames[name] == nil then clubNames[name] = clubName or true end
+				if status ~= nil and statuses[name] == nil then statuses[name] = status end
+				if isCharClub and online[name] == nil then
+					online[name] = {
+						whisper = info.name,
+						clubName = clubName
+					}
+				end
 
-			if type(info.zone) == "string" and info.zone ~= "" and rosterZones[name] == nil then
-				rosterZones[name] = {
-					name = name,
-					zone = info.zone,
-					class = Community.GetClassFile(info.classID),
-					level = type(info.level) == "number" and info.level > 0 and info.level or nil,
-					status = status,
-					clubName = clubName,
-					community = clubName or true
-				}
+				if not Comm.IsSecret(info.zone) and type(info.zone) == "string" and info.zone ~= "" and rosterZones[name] == nil then
+					rosterZones[name] = {
+						name = name,
+						zone = info.zone,
+						class = Community.GetClassFile(info.classID),
+						level = not Comm.IsSecret(info.level) and type(info.level) == "number" and info.level > 0 and info.level or nil,
+						status = status,
+						clubName = clubName,
+						community = clubName or true
+					}
+				end
 			end
 		end
 	end
@@ -121,7 +135,7 @@ function Community.Scan()
 	local okClubs, clubs = pcall(C_Club.GetSubscribedClubs)
 	if okClubs and type(clubs) == "table" then
 		for _, club in ipairs(clubs) do
-			if type(club) == "table" and club.clubId ~= nil and club.clubType ~= guildType then
+			if type(club) == "table" and not Comm.IsSecret(club.clubId, club.clubType) and club.clubId ~= nil and club.clubType ~= guildType then
 				Community.ScanClub(club, online, rosterZones, clubNames, statuses, charType)
 			end
 		end

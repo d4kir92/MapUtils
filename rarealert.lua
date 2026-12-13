@@ -499,7 +499,7 @@ function RareAlert:CreateFrame()
 	frame.name:SetWordWrap(false)
 
 	frame.target = self:CreateSecureButton(content, 114, 24, "SecureActionButtonTemplate,UIPanelButtonTemplate")
-	frame.target:SetPoint("BOTTOMLEFT", frame.rarePortrait, "BOTTOMRIGHT", 12, 0)
+	frame.target:SetPoint("BOTTOMLEFT", content, "TOPLEFT", 14 + c.portrait + 12, -(38 + c.portrait))
 	frame.target.modBg = frame.target:CreateTexture(nil, "BACKGROUND")
 	frame.target.modBg:SetAllPoints(frame.target)
 	frame.target.modBorderTop = frame.target:CreateTexture(nil, "BORDER")
