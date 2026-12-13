@@ -1889,14 +1889,140 @@ SmoothZoom.defaultUnitPinSizes = {
 	["party"] = 11,
 	["raid"] = 11 * 0.75,
 }
+SmoothZoom.hookedUnitPins = setmetatable({}, {__mode = "k"})
+
+function SmoothZoom.GetEffectiveUnitPinScale(pin, scale)
+	local container = WheelZoom.container
+	if scale == nil or MapUtils:IsSecret(scale) or type(scale) ~= "number" or scale <= 0 then
+		scale = container ~= nil and container.Child ~= nil and container.Child:GetScale() or nil
+	end
+	if scale == nil or MapUtils:IsSecret(scale) or type(scale) ~= "number" or scale <= 0 then return nil end
+	local pinScale = pin ~= nil and pin.GetScale ~= nil and pin:GetScale() or 1
+	if pinScale == nil or MapUtils:IsSecret(pinScale) or type(pinScale) ~= "number" or pinScale <= 0 then pinScale = 1 end
+
+	return scale * pinScale
+end
+
+function SmoothZoom.HookUnitPin(pin)
+	if pin == nil or pin.SetPinSize == nil or SmoothZoom.hookedUnitPins[pin] then return end
+	SmoothZoom.hookedUnitPins[pin] = true
+	hooksecurefunc(pin, "SetPinSize", function(self, unit, size)
+		if SmoothZoom.rescalingUnitPin then return end
+		if size == nil or MapUtils:IsSecret(size) or type(size) ~= "number" or size <= 0 then return end
+		local effectiveScale = SmoothZoom.GetEffectiveUnitPinScale(self)
+		if effectiveScale == nil then return end
+		local sizes = self.dataProvider and self.dataProvider.unitPinSizes or SmoothZoom.defaultUnitPinSizes
+		local baseSize = unit ~= nil and sizes[unit] or nil
+		if baseSize == nil or baseSize <= 0 then return end
+		local expected = baseSize / effectiveScale
+		if math.abs(size - expected) > 0.001 then
+			SmoothZoom.rescalingUnitPin = true
+			self:SetPinSize(unit, expected)
+			if self.UpdatePlayerPins ~= nil and (self.IsShown == nil or self:IsShown()) then self:UpdatePlayerPins() end
+			SmoothZoom.rescalingUnitPin = false
+		end
+	end)
+	if pin.SetPlayerPingScale ~= nil then
+		hooksecurefunc(pin, "SetPlayerPingScale", function(self, pingScale)
+			if SmoothZoom.rescalingUnitPin then return end
+			if pingScale == nil or MapUtils:IsSecret(pingScale) or type(pingScale) ~= "number" or pingScale <= 0 then return end
+			local effectiveScale = SmoothZoom.GetEffectiveUnitPinScale(self)
+			if effectiveScale == nil then return end
+			local expected = 0.65 / effectiveScale
+			if math.abs(pingScale - expected) > 0.001 then
+				SmoothZoom.rescalingUnitPin = true
+				self:SetPlayerPingScale(expected)
+				SmoothZoom.rescalingUnitPin = false
+			end
+		end)
+	end
+	if pin.SetScale ~= nil then
+		hooksecurefunc(pin, "SetScale", function(self)
+			if not SmoothZoom.rescalingUnitPin then SmoothZoom.RescaleUnitPin(self) end
+		end)
+	end
+end
 
 function SmoothZoom.RescaleUnitPin(pin, scale)
+	if pin == nil or pin.SetPinSize == nil then return end
+	SmoothZoom.HookUnitPin(pin)
+	local effectiveScale = SmoothZoom.GetEffectiveUnitPinScale(pin, scale)
+	if effectiveScale == nil then return end
 	local sizes = pin.dataProvider and pin.dataProvider.unitPinSizes or SmoothZoom.defaultUnitPinSizes
+	SmoothZoom.rescalingUnitPin = true
 	for unit, size in pairs(sizes) do
-		if size > 0 then pin:SetPinSize(unit, size / scale) end
+		if size > 0 then pin:SetPinSize(unit, size / effectiveScale) end
 	end
 
-	if pin.SetPlayerPingScale ~= nil then pin:SetPlayerPingScale(0.65 / scale) end
+	if pin.SetPlayerPingScale ~= nil then pin:SetPlayerPingScale(0.65 / effectiveScale) end
+	if pin.UpdatePlayerPins ~= nil and (pin.IsShown == nil or pin:IsShown()) then pin:UpdatePlayerPins() end
+	SmoothZoom.rescalingUnitPin = false
+end
+
+function SmoothZoom.RescaleUnitPins(container, scale)
+	if frame == nil or frame.pinPools == nil then return end
+	if scale == nil or MapUtils:IsSecret(scale) or type(scale) ~= "number" or scale <= 0 then
+		scale = container ~= nil and container.Child ~= nil and container.Child:GetScale() or nil
+	end
+	if scale == nil or MapUtils:IsSecret(scale) or type(scale) ~= "number" or scale <= 0 then return end
+	local groupPool = frame.pinPools["GroupMembersPinTemplate"]
+	if groupPool ~= nil and groupPool.EnumerateActive ~= nil then
+		for pin in groupPool:EnumerateActive() do
+			SmoothZoom.RescaleUnitPin(pin, scale)
+		end
+
+		return
+	end
+
+	for _, pool in pairs(frame.pinPools) do
+		for pin in pool:EnumerateActive() do
+			if pin.SetPinSize ~= nil then SmoothZoom.RescaleUnitPin(pin, scale) end
+		end
+	end
+end
+
+function SmoothZoom.StopUnitPinPing()
+	if frame == nil or frame.pinPools == nil then return end
+	local groupPool = frame.pinPools["GroupMembersPinTemplate"]
+	if groupPool ~= nil and groupPool.EnumerateActive ~= nil then
+		for pin in groupPool:EnumerateActive() do
+			if pin.StopPlayerPing ~= nil then pin:StopPlayerPing() end
+		end
+
+		return
+	end
+
+	for _, pool in pairs(frame.pinPools) do
+		for pin in pool:EnumerateActive() do
+			if pin.SetPinSize ~= nil and pin.StopPlayerPing ~= nil then pin:StopPlayerPing() end
+		end
+	end
+end
+
+function SmoothZoom.InstallUnitPinGuard(container)
+	if SmoothZoom.unitPinGuardInstalled or container == nil or frame == nil then return end
+	SmoothZoom.unitPinGuardInstalled = true
+	if container.Child ~= nil and container.Child.SetScale ~= nil then
+		hooksecurefunc(container.Child, "SetScale", function(_, scale)
+			if not SmoothZoom.applyingCView and not SmoothZoom.rescalingUnitPin then SmoothZoom.RescaleUnitPins(container, scale) end
+		end)
+	end
+	if frame.OnCanvasScaleChanged ~= nil then
+		hooksecurefunc(frame, "OnCanvasScaleChanged", function()
+			SmoothZoom.RescaleUnitPins(container)
+		end)
+	end
+	if frame.OnCanvasSizeChanged ~= nil then
+		hooksecurefunc(frame, "OnCanvasSizeChanged", function()
+			SmoothZoom.RescaleUnitPins(container)
+		end)
+	end
+	if frame.OnMapChanged ~= nil then
+		hooksecurefunc(frame, "OnMapChanged", function()
+			SmoothZoom.RescaleUnitPins(container)
+		end)
+	end
+	SmoothZoom.RescaleUnitPins(container)
 end
 
 SmoothZoom.blobFade = 1
@@ -2053,12 +2179,10 @@ function SmoothZoom.RescaleBlizzardPins(container, scale)
 	local inCombat = InCombatLockdown()
 	for _, pool in pairs(frame.pinPools) do
 		for pin in pool:EnumerateActive() do
-			if not inCombat or pin.IsProtected == nil or not pin:IsProtected() then
-				if pin.SetPinSize ~= nil then
-					SmoothZoom.RescaleUnitPin(pin, scale)
-				elseif pin.startScale ~= nil and pin.endScale ~= nil and pin.insetIndex == nil then
-					SmoothZoom.RescalePin(pin, canvas, canvasW, canvasH, scale, zoomPercent, globalPinScale)
-				end
+			if pin.SetPinSize ~= nil then
+				SmoothZoom.RescaleUnitPin(pin, scale)
+			elseif (not inCombat or pin.IsProtected == nil or not pin:IsProtected()) and pin.startScale ~= nil and pin.endScale ~= nil and pin.insetIndex == nil then
+				SmoothZoom.RescalePin(pin, canvas, canvasW, canvasH, scale, zoomPercent, globalPinScale)
 			end
 		end
 	end
@@ -2067,7 +2191,9 @@ function SmoothZoom.RescaleBlizzardPins(container, scale)
 end
 
 function SmoothZoom.ApplyCView(container, scale, x, y, childW, childH, viewW, viewH)
+	SmoothZoom.applyingCView = true
 	container.Child:SetScale(scale)
+	SmoothZoom.applyingCView = false
 	if childW ~= nil and childW > 0 and childH ~= nil and childH > 0 then
 		container:SetHorizontalScroll(x * childW - (viewW * 0.5) / scale)
 		container:SetVerticalScroll(y * childH - (viewH * 0.5) / scale)
@@ -2225,6 +2351,7 @@ function SmoothZoom.Switch(container, target, keepCurrentView)
 	if targetWidth == nil or targetWidth <= 0 then targetWidth = layer.layerWidth end
 	local factor = (fromRight - fromLeft) * width / ((toRight - toLeft) * targetWidth)
 	SmoothZoom.SetView(container, scale * factor, mapX(x), mapY(y), targetScale * factor, mapX(targetX), mapY(targetY), city)
+	SmoothZoom.StopUnitPinPing()
 	SmoothZoom.ShowLoadedArt()
 	if MapUtils.UpdateWorldPinsNow ~= nil then MapUtils.UpdateWorldPinsNow() end
 	if MapUtils.UpdateWorldTransportsNow ~= nil then MapUtils.UpdateWorldTransportsNow() end
@@ -4309,6 +4436,7 @@ end
 
 if frame ~= nil and WheelZoom.container ~= nil then
 	WaypointOverlay.Install()
+	SmoothZoom.InstallUnitPinGuard(WheelZoom.container)
 	frame:HookScript("OnHide", function()
 		local hadPending = MapView.pending ~= nil and GetTime() <= MapView.guardUntil
 		MapView.pending = nil
@@ -4327,6 +4455,7 @@ if frame ~= nil and WheelZoom.container ~= nil then
 
 	frame:HookScript("OnShow", function()
 		MapView.Restore()
+		SmoothZoom.RescaleUnitPins(WheelZoom.container)
 		WaypointOverlay.Sync()
 	end)
 	if WheelZoom.container.ResetZoom ~= nil then hooksecurefunc(WheelZoom.container, "ResetZoom", MapView.OnResetZoom) end
