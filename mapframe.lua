@@ -3834,9 +3834,33 @@ function MapView.Save(skipIfPending)
 end
 
 MapView.guardTime = 0.5
+function MapView.ResolvePlayerMap()
+	local mapID = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+	if mapID == nil or MapUtils:IsSecret(mapID) then return nil end
+	local info = C_Map.GetMapInfo(mapID)
+	if info == nil then return nil end
+	if Enum ~= nil and Enum.UIMapType ~= nil and C_Map.GetPlayerMapPosition ~= nil and C_Map.GetMapInfoAtPosition ~= nil then
+		for _ = 1, 2 do
+			if info.mapType ~= Enum.UIMapType.Continent and info.mapType ~= Enum.UIMapType.World then break end
+			local pos = C_Map.GetPlayerMapPosition(mapID, "player")
+			local px, py
+			if pos ~= nil then px, py = pos:GetXY() end
+			if px == nil or py == nil or MapUtils:IsSecret(px) or MapUtils:IsSecret(py) or (px == 0 and py == 0) then break end
+			local child = C_Map.GetMapInfoAtPosition(mapID, px, py)
+			if child == nil or child.mapID == nil or child.mapID == mapID then break end
+			local childInfo = C_Map.GetMapInfo(child.mapID)
+			if childInfo == nil then break end
+			mapID = child.mapID
+			info = childInfo
+		end
+	end
+
+	return mapID
+end
+
 function MapView.ApplyZoom(container, saved)
-	local playerMapID = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
-	if playerMapID ~= nil and not MapUtils:IsSecret(playerMapID) and C_Map.GetMapInfo(playerMapID) ~= nil and container.mapID ~= playerMapID then
+	local playerMapID = MapView.ResolvePlayerMap()
+	if playerMapID ~= nil and container.mapID ~= playerMapID then
 		MapLevelZoom.lastSwitch = GetTime()
 		WheelZoom.own = true
 		MapUtils:SetWorldMapID(playerMapID)
@@ -3867,6 +3891,15 @@ function MapView.ApplyZoom(container, saved)
 	else
 		if saved.mapID == mapID and saved.x ~= nil and saved.y ~= nil then
 			x, y = saved.x, saved.y
+		elseif Enum ~= nil and Enum.UIMapType ~= nil then
+			local info = C_Map.GetMapInfo(mapID)
+			if info ~= nil and (info.mapType == Enum.UIMapType.Continent or info.mapType == Enum.UIMapType.World) then
+				local pos = C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(mapID, "player")
+				if pos ~= nil then
+					local px, py = pos:GetXY()
+					if px ~= nil and py ~= nil and not MapUtils:IsSecret(px) and not MapUtils:IsSecret(py) and (px ~= 0 or py ~= 0) then x, y = px, py end
+				end
+			end
 		end
 
 		scale = minScale * saved.zoom

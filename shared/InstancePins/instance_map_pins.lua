@@ -964,6 +964,9 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.467, 0.238, 25741}, -- M'uru
         {"boss", 0.460, 0.617, 25315}, -- Kil'jaeden
     },
+    [1413] = {
+        {"objective", 0.491, 0.934, "Interface\\Icons\\INV_Potion_83", quest = 93604, tip = "Cauldron of Agamaggan's Blood", hint = "Outside Razorfen Downs, inside tent"},
+    },
     [1443] = { -- Desolace
         {"item", 0.332, 0.657, 17696, hint = "Use: Vyletongue Corruption"}, -- Filled Cerulean Vial
         {"item", 0.305, 0.612, 17761, hint = "PAT"}, -- Gem of the First Khan

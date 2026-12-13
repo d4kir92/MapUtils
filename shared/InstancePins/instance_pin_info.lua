@@ -630,6 +630,7 @@ Addon.INSTANCEPININFO = {
 		[7029] = {"Vyletongue Corruption"},
 		[7041] = {"Vyletongue Corruption"},
 		[92066] = {"The Twin Bears"},
+		[93604] = {"Agamaggan's Blood"},
 		[96987] = {"Opportunistic Education"},
 	},
 }

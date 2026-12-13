@@ -1165,7 +1165,7 @@ function D4:CreateInstanceMap(provider)
         if overlay ~= nil and overlay:IsShown() and provider.getReturnMapID ~= nil then
             local info = shownLevels ~= nil and shownLevels[shownIndex] or nil
             local mapID = provider.getReturnMapID(info)
-            if mapID ~= nil and WorldMapFrame.SetMapID ~= nil then
+            if mapID ~= nil and (C_Map ~= nil and C_Map.OpenWorldMap ~= nil or WorldMapFrame.SetMapID ~= nil) then
                 hiddenFor = shownInstance or select(2, GetInstanceArt())
                 ClearForced()
                 overlay:Hide()
@@ -1174,7 +1174,11 @@ function D4:CreateInstanceMap(provider)
                 if mapPinSet ~= nil then mapPinSet:Hide() end
                 if overlay.toolbar ~= nil then overlay.toolbar:Hide() end
                 if not (InCombatLockdown ~= nil and InCombatLockdown()) and (WorldMapFrame.GetMapID == nil or WorldMapFrame:GetMapID() ~= mapID) then
-                    WorldMapFrame:SetMapID(mapID)
+                    if C_Map ~= nil and C_Map.OpenWorldMap ~= nil then
+                        C_Map.OpenWorldMap(mapID)
+                    elseif WorldMapFrame.SetMapID ~= nil then
+                        WorldMapFrame:SetMapID(mapID)
+                    end
                 end
                 Refresh()
                 if provider.onReturn ~= nil then provider.onReturn(info) end
