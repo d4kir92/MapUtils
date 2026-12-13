@@ -817,6 +817,7 @@ function QG.GetChainInstanceInfo(questID, quest)
 		local list = MapUtils.GetQuestFollowUps and MapUtils:GetQuestFollowUps(parentID)
 		if list == nil then
 			local nextID = INFO[parentID] and INFO[parentID][18]
+			if type(nextID) == "table" then nextID = nextID[1] end
 			if nextID ~= nil and INFO[nextID] ~= nil and not seen[nextID] and QG.MatchesPlayer(INFO[nextID]) then
 				seen[nextID] = true
 				tinsert(queue, nextID)
@@ -1044,6 +1045,7 @@ function QG.CollectFollowUpLines(questID, headerIndent, itemIndent)
 		local list = MapUtils.GetQuestFollowUps and MapUtils:GetQuestFollowUps(parentID)
 		if list == nil then
 			local nextID = INFO[parentID] and INFO[parentID][18]
+			if type(nextID) == "table" then nextID = nextID[1] end
 			if nextID ~= nil and INFO[nextID] ~= nil and not seen[nextID] and QG.MatchesPlayer(INFO[nextID]) then
 				seen[nextID] = true
 				tinsert(queue, nextID)

@@ -393,7 +393,14 @@ function MapUtils:GetQuestFollowUps(questID)
 
 		for qid, quest in pairs(info) do
 			if type(quest) == "table" then
-				if type(quest[18]) == "number" then AddEdge(qid, quest[18]) end
+				if type(quest[18]) == "number" then
+					AddEdge(qid, quest[18])
+				elseif type(quest[18]) == "table" then
+					for _, nextID in ipairs(quest[18]) do
+						AddEdge(qid, nextID)
+					end
+				end
+
 				if type(quest[12]) == "number" then AddEdge(qid, quest[12]) end
 				if type(quest[9]) == "table" then
 					for _, prereqID in ipairs(quest[9]) do
@@ -412,6 +419,7 @@ function MapUtils:GetQuestFollowUps(questID)
 		for parentID, list in pairs(followUps) do
 			if #list > 1 then
 				local primary = info[parentID] and info[parentID][18]
+				if type(primary) == "table" then primary = primary[1] end
 				table.sort(list, function(a, b)
 					if a == primary then return true end
 					if b == primary then return false end
@@ -822,6 +830,7 @@ function MapUtils:PrefetchQuestAndFollowUps(questID, includeSelf, maxFollowUps, 
 		local list = self:GetQuestFollowUps(parentID)
 		if list == nil then
 			local nextID = info[parentID] and info[parentID][18]
+			if type(nextID) == "table" then nextID = nextID[1] end
 			if nextID ~= nil and info[nextID] ~= nil and not seen[nextID] and (filterFn == nil or filterFn(info[nextID])) then
 				seen[nextID] = true
 				tinsert(queue, nextID)
