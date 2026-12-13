@@ -1523,6 +1523,10 @@ function QG.SetWaypointPinsHidden(hide)
 	QG.waypointHidden = hide
 end
 
+function MapUtils:IsWaypointHiddenByQuestGiver()
+	return QG.waypointHidden == true
+end
+
 QG.stylesDirty = true
 function QG.UpdateStyles(force)
 	if not force and not QG.stylesDirty and QG.styledLayoutKey == layoutKey then return end
