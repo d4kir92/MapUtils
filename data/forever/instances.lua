@@ -17,9 +17,4 @@ data.art[2974] = data.art[900004]
 data.art[900005] = {"Shaper's Terrace", {{900005, nil, ATLAS_FOREVER}}}
 data.art[3001] = data.art[900005]
 data.art[2981] = {"Hyjal Summit", {{2981, "Hyjal Summit", ATLAS_FOREVER}, {"2981_3", "The Undergrove", ATLAS_FOREVER}, {"2981_4", "Emerald Antechamber", ATLAS_FOREVER}, {"2981_2", "Dreambound Pinnacle", ATLAS_FOREVER}}}
-data.art[3052] = {
-	"The Barrow Deeps",
-	{
-		{3052, nil, nil, {["w"] = 1024, ["h"] = 768, ["kind"] = "adt", ["tiles"] = "7642971:0:0:256:256:0,7642973:256:0:256:256:0,7643021:512:0:256:256:0,7643023:768:0:256:256:0,7642977:0:256:256:256:0,7642979:256:256:256:256:0,7643025:512:256:256:256:0,7643027:768:256:256:256:0,7643055:0:512:256:256:0,7643057:256:512:256:256:0,7643089:512:512:256:256:0,7643091:768:512:256:256:0"}},
-	},
-}
+data.art[3052] = {"The Barrow Deeps", {{3052, "The Barrow Deeps", ATLAS_FOREVER}, {"3052_2", "Vor'danaar Prison", ATLAS_FOREVER}, {"3052_3", "The Shadow Expanse", ATLAS_FOREVER}}}
