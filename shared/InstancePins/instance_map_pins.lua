@@ -51,6 +51,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.391, 0.716, 257016}, -- Katerina the Cleaner
         {"boss", 0.662, 0.715, 255702}, -- Blazeroar
         {"level", 0.248, 0.502, 900003, true},
+        {"queststart", 0.675, 0.600, 96337},
     },
     [900003] = {
         {"boss", 0.245, 0.180, 256236}, -- The Questioner
@@ -58,10 +59,10 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.644, 0.337, 255391}, -- Overseer Wrex
         {"entrance", 0.354, 0.163},
         {"level", 0.250, 0.522, 900003002, true},
+        {"marker", 0.670, 0.300, "Interface\\Icons\\INV_Misc_Key_03", hint = "Key for basement", tip = "Overseer's Keyring"},
         {"queststart", 0.050, 0.300, 95263},
         {"queststart", 0.125, 0.300, 95454},
         {"queststart", 0.200, 0.300, 96335},
-        {"queststart", 0.275, 0.300, 96337},
         {"queststart", 0.350, 0.300, 96369},
     },
     [900004] = {
