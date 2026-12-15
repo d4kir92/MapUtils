@@ -2004,11 +2004,66 @@ function SmoothZoom.InstallUnitPinGuard(container)
 	SmoothZoom.unitPinGuardInstalled = true
 	if container.Child ~= nil and container.Child.SetScale ~= nil then
 		hooksecurefunc(container.Child, "SetScale", function(_, scale)
-			if not SmoothZoom.applyingCView and not SmoothZoom.rescalingUnitPin then SmoothZoom.RescaleUnitPins(container, scale) end
+			if SmoothZoom.applyingCView then return end
+			local view, _, childW, childH, viewW, viewH = SmoothZoom.GetActiveView(container)
+			if view ~= nil and math.abs((scale or 0) - view.scale) > 0.0001 then
+				SmoothZoom.ApplyCTransform(container, view.scale, view.x, view.y, childW, childH, viewW, viewH)
+				if not SmoothZoom.rescalingUnitPin then SmoothZoom.RescaleUnitPins(container, view.scale) end
+
+				return
+			end
+
+			if not SmoothZoom.rescalingUnitPin then SmoothZoom.RescaleUnitPins(container, scale) end
 		end)
+	end
+	if SmoothZoom.taintFree then
+		if container.SetHorizontalScroll ~= nil then
+			hooksecurefunc(container, "SetHorizontalScroll", function(_, scroll)
+				if SmoothZoom.applyingCView then return end
+				local view, _, childW, _, viewW = SmoothZoom.GetActiveView(container)
+				if view == nil then return end
+				local targetH = view.x * childW - (viewW * 0.5) / view.scale
+				if math.abs((scroll or 0) - targetH) > 0.05 then
+					SmoothZoom.applyingCView = true
+					container:SetHorizontalScroll(targetH)
+					SmoothZoom.applyingCView = false
+				end
+			end)
+		end
+
+		if container.SetVerticalScroll ~= nil then
+			hooksecurefunc(container, "SetVerticalScroll", function(_, scroll)
+				if SmoothZoom.applyingCView then return end
+				local view, _, _, childH, _, viewH = SmoothZoom.GetActiveView(container)
+				if view == nil then return end
+				local targetV = view.y * childH - (viewH * 0.5) / view.scale
+				if math.abs((scroll or 0) - targetV) > 0.05 then
+					SmoothZoom.applyingCView = true
+					container:SetVerticalScroll(targetV)
+					SmoothZoom.applyingCView = false
+				end
+			end)
+		end
 	end
 	if frame.OnCanvasScaleChanged ~= nil then
 		hooksecurefunc(frame, "OnCanvasScaleChanged", function()
+			if SmoothZoom.rescalingCanvasPins then return end
+			local view, child, childW, childH, viewW, viewH = SmoothZoom.GetActiveView(container)
+			if view ~= nil then
+				SmoothZoom.rescalingCanvasPins = true
+				local curScale = child:GetScale()
+				local targetH = view.x * childW - (viewW * 0.5) / view.scale
+				local targetV = view.y * childH - (viewH * 0.5) / view.scale
+				if math.abs((curScale or 0) - view.scale) > 0.0001 or math.abs((container:GetHorizontalScroll() or 0) - targetH) > 0.05 or math.abs((container:GetVerticalScroll() or 0) - targetV) > 0.05 then
+					SmoothZoom.ApplyCTransform(container, view.scale, view.x, view.y, childW, childH, viewW, viewH)
+				end
+
+				SmoothZoom.RescaleBlizzardPins(container, view.scale)
+				SmoothZoom.rescalingCanvasPins = false
+
+				return
+			end
+
 			SmoothZoom.RescaleUnitPins(container)
 		end)
 	end
@@ -2190,46 +2245,82 @@ function SmoothZoom.RescaleBlizzardPins(container, scale)
 	SmoothZoom.RescaleExternalPins(canvas, canvasW, canvasH, scale, zoomPercent, globalPinScale, inCombat)
 end
 
-function SmoothZoom.ApplyCView(container, scale, x, y, childW, childH, viewW, viewH)
-	SmoothZoom.applyingCView = true
-	container.Child:SetScale(scale)
-	SmoothZoom.applyingCView = false
-	if childW ~= nil and childW > 0 and childH ~= nil and childH > 0 then
-		container:SetHorizontalScroll(x * childW - (viewW * 0.5) / scale)
-		container:SetVerticalScroll(y * childH - (viewH * 0.5) / scale)
-	end
-
-	SmoothZoom.RescaleBlizzardPins(container, scale)
+function SmoothZoom.RescaleSingleBlizzardPin(container, pin, scale)
+	if frame == nil or container == nil or pin == nil or scale == nil or scale <= 0 then return end
+	local canvas = container.Child
+	if canvas == nil then return end
+	local canvasW, canvasH = canvas:GetSize()
+	if canvasW == nil or canvasW <= 0 or canvasH == nil or canvasH <= 0 then return end
+	if InCombatLockdown() and pin.IsProtected ~= nil and pin:IsProtected() then return end
+	if pin.startScale == nil or pin.endScale == nil or pin.insetIndex ~= nil then return end
+	local minScale = container.GetScaleForMinZoom and container:GetScaleForMinZoom() or scale
+	local maxScale = container.GetScaleForMaxZoom and container:GetScaleForMaxZoom() or scale
+	local zoomPercent = maxScale > minScale and Clamp((scale - minScale) / (maxScale - minScale), 0, 1) or 0
+	local globalPinScale = frame.GetGlobalPinScale and frame:GetGlobalPinScale() or 1
+	SmoothZoom.RescalePin(pin, canvas, canvasW, canvasH, scale, zoomPercent, globalPinScale)
 end
 
-function SmoothZoom.EnforceView(container)
-	if not SmoothZoom.IsTaintFree() then return end
+function SmoothZoom.GetActiveView(container)
+	if not SmoothZoom.taintFree or MapUtils.zoneSwitching or container == nil then return nil end
 	local view = SmoothZoom.view
-	if view == nil then return end
+	if view == nil then return nil end
 	if not MapUtils:IsOneMap() or SmoothZoom.IsGamepad() or container.mapID ~= view.mapID then
 		SmoothZoom.view = nil
 
-		return
+		return nil
 	end
 
 	local viewW, viewH = container:GetSize()
 	if viewW ~= view.width or viewH ~= view.height then
 		SmoothZoom.view = nil
 
-		return
+		return nil
 	end
 
 	local child = container.Child
-	if child == nil then return end
+	if child == nil then return nil end
 	local childW, childH = child:GetSize()
-	if childW == nil or childW <= 0 or childH == nil or childH <= 0 then return end
+	if childW == nil or childW <= 0 or childH == nil or childH <= 0 then return nil end
+
+	return view, child, childW, childH, viewW, viewH
+end
+
+function SmoothZoom.ApplyCTransform(container, scale, x, y, childW, childH, viewW, viewH)
+	SmoothZoom.applyingCView = true
+	container.Child:SetScale(scale)
+	if childW ~= nil and childW > 0 and childH ~= nil and childH > 0 then
+		container:SetHorizontalScroll(x * childW - (viewW * 0.5) / scale)
+		container:SetVerticalScroll(y * childH - (viewH * 0.5) / scale)
+	end
+	SmoothZoom.applyingCView = false
+end
+
+function SmoothZoom.ApplyCView(container, scale, x, y, childW, childH, viewW, viewH)
+	SmoothZoom.ApplyCTransform(container, scale, x, y, childW, childH, viewW, viewH)
+	SmoothZoom.RescaleBlizzardPins(container, scale)
+end
+
+function SmoothZoom.EnforceView(container)
+	local view, child, childW, childH, viewW, viewH = SmoothZoom.GetActiveView(container)
+	if view == nil then return false end
 	local curScale = child:GetScale()
 	local targetH = view.x * childW - (viewW * 0.5) / view.scale
 	local targetV = view.y * childH - (viewH * 0.5) / view.scale
 	if math.abs((curScale or 0) - view.scale) > 0.0001 or math.abs((container:GetHorizontalScroll() or 0) - targetH) > 0.05 or math.abs((container:GetVerticalScroll() or 0) - targetV) > 0.05 then
 		SmoothZoom.ApplyCView(container, view.scale, view.x, view.y, childW, childH, viewW, viewH)
 		if MapUtils.RescaleCanvasPins ~= nil then MapUtils:RescaleCanvasPins() end
+		if MapUtils.UpdateZoneDetailView ~= nil then MapUtils:UpdateZoneDetailView() end
+
+		return true
 	end
+
+	return false
+end
+
+function MapUtils:EnforceSmoothZoomView()
+	if WheelZoom.container ~= nil then return SmoothZoom.EnforceView(WheelZoom.container) end
+
+	return false
 end
 
 function SmoothZoom.BlizzardOnCanvasScaleChanged(container)
@@ -2347,6 +2438,7 @@ function SmoothZoom.Switch(container, target, keepCurrentView)
 	end
 
 	SmoothZoom.pickMapID = target
+	SmoothZoom.viewMapID = nil
 	local targetWidth = container.Child:GetWidth()
 	if targetWidth == nil or targetWidth <= 0 then targetWidth = layer.layerWidth end
 	local factor = (fromRight - fromLeft) * width / ((toRight - toLeft) * targetWidth)
@@ -3248,6 +3340,8 @@ function WaypointOverlay.Sync()
 
 			return
 		end
+
+		if SmoothZoom.taintFree and SmoothZoom.view ~= nil then SmoothZoom.RescaleSingleBlizzardPin(WheelZoom.container, blizzPin, SmoothZoom.GetScale(WheelZoom.container)) end
 
 		local overlay = WaypointOverlay.EnsureFrame(WheelZoom.container)
 		if overlay == nil then return end

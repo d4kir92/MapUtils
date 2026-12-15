@@ -1938,6 +1938,7 @@ function MapUtils:UpdateZoneDetailView()
 	base.fade.Update()
 	MinimapLayer.Update()
 	MinimapLayer.UpdateCityDetail(true)
+	SyncBlizzardArt()
 	if MapUtils.UpdateCityLabels ~= nil then MapUtils:UpdateCityLabels() end
 	local cull = base.cull.RunProfiled or base.cull.Run
 	cull()
@@ -3079,6 +3080,7 @@ function MinimapLayer.UpdateCityDetail(force)
 		if city.terrain then city.terrain:SetShown(embedded and embeddedStyle ~= "MAP" and not UNDERGROUND[mapID]) end
 	end
 
+	local prevCityDetailHost = MinimapLayer.cityDetailHost
 	MinimapLayer.cityDetailHost = nil
 	for mapID, detail in pairs(UNDERGROUND) do
 		local city = cities[mapID]
@@ -3113,6 +3115,8 @@ function MinimapLayer.UpdateCityDetail(force)
 
 		if onCityMap and alpha >= MinimapLayer.maxAlpha then MinimapLayer.cityDetailHost = host end
 	end
+
+	if MinimapLayer.cityDetailHost ~= prevCityDetailHost then base.blizzardArtDirty = true end
 end
 
 function MinimapLayer.PadRange(x0, x1, y0, y1, count, maxLimit)
@@ -3707,6 +3711,7 @@ local function Install()
 	container:Hide()
 	local function Refresh()
 		base.blizzardArtDirty = true
+		base.blizzardHighlightHidden = nil
 		Update(false)
 		if not MapUtils.zoneSwitching then MinimapLayer.UpdateCityDetail(true) end
 		SyncBlizzardArt()
@@ -3779,6 +3784,7 @@ local function Install()
 	WorldMapFrame.ScrollContainer:HookScript(
 		"OnUpdate",
 		MapUtils.Profile("zonedetail OnUpdate", function()
+			if MapUtils.EnforceSmoothZoomView ~= nil then MapUtils:EnforceSmoothZoomView() end
 			local viewChanged, recheckDue = base.ViewChanged()
 			if viewChanged or MinimapLayer.waitSince ~= nil then
 				base.fade.Update()
