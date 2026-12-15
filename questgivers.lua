@@ -343,6 +343,7 @@ function QG.ReadPlayer()
 end
 
 function QG.IsClothDonation(quest)
+	if MapUtils.IsClothDonationQuest ~= nil then return MapUtils:IsClothDonationQuest(nil, quest) end
 	local title = quest and quest[3]
 	if type(title) ~= "string" then return false end
 
@@ -773,9 +774,8 @@ end
 
 function QG.GetQuestColor(questID, quest)
 	local kind = MapUtils:GetQuestPinKind(questID, quest, true)
-	if kind == 3 then return MapUtils.QUEST_RAID_COLOR end
-	if kind == 2 then return MapUtils.QUEST_DUNGEON_COLOR end
-	if kind == 1 then return MapUtils.QUEST_PVP_COLOR end
+	local color = MapUtils.QUEST_KIND_COLORS and MapUtils.QUEST_KIND_COLORS[kind]
+	if color then return color end
 	if quest and QG.IsRepeatable(questID, quest) then return REPEATABLE_COLOR end
 
 	return nil
@@ -1592,12 +1592,13 @@ end
 
 function QG.GetClusterTurnInKind(cluster)
 	local best = nil
+	local maxKind = MapUtils.QUEST_MAX_PIN_KIND or 5
 	for _, spot in ipairs(cluster.spots) do
 		if spot.turnins ~= nil then
 			for _, questID in ipairs(spot.turnins) do
 				local kind = MapUtils:GetQuestPinKind(questID, INFO[questID], true)
 				if best == nil or kind > best then best = kind end
-				if best == 3 then return 3 end
+				if best == maxKind then return best end
 			end
 		end
 	end
@@ -1607,14 +1608,15 @@ end
 
 function QG.GetClusterStartPriority(cluster)
 	local best = 0
+	local maxPriority = (MapUtils.QUEST_MAX_PIN_KIND or 5) + 2
 	for _, spot in ipairs(cluster.spots) do
 		if spot.quests ~= nil then
 			for _, questID in ipairs(spot.quests) do
 				local quest = INFO[questID]
 				local kind = MapUtils:GetQuestPinKind(questID, quest, true)
-				local priority = kind == 3 and 5 or kind == 2 and 4 or kind == 1 and 3 or (quest and QG.IsRepeatable(questID, quest) and 1 or 2)
+				local priority = kind > 0 and (kind + 2) or (quest and QG.IsRepeatable(questID, quest) and 1 or 2)
 				if priority > best then best = priority end
-				if best == 5 then return 5 end
+				if best == maxPriority then return maxPriority end
 			end
 		end
 	end
@@ -1628,9 +1630,11 @@ for _, source in ipairs({"item", "object"}) do
 	QG.SOURCE_ICONS[source] = {
 		[1] = base .. "repeatable",
 		[2] = base .. "start",
-		[3] = base .. "pvp",
-		[4] = base .. "dungeon",
-		[5] = base .. "raid"
+		[3] = base .. "cloth",
+		[4] = base .. "event",
+		[5] = base .. "pvp",
+		[6] = base .. "dungeon",
+		[7] = base .. "raid"
 	}
 end
 
@@ -1770,28 +1774,22 @@ function QG.Layout(canvas)
 		local turnInKind = QG.GetClusterTurnInKind(cluster)
 		local ringKind = 0
 		if turnInKind ~= nil then
-			if turnInKind == 3 then
-				QG.SetPinIcon(pin, nil, MapUtils.QUEST_RAID_TURNIN_ICON)
-			elseif turnInKind == 2 then
-				QG.SetPinIcon(pin, nil, MapUtils.QUEST_DUNGEON_TURNIN_ICON)
-			elseif turnInKind == 1 then
-				QG.SetPinIcon(pin, nil, MapUtils.QUEST_PVP_TURNIN_ICON)
+			local turnInIcon = MapUtils.QUEST_KIND_TURNIN_ICONS and MapUtils.QUEST_KIND_TURNIN_ICONS[turnInKind]
+			if turnInIcon ~= nil then
+				QG.SetPinIcon(pin, nil, turnInIcon)
 			else
 				QG.SetPinIcon(pin, TURNIN_ATLAS, TURNIN_FILE)
 			end
 		else
 			local priority = QG.GetClusterStartPriority(cluster)
 			local source = QG.GetClusterSource(cluster)
+			local startIcon = priority >= 3 and MapUtils.QUEST_KIND_START_ICONS and MapUtils.QUEST_KIND_START_ICONS[priority - 2] or nil
 			if source ~= nil then
 				QG.SetPinIcon(pin, nil, QG.SOURCE_ICONS[source][priority] or QG.SOURCE_ICONS[source][2], QG.SOURCE_ICON_SCALE)
-				if priority <= 3 then ringKind = QG.GetClusterChainInstanceKind(cluster) end
-			elseif priority == 5 then
-				QG.SetPinIcon(pin, nil, MapUtils.QUEST_RAID_START_ICON)
-			elseif priority == 4 then
-				QG.SetPinIcon(pin, nil, MapUtils.QUEST_DUNGEON_START_ICON)
-			elseif priority == 3 then
-				QG.SetPinIcon(pin, nil, MapUtils.QUEST_PVP_START_ICON)
-				ringKind = QG.GetClusterChainInstanceKind(cluster)
+				if priority <= 5 then ringKind = QG.GetClusterChainInstanceKind(cluster) end
+			elseif startIcon ~= nil then
+				QG.SetPinIcon(pin, nil, startIcon)
+				if priority <= 5 then ringKind = QG.GetClusterChainInstanceKind(cluster) end
 			elseif priority == 1 then
 				QG.SetPinIcon(pin, REPEATABLE_ATLAS, REPEATABLE_FILE)
 				ringKind = QG.GetClusterChainInstanceKind(cluster)
@@ -2629,9 +2627,8 @@ end
 
 function QG.GetUnitStartIcon(questID, quest)
 	local kind = MapUtils:GetQuestPinKind(questID, quest, true)
-	if kind == 3 and MapUtils.QUEST_RAID_START_ICON ~= nil then return MapUtils.QUEST_RAID_START_ICON end
-	if kind == 2 and MapUtils.QUEST_DUNGEON_START_ICON ~= nil then return MapUtils.QUEST_DUNGEON_START_ICON end
-	if kind == 1 and MapUtils.QUEST_PVP_START_ICON ~= nil then return MapUtils.QUEST_PVP_START_ICON end
+	local startIcon = MapUtils.QUEST_KIND_START_ICONS and MapUtils.QUEST_KIND_START_ICONS[kind]
+	if startIcon ~= nil then return startIcon end
 	if quest ~= nil and QG.IsRepeatable(questID, quest) then return REPEATABLE_FILE end
 
 	return ICON_FILE
@@ -2640,9 +2637,8 @@ end
 function QG.GetUnitTurnInIcon(questID, quest, ready)
 	if not ready then return QG.INCOMPLETE_FILE end
 	local kind = MapUtils:GetQuestPinKind(questID, quest, true)
-	if kind == 3 and MapUtils.QUEST_RAID_TURNIN_ICON ~= nil then return MapUtils.QUEST_RAID_TURNIN_ICON end
-	if kind == 2 and MapUtils.QUEST_DUNGEON_TURNIN_ICON ~= nil then return MapUtils.QUEST_DUNGEON_TURNIN_ICON end
-	if kind == 1 and MapUtils.QUEST_PVP_TURNIN_ICON ~= nil then return MapUtils.QUEST_PVP_TURNIN_ICON end
+	local turnInIcon = MapUtils.QUEST_KIND_TURNIN_ICONS and MapUtils.QUEST_KIND_TURNIN_ICONS[kind]
+	if turnInIcon ~= nil then return turnInIcon end
 
 	return TURNIN_FILE
 end

@@ -1592,11 +1592,11 @@ function MapUtils:InitSetting()
 				["QUESTGIVERNORMAL"] = "Interface\\GossipFrame\\AvailableQuestIcon",
 				["QUESTGIVERDUNGEON"] = MapUtils.QUEST_DUNGEON_START_ICON or "Interface\\AddOns\\MapUtils\\media\\quest_dungeon_start",
 				["QUESTGIVERRAID"] = MapUtils.QUEST_RAID_START_ICON or "Interface\\AddOns\\MapUtils\\media\\quest_raid_start",
-				["QUESTGIVEREVENT"] = "Interface\\GossipFrame\\AvailableQuestIcon",
+				["QUESTGIVEREVENT"] = MapUtils.QUEST_EVENT_START_ICON or "Interface\\AddOns\\MapUtils\\media\\quest_event_start",
 				["QUESTGIVERDAILY"] = "Interface\\GossipFrame\\DailyQuestIcon",
 				["QUESTGIVERREP"] = "Interface\\GossipFrame\\DailyQuestIcon",
 				["QUESTGIVERPVP"] = MapUtils.QUEST_PVP_START_ICON or "Interface\\AddOns\\MapUtils\\media\\quest_pvp_start",
-				["QUESTGIVERCLOTH"] = "Interface\\GossipFrame\\DailyQuestIcon",
+				["QUESTGIVERCLOTH"] = MapUtils.QUEST_CLOTH_START_ICON or "Interface\\AddOns\\MapUtils\\media\\quest_cloth_start",
 			}
 			AddTooltip(AddPinCategory("QUESTGIVERWORLDMAPPINS", function() MapUtils:RefreshQuestGivers() end, "LID_QUESTGIVERWORLDMAPPINS", ADDED_1104, "Interface\\GossipFrame\\AvailableQuestIcon"), "LID_QUESTGIVERWORLDMAPPINS", "LID_QUESTGIVERWORLDMAPPINSDESC")
 			for _, key in ipairs({"QUESTGIVERNORMAL", "QUESTGIVERDUNGEON", "QUESTGIVERRAID"}) do

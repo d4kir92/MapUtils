@@ -503,11 +503,10 @@ function QI.GetQuestTitle(questID, activeInfo, quest)
 end
 
 function QI.GetQuestColor(questID, quest, muted)
-	if MapUtils.GetQuestPinKind then
+	if MapUtils.GetQuestPinKind and MapUtils.QUEST_KIND_COLORS then
 		local kind = MapUtils:GetQuestPinKind(questID, quest, true)
-		if kind == 3 and MapUtils.QUEST_RAID_COLOR then return MapUtils.QUEST_RAID_COLOR end
-		if kind == 2 and MapUtils.QUEST_DUNGEON_COLOR then return MapUtils.QUEST_DUNGEON_COLOR end
-		if kind == 1 and MapUtils.QUEST_PVP_COLOR then return MapUtils.QUEST_PVP_COLOR end
+		local color = MapUtils.QUEST_KIND_COLORS[kind]
+		if color then return color end
 	end
 
 	if quest then

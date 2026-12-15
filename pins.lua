@@ -4845,17 +4845,13 @@ function PinCache.GetSuperTrackedTurnInSpec()
 
 	if not ready then return nil end
 	local kind = MapUtils.GetQuestPinKind ~= nil and MapUtils:GetQuestPinKind(questID, nil, true) or 0
-	local icon
-	if kind == 3 and MapUtils.QUEST_RAID_TURNIN_ICON ~= nil then
-		icon = MapUtils.QUEST_RAID_TURNIN_ICON
-	elseif kind == 2 and MapUtils.QUEST_DUNGEON_TURNIN_ICON ~= nil then
-		icon = MapUtils.QUEST_DUNGEON_TURNIN_ICON
-	elseif kind == 1 and MapUtils.QUEST_PVP_TURNIN_ICON ~= nil then
-		icon = MapUtils.QUEST_PVP_TURNIN_ICON
-	elseif IsAtlas("QuestTurnin") then
-		icon = "QuestTurnin"
-	else
-		icon = "Interface\\GossipFrame\\ActiveQuestIcon"
+	local icon = MapUtils.QUEST_KIND_TURNIN_ICONS ~= nil and MapUtils.QUEST_KIND_TURNIN_ICONS[kind] or nil
+	if icon == nil then
+		if IsAtlas("QuestTurnin") then
+			icon = "QuestTurnin"
+		else
+			icon = "Interface\\GossipFrame\\ActiveQuestIcon"
+		end
 	end
 
 	return {

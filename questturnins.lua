@@ -236,15 +236,43 @@ function MapUtils:GetOneMapQuestSources(mapID)
 	return list
 end
 
+MapUtils.QUEST_CLOTH_COLOR = "|cffff8c1a"
+MapUtils.QUEST_EVENT_COLOR = "|cffb366ff"
+MapUtils.QUEST_PVP_COLOR = "|cffff4d4d"
 MapUtils.QUEST_DUNGEON_COLOR = "|cff66e0ff"
 MapUtils.QUEST_RAID_COLOR = "|cff4cd936"
-MapUtils.QUEST_PVP_COLOR = "|cffff4d4d"
+MapUtils.QUEST_CLOTH_START_ICON = "Interface\\AddOns\\MapUtils\\media\\quest_cloth_start"
+MapUtils.QUEST_CLOTH_TURNIN_ICON = "Interface\\AddOns\\MapUtils\\media\\quest_cloth_turnin"
+MapUtils.QUEST_EVENT_START_ICON = "Interface\\AddOns\\MapUtils\\media\\quest_event_start"
+MapUtils.QUEST_EVENT_TURNIN_ICON = "Interface\\AddOns\\MapUtils\\media\\quest_event_turnin"
+MapUtils.QUEST_PVP_START_ICON = "Interface\\AddOns\\MapUtils\\media\\quest_pvp_start"
+MapUtils.QUEST_PVP_TURNIN_ICON = "Interface\\AddOns\\MapUtils\\media\\quest_pvp_turnin"
 MapUtils.QUEST_DUNGEON_START_ICON = "Interface\\AddOns\\MapUtils\\media\\quest_dungeon_start"
 MapUtils.QUEST_DUNGEON_TURNIN_ICON = "Interface\\AddOns\\MapUtils\\media\\quest_dungeon_turnin"
 MapUtils.QUEST_RAID_START_ICON = "Interface\\AddOns\\MapUtils\\media\\quest_raid_start"
 MapUtils.QUEST_RAID_TURNIN_ICON = "Interface\\AddOns\\MapUtils\\media\\quest_raid_turnin"
-MapUtils.QUEST_PVP_START_ICON = "Interface\\AddOns\\MapUtils\\media\\quest_pvp_start"
-MapUtils.QUEST_PVP_TURNIN_ICON = "Interface\\AddOns\\MapUtils\\media\\quest_pvp_turnin"
+MapUtils.QUEST_KIND_COLORS = {
+	[1] = MapUtils.QUEST_CLOTH_COLOR,
+	[2] = MapUtils.QUEST_EVENT_COLOR,
+	[3] = MapUtils.QUEST_PVP_COLOR,
+	[4] = MapUtils.QUEST_DUNGEON_COLOR,
+	[5] = MapUtils.QUEST_RAID_COLOR
+}
+MapUtils.QUEST_KIND_START_ICONS = {
+	[1] = MapUtils.QUEST_CLOTH_START_ICON,
+	[2] = MapUtils.QUEST_EVENT_START_ICON,
+	[3] = MapUtils.QUEST_PVP_START_ICON,
+	[4] = MapUtils.QUEST_DUNGEON_START_ICON,
+	[5] = MapUtils.QUEST_RAID_START_ICON
+}
+MapUtils.QUEST_KIND_TURNIN_ICONS = {
+	[1] = MapUtils.QUEST_CLOTH_TURNIN_ICON,
+	[2] = MapUtils.QUEST_EVENT_TURNIN_ICON,
+	[3] = MapUtils.QUEST_PVP_TURNIN_ICON,
+	[4] = MapUtils.QUEST_DUNGEON_TURNIN_ICON,
+	[5] = MapUtils.QUEST_RAID_TURNIN_ICON
+}
+MapUtils.QUEST_MAX_PIN_KIND = 5
 function MapUtils:GetQuestInstanceKind(questID, quest, allowTagFallback)
 	if quest == nil and MapUtils.QUESTINFO ~= nil then quest = MapUtils.QUESTINFO[questID] end
 	if quest and (quest[22] == 1 or quest[22] == 2) then return quest[22] end
@@ -489,11 +517,33 @@ function MapUtils:IsPvPQuest(questID, quest, allowTagFallback)
 	return false
 end
 
+function MapUtils:IsEventQuest(questID, quest, allowTagFallback)
+	if quest == nil and MapUtils.QUESTINFO ~= nil then quest = MapUtils.QUESTINFO[questID] end
+	if quest and quest[5] == 1 then return true end
+	if (quest == nil or allowTagFallback) and C_QuestLog and C_QuestLog.GetQuestTagInfo then
+		local tag = C_QuestLog.GetQuestTagInfo(questID)
+		local tagID = tag and tag.tagID
+		if tagID and not self:IsSecret(tagID) and tagID == 82 then return true end
+	end
+
+	return false
+end
+
+function MapUtils:IsClothDonationQuest(questID, quest)
+	if quest == nil and MapUtils.QUESTINFO ~= nil then quest = MapUtils.QUESTINFO[questID] end
+	local title = quest and quest[3]
+	if type(title) ~= "string" then return false end
+
+	return title:find("^A Donation of ") ~= nil or title == "Additional Runecloth"
+end
+
 function MapUtils:GetQuestPinKind(questID, quest, allowTagFallback)
 	local instanceKind = self:GetQuestInstanceKind(questID, quest, allowTagFallback)
-	if instanceKind == 2 then return 3 end
-	if instanceKind == 1 then return 2 end
-	if self:IsPvPQuest(questID, quest, allowTagFallback) then return 1 end
+	if instanceKind == 2 then return 5 end
+	if instanceKind == 1 then return 4 end
+	if self:IsPvPQuest(questID, quest, allowTagFallback) then return 3 end
+	if self:IsEventQuest(questID, quest, allowTagFallback) then return 2 end
+	if self:IsClothDonationQuest(questID, quest) then return 1 end
 
 	return 0
 end
@@ -916,7 +966,7 @@ function MapUtils:FormatQuestTitleWithLevel(questID, fallbackTitle, fallbackLeve
 	local r, g, b = 1, 0.82, 0
 	if color then r, g, b = color.r, color.g, color.b end
 	local kind = self:GetQuestPinKind(questID, nil, true)
-	local titleColor = kind == 3 and self.QUEST_RAID_COLOR or kind == 2 and self.QUEST_DUNGEON_COLOR or kind == 1 and self.QUEST_PVP_COLOR or nil
+	local titleColor = self.QUEST_KIND_COLORS[kind]
 	if titleColor then return format("%s[|r%d%s]|r %s%s|r", titleColor, level, titleColor, titleColor, title), r, g, b, loaded end
 
 	return format("[%d] %s", level, title), r, g, b, loaded
@@ -1121,8 +1171,8 @@ local function IsNativeTurnInPin(pin)
 end
 
 local function SetPinTurnInIcon(pin, kind)
-	if kind >= 1 and kind <= 3 then
-		local icon = kind == 3 and MapUtils.QUEST_RAID_TURNIN_ICON or kind == 2 and MapUtils.QUEST_DUNGEON_TURNIN_ICON or MapUtils.QUEST_PVP_TURNIN_ICON
+	local icon = MapUtils.QUEST_KIND_TURNIN_ICONS[kind]
+	if icon ~= nil then
 		if IsCustomTurnInIconReady(icon) then
 			if pin.iconKind == kind then return end
 			pin.iconKind = kind
@@ -1217,7 +1267,8 @@ local function UpdateNativeTurnInPins()
 			kind = MapUtils:GetQuestPinKind(questID, nil, true)
 		end
 
-		if kind >= 1 and kind <= 3 and icon ~= nil and icon:IsShown() then
+		local tex = MapUtils.QUEST_KIND_TURNIN_ICONS[kind]
+		if tex ~= nil and icon ~= nil and icon:IsShown() then
 			if overlay == nil then
 				overlay = (icon:GetParent() or pin):CreateTexture(nil, "OVERLAY", nil, 7)
 				overlay:SetPoint("CENTER", icon, "CENTER")
@@ -1233,7 +1284,6 @@ local function UpdateNativeTurnInPins()
 				end)
 			end
 
-			local tex = kind == 3 and MapUtils.QUEST_RAID_TURNIN_ICON or kind == 2 and MapUtils.QUEST_DUNGEON_TURNIN_ICON or MapUtils.QUEST_PVP_TURNIN_ICON
 			local normal = pin.NormalTexture or (pin.GetNormalTexture and pin:GetNormalTexture())
 			local normalH = normal and normal:GetHeight() or 0
 			if MapUtils:IsSecret(normalH) then normalH = 0 end
@@ -1331,7 +1381,7 @@ UpdatePins = function()
 		for _, item in ipairs(cluster.items) do
 			local kind = MapUtils:GetQuestPinKind(item.entry.questID, nil, true)
 			if kind > iconKind then iconKind = kind end
-			if iconKind == 3 then break end
+			if iconKind == MapUtils.QUEST_MAX_PIN_KIND then break end
 		end
 
 		SetPinTurnInIcon(pin, iconKind)

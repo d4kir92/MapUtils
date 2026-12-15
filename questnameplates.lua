@@ -6,9 +6,11 @@ local LOOT_ICON = "Interface\\AddOns\\MapUtils\\media\\nameplate_quest_loot"
 local STARTER_ICONS = {
 	[1] = "Interface\\AddOns\\MapUtils\\media\\quest_item_repeatable",
 	[2] = "Interface\\AddOns\\MapUtils\\media\\quest_item_start",
-	[3] = "Interface\\AddOns\\MapUtils\\media\\quest_item_pvp",
-	[4] = "Interface\\AddOns\\MapUtils\\media\\quest_item_dungeon",
-	[5] = "Interface\\AddOns\\MapUtils\\media\\quest_item_raid"
+	[3] = "Interface\\AddOns\\MapUtils\\media\\quest_item_cloth",
+	[4] = "Interface\\AddOns\\MapUtils\\media\\quest_item_event",
+	[5] = "Interface\\AddOns\\MapUtils\\media\\quest_item_pvp",
+	[6] = "Interface\\AddOns\\MapUtils\\media\\quest_item_dungeon",
+	[7] = "Interface\\AddOns\\MapUtils\\media\\quest_item_raid"
 }
 local DEFAULT_BAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
 
@@ -387,9 +389,7 @@ end
 
 function QN.StarterPriority(questID, quest)
 	local kind = MapUtils.GetQuestPinKind and MapUtils:GetQuestPinKind(questID, quest, true) or 0
-	if kind == 3 then return 5 end
-	if kind == 2 then return 4 end
-	if kind == 1 then return 3 end
+	if kind > 0 then return kind + 2 end
 	local repeatable = false
 	if type(quest) == "table" and (quest[5] == 2 or quest[5] == 3 or math.floor(quest[23] or 0) % 2 == 1) then
 		repeatable = true
@@ -407,10 +407,11 @@ function QN.FromStarters(npcID, entries, seen)
 	for _, group in ipairs(starters) do
 		if not QN.HasItemInBags(group.itemID) then
 			local best = 0
+			local maxPriority = (MapUtils.QUEST_MAX_PIN_KIND or 5) + 2
 			for _, q in ipairs(group.quests or {}) do
 				local priority = QN.StarterPriority(q.questID, q.quest)
 				if priority > best then best = priority end
-				if best == 5 then break end
+				if best == maxPriority then break end
 			end
 
 			if best > 0 then QN.AddEntry(entries, seen, "starter", 2, nil, nil, nil, "starter\0" .. tostring(group.itemID), STARTER_ICONS[best] or STARTER_ICONS[2]) end
