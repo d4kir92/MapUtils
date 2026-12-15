@@ -1022,16 +1022,52 @@ function MapUtils:GetZoneDetailSources()
 	return sources
 end
 
+function base.ResolveWorldArtFile(fileID)
+	local edits = MapUtils.WORLDARTEDITS
+	if edits ~= nil and fileID ~= nil then
+		local replacement = edits[fileID]
+		if replacement ~= nil then return replacement end
+	end
+
+	return fileID
+end
+
+function base.ReplaceWorldArtTexture(texture, edits)
+	if texture == nil then return end
+	local fileID = texture.GetTextureFileID ~= nil and texture:GetTextureFileID() or texture:GetTexture()
+	if fileID == nil or (issecretvalue ~= nil and issecretvalue(fileID)) then return end
+	local replacement = edits[fileID]
+	if replacement ~= nil then texture:SetTexture(replacement, nil, nil, "TRILINEAR") end
+end
+
+function base.ApplyBlizzardWorldArtEdits()
+	local edits = MapUtils.WORLDARTEDITS
+	if edits == nil or WorldMapFrame == nil or WorldMapFrame.detailLayerPool == nil then return end
+	for layer in WorldMapFrame.detailLayerPool:EnumerateActive() do
+		if layer.detailTilePool ~= nil then
+			for texture in layer.detailTilePool:EnumerateActive() do
+				base.ReplaceWorldArtTexture(texture, edits)
+			end
+		else
+			for i = 1, select("#", layer:GetRegions()) do
+				local region = select(i, layer:GetRegions())
+				if region ~= nil and region:GetObjectType() == "Texture" then base.ReplaceWorldArtTexture(region, edits) end
+			end
+		end
+	end
+end
+
 local function PreloadMap(mapID)
 	local files = C_Map.GetMapArtLayerTextures(mapID, 1)
 	if files == nil then return end
 	for _, fileID in ipairs(files) do
-		if fileID and not preload.files[fileID] then
-			preload.files[fileID] = true
+		local tex = base.ResolveWorldArtFile(fileID)
+		if tex and not preload.files[tex] then
+			preload.files[tex] = true
 			local texture = preload.frame:CreateTexture(nil, "BACKGROUND")
 			texture:SetSize(1, 1)
 			texture:SetPoint("TOPLEFT")
-			texture:SetTexture(fileID, nil, nil, "TRILINEAR")
+			texture:SetTexture(tex, nil, nil, "TRILINEAR")
 			texture:SetAlpha(0.01)
 		end
 	end
@@ -1046,7 +1082,7 @@ function preload.Start(parent)
 	preload.files = {}
 	local queue = {WORLD}
 	for _, continentID in ipairs(CONTINENTS) do
-		if SPACE_OF[continentID] == continentID then tinsert(queue, continentID) end
+		if SPACE_OF[continentID] == continentID or MapUtils.WORLDARTEDITS ~= nil then tinsert(queue, continentID) end
 		for _, child in ipairs(C_Map.GetMapChildrenInfo(continentID, Enum.UIMapType.Zone, false) or {}) do
 			tinsert(queue, child.mapID)
 		end
@@ -1139,7 +1175,7 @@ local function DrawTileLayer(pool, mapID, offsetX, offsetY, scale, drawLayer, ma
 					pool[index] = texture
 				end
 
-				texture:SetTexture(fileID, nil, nil, "TRILINEAR")
+				texture:SetTexture(base.ResolveWorldArtFile(fileID), nil, nil, "TRILINEAR")
 				texture:SetTexCoord(0, pixelWidth / fileWidth, 0, pixelHeight / fileHeight)
 				texture:SetSize(pixelWidth * scale, pixelHeight * scaleY)
 				texture:ClearAllPoints()
@@ -1718,7 +1754,14 @@ local function SyncBlizzardArt()
 	end
 
 	if container == nil then return end
-	if not hide and not container.blizzardHidden then return end
+	if not hide and not container.blizzardHidden then
+		if base.blizzardArtDirty then
+			base.blizzardArtDirty = false
+			base.ApplyBlizzardWorldArtEdits()
+		end
+
+		return
+	end
 	if hide == container.blizzardHidden and not base.blizzardArtDirty then return end
 	base.blizzardArtDirty = false
 	container.blizzardHidden = hide
@@ -1727,6 +1770,8 @@ local function SyncBlizzardArt()
 			if layer:IsShown() == hide then layer:SetShown(not hide) end
 		end
 	end
+
+	if not hide then base.ApplyBlizzardWorldArtEdits() end
 
 	for pin in WorldMapFrame:EnumeratePinsByTemplate("MapExplorationPinTemplate") do
 		if pin:IsShown() == hide then pin:SetShown(not hide) end

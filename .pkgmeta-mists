@@ -19,6 +19,7 @@ ignore:
   - data/era/questgivers.lua
   - data/era/revealdata.lua
   - data/era/zonemasks.lua
+  - data/forever/discoveryareas.lua
   - data/forever/extraart.lua
   - data/forever/instances.lua
   - data/forever/librarybooks.lua
@@ -27,7 +28,6 @@ ignore:
   - data/forever/minimapcoarse.lua
   - data/forever/minimaplod.lua
   - data/forever/minimaptiles.lua
-  - data/forever/discoveryareas.lua
   - data/forever/questgivers.lua
   - data/forever/revealdata.lua
   - data/forever/transports.lua
@@ -47,8 +47,15 @@ ignore:
   - librarybooks.lua
   - media/2959.blp
   - media/2959_2.blp
+  - media/2981.blp
+  - media/2981_2.blp
+  - media/2981_3.blp
+  - media/2981_4.blp
   - media/2998.blp
   - media/2999.blp
+  - media/3052.blp
+  - media/3052_2.blp
+  - media/3052_3.blp
   - media/3065.blp
   - media/900001.blp
   - media/900001_2.blp
@@ -293,6 +300,23 @@ ignore:
   - media/minimaplod/lod_f49c5bce33.blp
   - media/minimaplod/lod_fa4d560b89.blp
   - media/minimaplod/lod_fab2c66529.blp
+  - media/worldart/8023297.blp
+  - media/worldart/8023301.blp
+  - media/worldart/8023302.blp
+  - media/worldart/8023303.blp
+  - media/worldart/8023304.blp
+  - media/worldart/8023305.blp
+  - media/worldart/8023306.blp
+  - media/worldart/8023307.blp
+  - media/worldart/8025435.blp
+  - media/worldart/8025436.blp
+  - media/worldart/8025437.blp
+  - media/worldart/8025438.blp
+  - media/worldart/8025526.blp
+  - media/worldart/8025566.blp
+  - media/worldart/8025574.blp
+  - media/worldart/8025575.blp
+  - media/worldart/8025576.blp
   - media/zonemasks/137087.blp
   - media/zonemasks/137088.blp
   - media/zonemasks/137089.blp
