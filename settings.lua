@@ -824,7 +824,23 @@ local function AddCheckbox(key, default, func, label, added, icon)
 	local labelKey = label or ("LID_" .. key)
 	optionCheckboxes[key] = maset:AddCheckbox({
 		["label"] = labelKey,
-		["textFunc"] = icon ~= nil and function() return format("|T%s:16:16:0:0|t %s", icon, MapUtils:Trans(labelKey)) end or nil,
+		["textFunc"] = icon ~= nil and function()
+			local prefix
+			if type(icon) == "table" then
+				local atlas = icon.atlas
+				if atlas ~= nil and C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil and C_Texture.GetAtlasInfo(atlas) then
+					prefix = CreateAtlasMarkup ~= nil and CreateAtlasMarkup(atlas, 16, 16) or format("|A:%s:16:16|a", atlas)
+				elseif icon.fallback ~= nil then
+					prefix = format("|T%s:16:16:0:0|t", icon.fallback)
+				end
+			else
+				prefix = format("|T%s:16:16:0:0|t", icon)
+			end
+
+			if prefix ~= nil then return prefix .. " " .. MapUtils:Trans(labelKey) end
+
+			return MapUtils:Trans(labelKey)
+		end or nil,
 		["search"] = key,
 		["added"] = added,
 		["value"] = MapUtils:GetConfig(key, default),
@@ -1594,7 +1610,10 @@ function MapUtils:InitSetting()
 				["QUESTGIVERRAID"] = MapUtils.QUEST_RAID_START_ICON or "Interface\\AddOns\\MapUtils\\media\\quest_raid_start",
 				["QUESTGIVEREVENT"] = MapUtils.QUEST_EVENT_START_ICON or "Interface\\AddOns\\MapUtils\\media\\quest_event_start",
 				["QUESTGIVERDAILY"] = "Interface\\GossipFrame\\DailyQuestIcon",
-				["QUESTGIVERREP"] = "Interface\\GossipFrame\\DailyQuestIcon",
+				["QUESTGIVERREP"] = {
+					["atlas"] = "quest-recurring-available",
+					["fallback"] = "Interface\\GossipFrame\\DailyQuestIcon"
+				},
 				["QUESTGIVERPVP"] = MapUtils.QUEST_PVP_START_ICON or "Interface\\AddOns\\MapUtils\\media\\quest_pvp_start",
 				["QUESTGIVERCLOTH"] = MapUtils.QUEST_CLOTH_START_ICON or "Interface\\AddOns\\MapUtils\\media\\quest_cloth_start",
 			}

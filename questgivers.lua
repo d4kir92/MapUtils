@@ -41,7 +41,7 @@ local CATEGORY_TAGS = {"LID_QUESTTAGEVENT", "LID_QUESTTAGDAILY", "LID_QUESTTAGRE
 local INSTANCE_TAGS = {"LID_QUESTTAGDUNGEON", "LID_QUESTTAGRAID"}
 local PREQUEST_TAGS = {"LID_QUESTPREQUESTDUNGEON", "LID_QUESTPREQUESTRAID"}
 local PREQUEST_RING_COLORS = {
-	[1] = {0.4, 0.88, 1},
+	[1] = {0, 1, 0.91},
 	[2] = {0.3, 0.85, 0.21}
 }
 local SKILL_SPELLS = {
@@ -378,6 +378,13 @@ function QG.GetLevel(quest)
 	if quest[1] > 0 then return quest[1] end
 
 	return player.level
+end
+
+QG.DAILY_ATLAS = "QuestDaily"
+QG.REPEATABLE_TOOLTIP_ATLAS = "quest-recurring-available"
+
+function QG.IsDaily(quest)
+	return quest ~= nil and quest[5] == 2
 end
 
 function QG.IsRepeatable(questID, quest)
@@ -1608,6 +1615,7 @@ end
 
 function QG.GetClusterStartPriority(cluster)
 	local best = 0
+	local hasDaily = false
 	local maxPriority = (MapUtils.QUEST_MAX_PIN_KIND or 5) + 2
 	for _, spot in ipairs(cluster.spots) do
 		if spot.quests ~= nil then
@@ -1615,13 +1623,14 @@ function QG.GetClusterStartPriority(cluster)
 				local quest = INFO[questID]
 				local kind = MapUtils:GetQuestPinKind(questID, quest, true)
 				local priority = kind > 0 and (kind + 2) or (quest and QG.IsRepeatable(questID, quest) and 1 or 2)
+				if priority == 1 and QG.IsDaily(quest) then hasDaily = true end
 				if priority > best then best = priority end
-				if best == maxPriority then return maxPriority end
+				if best == maxPriority then return maxPriority, false end
 			end
 		end
 	end
 
-	return best
+	return best, best == 1 and hasDaily
 end
 
 QG.SOURCE_ICONS = {}
@@ -1781,7 +1790,7 @@ function QG.Layout(canvas)
 				QG.SetPinIcon(pin, TURNIN_ATLAS, TURNIN_FILE)
 			end
 		else
-			local priority = QG.GetClusterStartPriority(cluster)
+			local priority, isDaily = QG.GetClusterStartPriority(cluster)
 			local source = QG.GetClusterSource(cluster)
 			local startIcon = priority >= 3 and MapUtils.QUEST_KIND_START_ICONS and MapUtils.QUEST_KIND_START_ICONS[priority - 2] or nil
 			if source ~= nil then
@@ -1791,7 +1800,7 @@ function QG.Layout(canvas)
 				QG.SetPinIcon(pin, nil, startIcon)
 				if priority <= 5 then ringKind = QG.GetClusterChainInstanceKind(cluster) end
 			elseif priority == 1 then
-				QG.SetPinIcon(pin, REPEATABLE_ATLAS, REPEATABLE_FILE)
+				QG.SetPinIcon(pin, isDaily and QG.DAILY_ATLAS or REPEATABLE_ATLAS, REPEATABLE_FILE)
 				ringKind = QG.GetClusterChainInstanceKind(cluster)
 			else
 				QG.SetPinIcon(pin, ICON_ATLAS, ICON_FILE)
@@ -2628,22 +2637,32 @@ end
 function QG.GetUnitStartIcon(questID, quest)
 	local kind = MapUtils:GetQuestPinKind(questID, quest, true)
 	local startIcon = MapUtils.QUEST_KIND_START_ICONS and MapUtils.QUEST_KIND_START_ICONS[kind]
-	if startIcon ~= nil then return startIcon end
-	if quest ~= nil and QG.IsRepeatable(questID, quest) then return REPEATABLE_FILE end
+	if startIcon ~= nil then return startIcon, false end
+	if quest ~= nil and QG.IsRepeatable(questID, quest) then
+		if not QG.IsDaily(quest) and C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil and C_Texture.GetAtlasInfo(QG.REPEATABLE_TOOLTIP_ATLAS) then return QG.REPEATABLE_TOOLTIP_ATLAS, true end
 
-	return ICON_FILE
+		return REPEATABLE_FILE, false
+	end
+
+	return ICON_FILE, false
 end
 
 function QG.GetUnitTurnInIcon(questID, quest, ready)
-	if not ready then return QG.INCOMPLETE_FILE end
+	if not ready then return QG.INCOMPLETE_FILE, false end
 	local kind = MapUtils:GetQuestPinKind(questID, quest, true)
 	local turnInIcon = MapUtils.QUEST_KIND_TURNIN_ICONS and MapUtils.QUEST_KIND_TURNIN_ICONS[kind]
-	if turnInIcon ~= nil then return turnInIcon end
+	if turnInIcon ~= nil then return turnInIcon, false end
 
-	return TURNIN_FILE
+	return TURNIN_FILE, false
 end
 
-function QG.FormatUnitIcon(path)
+function QG.FormatUnitIcon(path, isAtlas)
+	if isAtlas then
+		if CreateAtlasMarkup ~= nil then return CreateAtlasMarkup(path, 14, 14) .. " " end
+
+		return "|A:" .. path .. ":14:14|a "
+	end
+
 	return "|T" .. path .. ":14:14:0:0|t "
 end
 

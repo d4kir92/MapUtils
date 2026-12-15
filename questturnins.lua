@@ -239,7 +239,7 @@ end
 MapUtils.QUEST_CLOTH_COLOR = "|cffff8c1a"
 MapUtils.QUEST_EVENT_COLOR = "|cffb366ff"
 MapUtils.QUEST_PVP_COLOR = "|cffff4d4d"
-MapUtils.QUEST_DUNGEON_COLOR = "|cff66e0ff"
+MapUtils.QUEST_DUNGEON_COLOR = "|cff00ffe8"
 MapUtils.QUEST_RAID_COLOR = "|cff4cd936"
 MapUtils.QUEST_CLOTH_START_ICON = "Interface\\AddOns\\MapUtils\\media\\quest_cloth_start"
 MapUtils.QUEST_CLOTH_TURNIN_ICON = "Interface\\AddOns\\MapUtils\\media\\quest_cloth_turnin"
