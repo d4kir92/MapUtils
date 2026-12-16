@@ -14,7 +14,6 @@ local NAV_BUTTON_EXTRA = 53
 local NAV_BUTTON_PLAIN = 30
 local NAV_BUTTON_MIN_TEXT = 60
 local MAP_DOCK_ICON = 134269
-local CONFIRM_POPUP_KEY = "D4_INSTANCE_LEVEL_MODE"
 local PIN_TOGGLE_OFFSET_X = 38
 local PIN_TOGGLE_OFFSET_Y = 6
 local FRAME_STRATA = {"BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP"}
@@ -1030,28 +1029,52 @@ function D4:CreateInstanceMap(provider)
         return provider.getLevelToWidgetLabel and provider.getLevelToWidgetLabel() or "Switch to Floors widget"
     end
 
+    local confirmDialog = nil
+    local function EnsureConfirmDialog()
+        if confirmDialog ~= nil then return confirmDialog end
+        local dialog = CreateFrame("Frame", nil, UIParent)
+        dialog:SetFrameStrata("DIALOG")
+        dialog:SetSize(340, 108)
+        dialog:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        dialog:SetClampedToScreen(true)
+        dialog:EnableMouse(true)
+        dialog:SetToplevel(true)
+        ApplyHudChrome(dialog, 0.94)
+        dialog.text = dialog:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        dialog.text:SetPoint("TOPLEFT", dialog, "TOPLEFT", 16, -18)
+        dialog.text:SetPoint("TOPRIGHT", dialog, "TOPRIGHT", -16, -18)
+        dialog.text:SetJustifyH("CENTER")
+        dialog.text:SetWordWrap(true)
+        dialog.yes = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
+        dialog.yes:SetSize(104, 24)
+        dialog.yes:SetPoint("BOTTOMRIGHT", dialog, "BOTTOM", -6, 14)
+        dialog.yes:SetText(YES or OKAY or "Yes")
+        dialog.yes:SetScript("OnClick", function()
+            local target = dialog.pendingToNav
+            dialog:Hide()
+            if target ~= nil then SetNavMode(target) end
+        end)
+        dialog.no = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
+        dialog.no:SetSize(104, 24)
+        dialog.no:SetPoint("BOTTOMLEFT", dialog, "BOTTOM", 6, 14)
+        dialog.no:SetText(NO or CANCEL or "No")
+        dialog.no:SetScript("OnClick", function() dialog:Hide() end)
+        dialog:Hide()
+        confirmDialog = dialog
+        return dialog
+    end
+
     local function RequestSwitchMode(toNav)
-        if StaticPopupDialogs == nil or StaticPopup_Show == nil then
-            SetNavMode(toNav)
-            return
-        end
         local text = toNav and (provider.getLevelToNavConfirm and provider.getLevelToNavConfirm() or "Move the Floors selector to the map navigation bar?") or (provider.getLevelToWidgetConfirm and provider.getLevelToWidgetConfirm() or "Switch the floor selector to the floating Floors widget?")
-        StaticPopupDialogs[CONFIRM_POPUP_KEY] = {
-            ["text"] = text,
-            ["button1"] = YES,
-            ["button2"] = NO,
-            ["OnAccept"] = function(_, data)
-                if type(data) == "table" and data.apply ~= nil then data.apply(data.toNav) end
-            end,
-            ["timeout"] = 0,
-            ["whileDead"] = true,
-            ["hideOnEscape"] = true,
-            ["preferredIndex"] = 3,
-        }
-        StaticPopup_Show(CONFIRM_POPUP_KEY, nil, nil, {
-            ["toNav"] = toNav == true,
-            ["apply"] = SetNavMode,
-        })
+        local dialog = EnsureConfirmDialog()
+        dialog.pendingToNav = toNav == true
+        dialog.text:SetText(text)
+        local textHeight = dialog.text.GetStringHeight and dialog.text:GetStringHeight() or 14
+        dialog:SetHeight(max(104, floor(textHeight + 0.5) + 74))
+        dialog:ClearAllPoints()
+        dialog:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        dialog:Show()
+        dialog:Raise()
     end
 
     local function SetupLevelMenu(dropdown)
