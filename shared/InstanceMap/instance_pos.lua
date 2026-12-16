@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 28
+local VERSION = 29
 local ENABLED = true
 local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
@@ -3000,6 +3000,57 @@ function impl.GetFloorBand(artKey)
 	return store.floors[key]
 end
 
+function impl.EvalFloorBand(band, wx, wy, wz, padXY, padZ)
+	local boxes = band[5]
+	if boxes ~= nil then
+		local inside = false
+		local bestVol = 1e30
+		local bestDist2 = 1e30
+		for i = 1, #boxes do
+			local b = boxes[i]
+			if wx ~= nil and wy ~= nil and wx >= b[1] - padXY and wx <= b[2] + padXY and wy >= b[3] - padXY and wy <= b[4] + padXY and wz >= b[5] - padZ and wz <= b[6] + padZ then
+				local v = math.max(1, b[2] - b[1]) * math.max(1, b[4] - b[3]) * math.max(1, b[6] - b[5])
+				if not inside or v < bestVol then
+					inside = true
+					bestVol = v
+				end
+			elseif not inside then
+				local dx = 0
+				local dy = 0
+				if wx ~= nil then
+					if wx < b[1] then
+						dx = b[1] - wx
+					elseif wx > b[2] then
+						dx = wx - b[2]
+					end
+				end
+				if wy ~= nil then
+					if wy < b[3] then
+						dy = b[3] - wy
+					elseif wy > b[4] then
+						dy = wy - b[4]
+					end
+				end
+				local dz = 0
+				if wz < b[5] then
+					dz = b[5] - wz
+				elseif wz > b[6] then
+					dz = wz - b[6]
+				end
+				local d2 = dx * dx + dy * dy + dz * dz
+				if d2 < bestDist2 then bestDist2 = d2 end
+			end
+		end
+		if inside then return true, bestVol, 0 end
+		return false, 1e30, bestDist2
+	end
+	if wz >= band[2] - padZ and wz <= band[3] + padZ then
+		return true, 1e12, math.abs(wz - (band[2] + band[3]) * 0.5)
+	end
+	local dz = wz < band[2] and (band[2] - wz) or (wz - band[3])
+	return false, 1e30, dz * dz
+end
+
 function impl.GetLive(ownerKey, instID, enabled)
 	local curInst = GetCurrentInstanceID()
 	if not ENABLED or curInst == nil or instID == nil or curInst ~= instID or enabled == false then
@@ -3819,7 +3870,8 @@ end
 function D4:FindInstanceFloorForPosition(levels, curIndex, wx, wy, wz, hyst)
 	if type(levels) ~= "table" or #levels < 2 or type(wz) ~= "number" then return nil end
 	local getBand = reg.impl and reg.impl.GetFloorBand
-	if getBand == nil then return nil end
+	local evalBand = reg.impl and reg.impl.EvalFloorBand
+	if getBand == nil or evalBand == nil then return nil end
 	local instID = nil
 	local matched = 0
 	for i = 1, #levels do
@@ -3831,47 +3883,39 @@ function D4:FindInstanceFloorForPosition(levels, curIndex, wx, wy, wz, hyst)
 		end
 	end
 	if instID == nil or matched < 2 then return nil end
-	local pad = hyst or 2.0
-	if curIndex ~= nil and levels[curIndex] ~= nil then
-		local curBand = getBand(levels[curIndex].file or levels[curIndex].key)
-		if curBand ~= nil and curBand[1] == instID and wz >= curBand[2] - pad and wz <= curBand[3] + pad then
-			return curIndex
-		end
-	end
-	local bestIdx, bestInside, bestInArt, bestDist = nil, false, false, 1e9
+	local bestIdx, bestInside, bestVol, bestDist = nil, false, 1e30, 1e30
 	for i = 1, #levels do
 		local level = levels[i]
 		local band = level ~= nil and getBand(level.file or level.key) or nil
 		if band ~= nil and band[1] == instID then
-			local inside = wz >= band[2] and wz <= band[3]
-			local dist
-			if inside then
-				dist = math.abs(wz - (band[2] + band[3]) * 0.5)
-			elseif wz < band[2] then
-				dist = band[2] - wz
-			else
-				dist = wz - band[3]
-			end
-			local inArt = false
-			if wx ~= nil and wy ~= nil then
-				local bounds = reg.impl.GetArtBounds(level.file or level.key)
-				if bounds ~= nil then
-					local u, v = D4:InstanceArtUV(bounds, wx, wy)
-					inArt = u >= -0.06 and u <= 1.06 and v >= -0.06 and v <= 1.06
-				end
-			end
+			local inside, vol, dist = evalBand(band, wx, wy, wz, 0, 0)
 			local better = bestIdx == nil
 			if not better then
 				if inside ~= bestInside then
 					better = inside
-				elseif inside and inArt ~= bestInArt then
-					better = inArt
+				elseif inside then
+					if vol ~= bestVol then
+						better = vol < bestVol
+					else
+						better = dist < bestDist
+					end
 				else
 					better = dist < bestDist
 				end
 			end
 			if better then
-				bestIdx, bestInside, bestInArt, bestDist = i, inside, inArt, dist
+				bestIdx, bestInside, bestVol, bestDist = i, inside, vol, dist
+			end
+		end
+	end
+	if bestIdx == nil then return nil end
+	local padZ = hyst or 2.0
+	if curIndex ~= nil and bestIdx ~= curIndex and levels[curIndex] ~= nil then
+		local curBand = getBand(levels[curIndex].file or levels[curIndex].key)
+		if curBand ~= nil and curBand[1] == instID then
+			local curInside, curVol = evalBand(curBand, wx, wy, wz, padZ * 1.5, padZ)
+			if curInside and not (bestInside and bestVol < curVol * 0.5) then
+				return curIndex
 			end
 		end
 	end
