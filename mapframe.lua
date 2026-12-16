@@ -2108,9 +2108,60 @@ function SmoothZoom.SetQuestBlobAlpha(container, alpha)
 	end
 end
 
+function SmoothZoom.RefreshQuestBlobs(container, force)
+	if not SmoothZoom.taintFree or container == nil or container.Child == nil then return end
+	if InCombatLockdown() then
+		SmoothZoom.blobRefreshDeferred = true
+
+		return
+	end
+
+	local scale = container.Child:GetScale()
+	local mapID = container.mapID
+	if not force and SmoothZoom.blobRefreshScale ~= nil and scale ~= nil and math.abs(SmoothZoom.blobRefreshScale - scale) <= 0.0001 and SmoothZoom.blobRefreshMapID == mapID then return end
+	SmoothZoom.blobRefreshDeferred = false
+	SmoothZoom.blobRefreshScale = scale
+	SmoothZoom.blobRefreshMapID = mapID
+	local seen = {}
+	local function RefreshObj(obj)
+		if obj == nil or seen[obj] or obj.DrawBlob == nil or obj.Refresh == nil then return end
+		if obj.IsForbidden ~= nil and obj:IsForbidden() then return end
+		if obj.IsProtected ~= nil and obj:IsProtected() then return end
+		if obj.IsShown ~= nil and not obj:IsShown() then return end
+		seen[obj] = true
+		obj:Refresh()
+	end
+
+	if frame ~= nil and frame.pinPools ~= nil then
+		for _, pool in pairs(frame.pinPools) do
+			for pin in pool:EnumerateActive() do
+				RefreshObj(pin)
+			end
+		end
+	end
+
+	local children = container.Child.GetChildren ~= nil and {container.Child:GetChildren()} or nil
+	if children ~= nil then
+		for i = 1, #children do
+			RefreshObj(children[i])
+		end
+	end
+end
+
+function SmoothZoom.QueueQuestBlobRefresh(container)
+	if not SmoothZoom.taintFree or container == nil or SmoothZoom.blobRefreshPending then return end
+	SmoothZoom.blobRefreshPending = true
+	C_Timer.After(0, function()
+		SmoothZoom.blobRefreshPending = false
+		if SmoothZoom.anim ~= nil or SmoothZoom.center ~= nil then return end
+		if container.IsShown == nil or container:IsShown() then SmoothZoom.RefreshQuestBlobs(container) end
+	end)
+end
+
 function SmoothZoom.UpdateQuestBlobs(container, elapsed, zooming)
 	if zooming then
 		local mapID = container ~= nil and container.mapID or nil
+		SmoothZoom.blobNeedsRefresh = true
 		if not SmoothZoom.blobsFaded or SmoothZoom.blobMapID ~= mapID then
 			SmoothZoom.blobFade = 0
 			SmoothZoom.blobsFaded = true
@@ -2121,10 +2172,21 @@ function SmoothZoom.UpdateQuestBlobs(container, elapsed, zooming)
 		return
 	end
 
-	if not SmoothZoom.blobsFaded then return end
-	local alpha = math.min(1, (SmoothZoom.blobFade or 0) + (elapsed or 0) / 0.15)
+	if not SmoothZoom.blobsFaded then
+		if SmoothZoom.blobRefreshDeferred and not InCombatLockdown() then SmoothZoom.RefreshQuestBlobs(container, true) end
+
+		return
+	end
+
+	local alpha = math.min(1, math.max(0.01, (SmoothZoom.blobFade or 0) + (elapsed or 0) / 0.15))
+	local needRefresh = SmoothZoom.blobNeedsRefresh
 	SmoothZoom.blobFade = alpha
 	SmoothZoom.SetQuestBlobAlpha(container, alpha)
+	if needRefresh then
+		SmoothZoom.blobNeedsRefresh = false
+		SmoothZoom.RefreshQuestBlobs(container, true)
+	end
+
 	if alpha >= 1 then
 		SmoothZoom.blobsFaded = false
 		SmoothZoom.blobMapID = nil
@@ -2132,6 +2194,10 @@ function SmoothZoom.UpdateQuestBlobs(container, elapsed, zooming)
 end
 
 function SmoothZoom.RestoreQuestBlobs(container)
+	SmoothZoom.blobNeedsRefresh = false
+	SmoothZoom.blobRefreshDeferred = false
+	SmoothZoom.blobRefreshScale = nil
+	SmoothZoom.blobRefreshMapID = nil
 	if not SmoothZoom.blobsFaded then return end
 	SmoothZoom.blobFade = 1
 	SmoothZoom.blobsFaded = false
@@ -2286,6 +2352,8 @@ function SmoothZoom.GetActiveView(container)
 end
 
 function SmoothZoom.ApplyCTransform(container, scale, x, y, childW, childH, viewW, viewH)
+	local prevScale = container.Child:GetScale()
+	local scaleChanged = prevScale == nil or math.abs(prevScale - scale) > 0.00001 or SmoothZoom.blobRefreshMapID ~= container.mapID
 	SmoothZoom.applyingCView = true
 	container.Child:SetScale(scale)
 	if childW ~= nil and childW > 0 and childH ~= nil and childH > 0 then
@@ -2293,6 +2361,7 @@ function SmoothZoom.ApplyCTransform(container, scale, x, y, childW, childH, view
 		container:SetVerticalScroll(y * childH - (viewH * 0.5) / scale)
 	end
 	SmoothZoom.applyingCView = false
+	if scaleChanged and SmoothZoom.anim == nil and SmoothZoom.center == nil then SmoothZoom.QueueQuestBlobRefresh(container) end
 end
 
 function SmoothZoom.ApplyCView(container, scale, x, y, childW, childH, viewW, viewH)
