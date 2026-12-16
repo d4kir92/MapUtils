@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 27
+local VERSION = 28
 local ENABLED = true
 local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
@@ -2991,6 +2991,15 @@ function impl.GetArtBounds(artKey)
 	return store.art[key]
 end
 
+function impl.GetFloorBand(artKey)
+	if artKey == nil then return nil end
+	local key = ExtractArtKey(artKey)
+	if key == nil then return nil end
+	local store = reg.data
+	if store == nil or store.floors == nil then return nil end
+	return store.floors[key]
+end
+
 function impl.GetLive(ownerKey, instID, enabled)
 	local curInst = GetCurrentInstanceID()
 	if not ENABLED or curInst == nil or instID == nil or curInst ~= instID or enabled == false then
@@ -3008,10 +3017,11 @@ function impl.GetLive(ownerKey, instID, enabled)
 	local wx, wy, wz, heading, age
 	local usedTrilateration = false
 	if UnitPosition ~= nil then
-		local nx, ny = UnitPosition("player")
+		local nx, ny, nz = UnitPosition("player")
 		if not IsSecret(nx) and not IsSecret(ny) and type(nx) == "number" and type(ny) == "number" then
 			impl.Release(ownerKey)
 			wx, wy, age = nx, ny, 0
+			if not IsSecret(nz) and type(nz) == "number" then wz = nz end
 		end
 	end
 	if wx == nil then
@@ -3792,6 +3802,151 @@ end
 
 function D4:GetLiveInstancePosition(ownerKey, instID, enabled)
 	return reg.impl.GetLive(ownerKey, instID, enabled)
+end
+
+function D4:GetDefaultInstanceFloorIndex(levels)
+	if type(levels) ~= "table" or #levels == 0 then return 1 end
+	local getBand = reg.impl and reg.impl.GetFloorBand
+	if getBand == nil then return 1 end
+	for i = 1, #levels do
+		local level = levels[i]
+		local band = level ~= nil and getBand(level.file or level.key) or nil
+		if band ~= nil and band[4] == true then return i end
+	end
+	return 1
+end
+
+function D4:FindInstanceFloorForPosition(levels, curIndex, wx, wy, wz, hyst)
+	if type(levels) ~= "table" or #levels < 2 or type(wz) ~= "number" then return nil end
+	local getBand = reg.impl and reg.impl.GetFloorBand
+	if getBand == nil then return nil end
+	local instID = nil
+	local matched = 0
+	for i = 1, #levels do
+		local level = levels[i]
+		local band = level ~= nil and getBand(level.file or level.key) or nil
+		if band ~= nil then
+			if instID == nil then instID = band[1] end
+			if band[1] == instID then matched = matched + 1 end
+		end
+	end
+	if instID == nil or matched < 2 then return nil end
+	local pad = hyst or 2.0
+	if curIndex ~= nil and levels[curIndex] ~= nil then
+		local curBand = getBand(levels[curIndex].file or levels[curIndex].key)
+		if curBand ~= nil and curBand[1] == instID and wz >= curBand[2] - pad and wz <= curBand[3] + pad then
+			return curIndex
+		end
+	end
+	local bestIdx, bestInside, bestInArt, bestDist = nil, false, false, 1e9
+	for i = 1, #levels do
+		local level = levels[i]
+		local band = level ~= nil and getBand(level.file or level.key) or nil
+		if band ~= nil and band[1] == instID then
+			local inside = wz >= band[2] and wz <= band[3]
+			local dist
+			if inside then
+				dist = math.abs(wz - (band[2] + band[3]) * 0.5)
+			elseif wz < band[2] then
+				dist = band[2] - wz
+			else
+				dist = wz - band[3]
+			end
+			local inArt = false
+			if wx ~= nil and wy ~= nil then
+				local bounds = reg.impl.GetArtBounds(level.file or level.key)
+				if bounds ~= nil then
+					local u, v = D4:InstanceArtUV(bounds, wx, wy)
+					inArt = u >= -0.06 and u <= 1.06 and v >= -0.06 and v <= 1.06
+				end
+			end
+			local better = bestIdx == nil
+			if not better then
+				if inside ~= bestInside then
+					better = inside
+				elseif inside and inArt ~= bestInArt then
+					better = inArt
+				else
+					better = dist < bestDist
+				end
+			end
+			if better then
+				bestIdx, bestInside, bestInArt, bestDist = i, inside, inArt, dist
+			end
+		end
+	end
+	return bestIdx
+end
+
+function D4:ResetInstanceAutoFloor(state)
+	if type(state) ~= "table" then return end
+	state.instID = nil
+	state.lastAuto = nil
+	state.manual = false
+	state.cand = nil
+	state.candSince = nil
+end
+
+function D4:MarkInstanceFloorManual(state)
+	if type(state) ~= "table" then return end
+	state.manual = true
+	state.cand = nil
+	state.candSince = nil
+end
+
+function D4:UpdateInstanceAutoFloor(state, levels, curIndex, ownerKey, enabled)
+	if type(state) ~= "table" or type(levels) ~= "table" or #levels < 2 or enabled == false then return nil end
+	local getBand = reg.impl and reg.impl.GetFloorBand
+	if getBand == nil then return nil end
+	local instID = nil
+	local matched = 0
+	for i = 1, #levels do
+		local level = levels[i]
+		local band = level ~= nil and getBand(level.file or level.key) or nil
+		if band ~= nil then
+			if instID == nil then instID = band[1] end
+			if band[1] == instID then matched = matched + 1 end
+		end
+	end
+	if instID == nil or matched < 2 then return nil end
+	if GetCurrentInstanceID() ~= instID then
+		if state.instID ~= nil then D4:ResetInstanceAutoFloor(state) end
+		return nil
+	end
+	if state.instID ~= instID then
+		D4:ResetInstanceAutoFloor(state)
+		state.instID = instID
+	end
+	local wx, wy, wz = reg.impl.GetLive(ownerKey, instID, enabled)
+	if wx == nil or wy == nil or wz == nil then return nil end
+	local phys = D4:FindInstanceFloorForPosition(levels, state.lastAuto or curIndex, wx, wy, wz, 2.0)
+	if phys == nil then return nil end
+	local now = GetTime()
+	if state.lastAuto == nil then
+		state.lastAuto = phys
+		state.cand = nil
+		state.candSince = nil
+		if not state.manual and phys ~= curIndex then return phys end
+		return nil
+	end
+	if phys == state.lastAuto then
+		state.cand = nil
+		state.candSince = nil
+		if not state.manual and phys ~= curIndex then return phys end
+		return nil
+	end
+	if state.cand ~= phys then
+		state.cand = phys
+		state.candSince = now
+		return nil
+	end
+	if (now - (state.candSince or now)) < 0.6 then return nil end
+	state.lastAuto = phys
+	state.manual = false
+	state.cand = nil
+	state.candSince = nil
+	if phys ~= curIndex then return phys end
+	return nil
 end
 
 local playerRow = {}

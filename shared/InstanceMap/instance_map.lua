@@ -700,6 +700,12 @@ function D4:CreateInstanceMap(provider)
     local posArrow = nil
     local groupLayer = nil
     local group = {}
+    local autoFloor = {}
+    local function GetDefaultIndex(levels)
+        if D4.GetDefaultInstanceFloorIndex ~= nil then return D4:GetDefaultInstanceFloorIndex(levels) end
+        return 1
+    end
+
     local function HidePosArrow()
         if D4.HideInstancePosArrow ~= nil then D4:HideInstancePosArrow(posArrow, "D4InstanceMap") end
         if D4.HideInstanceGroupPins ~= nil then D4:HideInstanceGroupPins(groupLayer) end
@@ -982,7 +988,8 @@ function D4:CreateInstanceMap(provider)
         forcedIndex = 1
     end
 
-    local function SelectLevel(index)
+    local function SelectLevel(index, isAuto)
+        if not isAuto and D4.MarkInstanceFloorManual ~= nil then D4:MarkInstanceFloorManual(autoFloor) end
         if forced ~= nil then
             forcedIndex = index
         elseif shownInstance ~= nil then
@@ -1972,7 +1979,7 @@ function D4:CreateInstanceMap(provider)
         local levels, instanceMapID = GetInstanceArt()
         if levels == nil then return nil end
         if hiddenFor == instanceMapID then return nil end
-        if provider.keepShown ~= nil and provider.keepShown() then return levels, selected[instanceMapID] or 1, instanceMapID end
+        if provider.keepShown ~= nil and provider.keepShown() then return levels, selected[instanceMapID] or GetDefaultIndex(levels), instanceMapID end
         local playerMapID = GetPlayerMapID()
         if playerMapID ~= nil and WorldMapFrame:GetMapID() ~= playerMapID then
             leftPlayerMap = true
@@ -1980,7 +1987,7 @@ function D4:CreateInstanceMap(provider)
         end
 
         if leftPlayerMap and IsWorldMap(playerMapID) then return nil end
-        return levels, selected[instanceMapID] or 1, instanceMapID
+        return levels, selected[instanceMapID] or GetDefaultIndex(levels), instanceMapID
     end
 
     Refresh = function()
@@ -1991,6 +1998,7 @@ function D4:CreateInstanceMap(provider)
             shownIndex = nil
             shownInstance = nil
             view.file = nil
+            if D4.ResetInstanceAutoFloor ~= nil then D4:ResetInstanceAutoFloor(autoFloor) end
             HideMapPins()
             HidePosArrow()
             if overlay ~= nil then
@@ -2002,7 +2010,16 @@ function D4:CreateInstanceMap(provider)
         end
 
         if CreateOverlay() == nil then return end
-        if levels[index] == nil then index = 1 end
+        if levels[index] == nil then index = GetDefaultIndex(levels) end
+        if forced == nil and D4.UpdateInstanceAutoFloor ~= nil then
+            local enabled = provider.isPlayerPosEnabled == nil or provider.isPlayerPosEnabled()
+            local nextIndex = D4:UpdateInstanceAutoFloor(autoFloor, levels, index, "D4InstanceMap", enabled)
+            if nextIndex ~= nil and levels[nextIndex] ~= nil then
+                index = nextIndex
+                if instanceMapID ~= nil then selected[instanceMapID] = index end
+            end
+        end
+
         local info = levels[index]
         shownLevels = levels
         shownIndex = index
@@ -2073,7 +2090,7 @@ function D4:CreateInstanceMap(provider)
         if WorldMapFrame:IsShown() ~= true then return false end
         forced = levels
         forcedMapID = WorldMapFrame:GetMapID()
-        forcedIndex = level or 1
+        forcedIndex = level or GetDefaultIndex(levels)
         hiddenFor = nil
         lastKey = nil
         view.file = nil
@@ -2122,7 +2139,10 @@ function D4:CreateInstanceMap(provider)
             sel.elapsed = 0
             Refresh()
         end)
-        updater:SetScript("OnHide", HidePosArrow)
+        updater:SetScript("OnHide", function()
+            if D4.ResetInstanceAutoFloor ~= nil then D4:ResetInstanceAutoFloor(autoFloor) end
+            HidePosArrow()
+        end)
     end
 
     return map
