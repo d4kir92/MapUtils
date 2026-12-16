@@ -725,13 +725,27 @@ end
 
 local dungeons = {}
 local function AddDungeon(info, positions)
-	if info.foreverOnly and not MapUtils:IsForever() then return end
-	if info.notForever and MapUtils:IsForever() then return end
-	if info.tbc and (MapUtils:IsForever() or MapUtils:GetFlavor() == "era") then return end
+	local forever = MapUtils:IsForever()
+	local era = MapUtils:GetFlavor() == "era"
+	if info.foreverOnly and not forever then return end
+	if info.notForever and forever then return end
+	if info.classicOnly and not (forever or era) then return end
+	if info.tbc and (forever or era) then return end
 	for mapID, pos in pairs(positions) do
 		local entry = {}
 		for key, value in pairs(info) do
-			entry[key] = value
+			if key ~= "forever" and key ~= "era" then entry[key] = value end
+		end
+
+		local flavorOverride = forever and info.forever or era and info.era or nil
+		if flavorOverride ~= nil then
+			for key, value in pairs(flavorOverride) do
+				if value == false then
+					entry[key] = nil
+				else
+					entry[key] = value
+				end
+			end
 		end
 
 		entry.kind = "dungeon"
@@ -1322,15 +1336,49 @@ AddDungeon(
 AddDungeon(
 	{
 		["name"] = "Blackrock Mountain",
+		["notForever"] = true,
 		["instanceMap"] = {230, 229, 409, 469},
 		["entrance"] = "both",
 		["contains"] = {"Blackrock Depths", "Lower Blackrock Spire", "Upper Blackrock Spire", "Molten Core", "Blackwing Lair"},
+		["era"] = {
+			["instanceMap"] = {409, 469},
+			["entrance"] = "raid",
+			["contains"] = {"Molten Core", "Blackwing Lair"},
+			["minLevel"] = 60,
+		},
 		["minLevel"] = 52,
 		["maxLevel"] = 60,
 	},
 	{
 		[1427] = {0.348, 0.853},
 		[1428] = {0.294, 0.383},
+	}
+)
+
+AddDungeon(
+	{
+		["name"] = "Blackrock Depths",
+		["classicOnly"] = true,
+		["instanceMap"] = 230,
+		["minLevel"] = 52,
+		["maxLevel"] = 60,
+	},
+	{
+		[1427] = {0.27, 0.725},
+	}
+)
+
+AddDungeon(
+	{
+		["name"] = "Blackrock Spire",
+		["classicOnly"] = true,
+		["instanceMap"] = 229,
+		["contains"] = {"Lower Blackrock Spire", "Upper Blackrock Spire"},
+		["minLevel"] = 55,
+		["maxLevel"] = 60,
+	},
+	{
+		[1428] = {0.33, 0.252},
 	}
 )
 
@@ -1428,6 +1476,7 @@ AddDungeon(
 AddDungeon(
 	{
 		["name"] = "Zul'Gurub",
+		["notForever"] = true,
 		["instanceMap"] = 309,
 		["entrance"] = "raid",
 		["minLevel"] = 60,
@@ -1501,6 +1550,7 @@ AddDungeon(
 	{
 		["name"] = "Ruins of Ahn'Qiraj",
 		["foreverOnly"] = true,
+		["notForever"] = true,
 		["instanceMap"] = 509,
 		["entrance"] = "raid",
 		["minLevel"] = 60,
@@ -1515,6 +1565,7 @@ AddDungeon(
 	{
 		["name"] = "Temple of Ahn'Qiraj",
 		["foreverOnly"] = true,
+		["notForever"] = true,
 		["instanceMap"] = 531,
 		["entrance"] = "raid",
 		["minLevel"] = 60,
@@ -1528,6 +1579,7 @@ AddDungeon(
 AddDungeon(
 	{
 		["name"] = "Naxxramas",
+		["notForever"] = true,
 		["entrance"] = "raid",
 		["instanceMap"] = 533,
 		["minLevel"] = 60,
