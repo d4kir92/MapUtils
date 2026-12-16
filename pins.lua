@@ -1960,6 +1960,7 @@ end
 
 local function IsDesaturatedEntry(entry)
 	if entry.kind == "flight" then return entry.undiscovered == true or not entry.discoveryKnown end
+	if entry.kind == "darkmoonfaire" then return entry.state == "inactive" end
 
 	return entry.kind == "dungeon" and entry.entrance == "path" and entry.icon == nil and GetPathIcon() == nil
 end
@@ -2174,8 +2175,15 @@ function PinCache.IsOwnedLibraryBook(entry)
 	return entry ~= nil and entry.kind == "librarybook" and (entry.state == "bag" or entry.state == "bank")
 end
 
+function PinCache.GetEntryPinAlpha(entry)
+	if PinCache.IsOwnedLibraryBook(entry) then return 0.5 end
+	if entry ~= nil and entry.kind == "darkmoonfaire" and entry.state == "inactive" then return 0.72 end
+
+	return 1
+end
+
 function PinCache.ApplyBookBorder(pin, entry)
-	local isRinged = entry.kind == "librarybook" or entry.kind == "profession"
+	local isRinged = entry.kind == "librarybook" or entry.kind == "profession" or entry.kind == "darkmoonfaire"
 	local icon = pin.texture
 	if isRinged then
 		if pin.bookMask == nil and pin.CreateMaskTexture ~= nil and icon.AddMaskTexture ~= nil then
@@ -2227,6 +2235,8 @@ local function ApplyEntryTint(pin, entry)
 	pin.texture:SetDesaturated(IsDesaturatedEntry(entry))
 	if entry.kind == "flight" and entry.undiscovered then
 		pin.texture:SetVertexColor(0.55, 0.55, 0.55)
+	elseif entry.kind == "darkmoonfaire" and entry.state == "inactive" then
+		pin.texture:SetVertexColor(0.75, 0.75, 0.75)
 	elseif entry.kind == "flight" and entry.discoveryKnown and (entry.faction == "Neutral" or type(entry.icon) == "string" and entry.icon:lower():find("neutral", 1, true)) then
 		pin.texture:SetVertexColor(1, 0.82, 0)
 	else
@@ -2837,6 +2847,8 @@ function PinCache.AddTooltipLines(entry, mapID)
 		MapUtils:AddLibraryBookTooltip(entry)
 	elseif entry.kind == "profession" and MapUtils.AddProfessionLocationTooltip ~= nil then
 		MapUtils:AddProfessionLocationTooltip(entry, mapID)
+	elseif entry.kind == "darkmoonfaire" and MapUtils.AddDarkmoonFaireTooltip ~= nil then
+		MapUtils:AddDarkmoonFaireTooltip(entry, mapID)
 	elseif entry.kind == "crossing" then
 		GameTooltip:AddLine(entry.name, 1, 1, 1)
 		GameTooltip:AddLine(MapUtils:Trans("LID_ZONECROSSING"), 0.6, 0.6, 0.6)
@@ -2873,7 +2885,17 @@ local function OnPinEnter(pin)
 	if entry == nil then return end
 	GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
 	pin.tooltipToken = (pin.tooltipToken or 0) + 1
-	if entry.kind == nil then
+	local liveTooltip = entry.kind == nil or entry.kind == "darkmoonfaire"
+	if not liveTooltip and pin.cluster ~= nil then
+		for _, item in ipairs(pin.cluster) do
+			if item.entry ~= nil and (item.entry.kind == nil or item.entry.kind == "darkmoonfaire") then
+				liveTooltip = true
+				break
+			end
+		end
+	end
+
+	if liveTooltip then
 		local token = pin.tooltipToken
 		C_Timer.After(1, function() if pin.tooltipToken == token and pin.entry == entry and GameTooltip:IsOwned(pin) and pin:IsVisible() then OnPinEnter(pin) end end)
 	end
@@ -2925,7 +2947,7 @@ local function IsSameEntry(a, b)
 
 		return sa.pinMapID == sb.pinMapID and sa.entrance == sb.entrance and sa.x == sb.x and sa.y == sb.y
 	end
-	if a.kind == "librarybook" or a.kind == "profession" then
+	if a.kind == "librarybook" or a.kind == "profession" or a.kind == "darkmoonfaire" then
 		local sa, sb = a.source or a, b.source or b
 
 		return sa.x == sb.x and sa.y == sb.y and (a.sourceMapID == nil or b.sourceMapID == nil or a.sourceMapID == b.sourceMapID)
@@ -3221,7 +3243,7 @@ local function CrossingsEnabled()
 	return MapUtils:IsPinShownOnMap("CROSSINGWORLDMAPPINS", true)
 end
 
-local function BuildList(mapID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, convergencesOn, unfiltered, libraryBooksOn, profLocsOn)
+local function BuildList(mapID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, convergencesOn, unfiltered, libraryBooksOn, profLocsOn, darkmoonOn)
 	if mapID == nil then return nil end
 	local list = nil
 	if spiritHealersOn and MapUtils.SPIRITHEALERS[mapID] ~= nil then
@@ -3295,6 +3317,14 @@ local function BuildList(mapID, piersOn, dungeonsOn, flightsOn, meetingStonesOn,
 		end
 	end
 
+	local dmfList = darkmoonOn and MapUtils.GetDarkmoonFairePins ~= nil and MapUtils:GetDarkmoonFairePins(mapID) or nil
+	if dmfList ~= nil then
+		list = list or {}
+		for _, entry in ipairs(dmfList) do
+			tinsert(list, entry)
+		end
+	end
+
 	if not unfiltered and MapUtils.FilterUnexploredPins ~= nil then list = MapUtils:FilterUnexploredPins(mapID, list) end
 
 	return list
@@ -3362,13 +3392,14 @@ function PinCache.GetDedupeName(entry)
 	if name == nil then return false end
 	if entry.kind == "dungeon" and entry.entrance == "path" then return name .. "|path" end
 	if entry.kind == "flight" and entry.faction ~= nil then return name .. "|" .. entry.faction end
+	if entry.kind == "darkmoonfaire" and entry.siteKey ~= nil then return name .. "|" .. entry.siteKey end
 
 	return name
 end
 
-function PinCache.CollectOneMapSpacePins(space, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, profLocsOn)
+function PinCache.CollectOneMapSpacePins(space, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, profLocsOn, darkmoonOn)
 	local entries = {}
-	if not (piersOn or dungeonsOn or libraryBooksOn or flightsOn or meetingStonesOn or crossingsOn or spiritHealersOn or profLocsOn) then return entries end
+	if not (piersOn or dungeonsOn or libraryBooksOn or flightsOn or meetingStonesOn or crossingsOn or spiritHealersOn or profLocsOn or darkmoonOn) then return entries end
 	local seen = {}
 	local function GetBucket(entry, create)
 		local kind, name = entry.kind, PinCache.GetDedupeName(entry)
@@ -3409,6 +3440,7 @@ function PinCache.CollectOneMapSpacePins(space, sources, piersOn, dungeonsOn, li
 		["dungeon"] = dungeonsOn,
 		["librarybook"] = libraryBooksOn,
 		["profession"] = profLocsOn,
+		["darkmoonfaire"] = darkmoonOn,
 		["flight"] = flightsOn,
 		["meetingstone"] = meetingStonesOn,
 		["crossing"] = crossingsOn,
@@ -3417,7 +3449,7 @@ function PinCache.CollectOneMapSpacePins(space, sources, piersOn, dungeonsOn, li
 
 	for _, sourceID in ipairs(sources) do
 		local left, right, top, bottom = C_Map.GetMapRectOnMap(sourceID, space)
-		local list = left ~= nil and right > left and bottom > top and BuildList(sourceID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, false, nil, libraryBooksOn, profLocsOn)
+		local list = left ~= nil and right > left and bottom > top and BuildList(sourceID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, false, nil, libraryBooksOn, profLocsOn, darkmoonOn)
 		if list then
 			for _, entry in ipairs(list) do
 				if entry.kind == nil and piersOn or entry.kind ~= nil and enabled[entry.kind] then
@@ -3439,11 +3471,11 @@ function PinCache.CollectOneMapSpacePins(space, sources, piersOn, dungeonsOn, li
 	return entries
 end
 
-function PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hostTop, hostBottom, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, spaceEntries, profLocsOn)
+function PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hostTop, hostBottom, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, spaceEntries, profLocsOn, darkmoonOn)
 	local items = {}
-	if not (piersOn or dungeonsOn or libraryBooksOn or flightsOn or meetingStonesOn or crossingsOn or spiritHealersOn or profLocsOn) then return items end
+	if not (piersOn or dungeonsOn or libraryBooksOn or flightsOn or meetingStonesOn or crossingsOn or spiritHealersOn or profLocsOn or darkmoonOn) then return items end
 	local hostW, hostH = hostRight - hostLeft, hostBottom - hostTop
-	local own = BuildList(mapID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, false, nil, libraryBooksOn, profLocsOn)
+	local own = BuildList(mapID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, false, nil, libraryBooksOn, profLocsOn, darkmoonOn)
 	local ownByKind = nil
 	if own ~= nil and #own > 0 then
 		ownByKind = {}
@@ -3528,7 +3560,7 @@ function PinCache.AppendOneMapConvergences(mapID, staticCache)
 	return merged or staticCache.items
 end
 
-function MapUtils:GetOneMapForeignPins(mapID, piersOn, dungeonsOn, convergencesOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, profLocsOn)
+function MapUtils:GetOneMapForeignPins(mapID, piersOn, dungeonsOn, convergencesOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, profLocsOn, darkmoonOn)
 	if mapID == nil or Enum == nil or Enum.UIMapType == nil then return nil end
 	local azeroth = MapUtils:IsAzerothMap(mapID)
 	local oneMap = MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap() and MapUtils.IsZoneDetailMap ~= nil and MapUtils:IsZoneDetailMap(mapID)
@@ -3539,9 +3571,9 @@ function MapUtils:GetOneMapForeignPins(mapID, piersOn, dungeonsOn, convergencesO
 		if hostInfo == nil or hostInfo.mapType ~= Enum.UIMapType.Zone then convergencesOn = false end
 	end
 
-	if not (piersOn or dungeonsOn or convergencesOn or libraryBooksOn or flightsOn or meetingStonesOn or crossingsOn or spiritHealersOn or profLocsOn) then return nil end
+	if not (piersOn or dungeonsOn or convergencesOn or libraryBooksOn or flightsOn or meetingStonesOn or crossingsOn or spiritHealersOn or profLocsOn or darkmoonOn) then return nil end
 	local space = oneMap and MapUtils:GetZoneDetailSpace() or mapID
-	local spaceKey = format("%d:%s:%s:%s:%s:%s:%s:%s:%s:%s", space, tostring(oneMap), tostring(piersOn), tostring(dungeonsOn), tostring(libraryBooksOn), tostring(flightsOn), tostring(meetingStonesOn), tostring(crossingsOn), tostring(spiritHealersOn), tostring(profLocsOn))
+	local spaceKey = format("%d:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s", space, tostring(oneMap), tostring(piersOn), tostring(dungeonsOn), tostring(libraryBooksOn), tostring(flightsOn), tostring(meetingStonesOn), tostring(crossingsOn), tostring(spiritHealersOn), tostring(profLocsOn), tostring(darkmoonOn))
 	local staticKey = format("%d:%s", mapID, spaceKey)
 	local staticCache = MapUtils.OneMapStaticPinCache
 	if staticCache.key ~= staticKey then
@@ -3555,7 +3587,7 @@ function MapUtils:GetOneMapForeignPins(mapID, piersOn, dungeonsOn, convergencesO
 			if MapUtils.Profiler ~= nil and MapUtils.Profiler.CountCache ~= nil then MapUtils.Profiler.CountCache("OneMapSpacePinCache", false) end
 			spaceEntry = {
 				sources = sources,
-				entries = PinCache.CollectOneMapSpacePins(space, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, profLocsOn),
+				entries = PinCache.CollectOneMapSpacePins(space, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, profLocsOn, darkmoonOn),
 			}
 			spaceCache[spaceKey] = spaceEntry
 		elseif MapUtils.Profiler ~= nil and MapUtils.Profiler.CountCache ~= nil then
@@ -3563,7 +3595,7 @@ function MapUtils:GetOneMapForeignPins(mapID, piersOn, dungeonsOn, convergencesO
 		end
 
 		staticCache.key = staticKey
-		staticCache.items = PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hostTop, hostBottom, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, spaceEntry.entries, profLocsOn)
+		staticCache.items = PinCache.CollectOneMapStaticPins(mapID, space, hostLeft, hostRight, hostTop, hostBottom, sources, piersOn, dungeonsOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, spaceEntry.entries, profLocsOn, darkmoonOn)
 		staticCache.sources = sources
 		staticCache.space = space
 		staticCache.hostLeft, staticCache.hostRight, staticCache.hostTop, staticCache.hostBottom = hostLeft, hostRight, hostTop, hostBottom
@@ -3694,6 +3726,7 @@ local function UpdateWorldPins()
 	local convergencesOn = MapUtils.ConvergencePinsEnabled ~= nil and MapUtils:ConvergencePinsEnabled(true)
 	local libraryBooksOn = MapUtils.LibraryBookPinsEnabled ~= nil and MapUtils:LibraryBookPinsEnabled()
 	local profLocsOn = MapUtils.ProfessionLocationPinsEnabled ~= nil and MapUtils:ProfessionLocationPinsEnabled(false)
+	local darkmoonOn = MapUtils.DarkmoonFairePinsEnabled ~= nil and MapUtils:DarkmoonFairePinsEnabled(false)
 	local extVersion = MapUtils.GetExternalPinsVersion ~= nil and MapUtils:GetExternalPinsVersion() or 0
 	local extState = MapUtils.GetExternalWorldState ~= nil and MapUtils:GetExternalWorldState(mapID) or ""
 	if MapUtils:IsDebug() then
@@ -3702,7 +3735,7 @@ local function UpdateWorldPins()
 		convergencesOn = MapUtils:IsForever()
 	end
 	local baseLevel = GetWorldPinLevel(child)
-	local sameState = mapID == worldMapID and piersOn == worldPiers and dungeonsOn == worldDungeons and flightsOn == worldFlights and meetingStonesOn == worldMeetingStones and crossingsOn == worldCrossings and spiritHealersOn == worldSpiritHealers and convergencesOn == worldConvergences and libraryBooksOn == PinCache.worldLibraryBooks and profLocsOn == PinCache.worldProfLocs and extVersion == PinCache.worldExtVersion and extState == PinCache.worldExtState
+	local sameState = mapID == worldMapID and piersOn == worldPiers and dungeonsOn == worldDungeons and flightsOn == worldFlights and meetingStonesOn == worldMeetingStones and crossingsOn == worldCrossings and spiritHealersOn == worldSpiritHealers and convergencesOn == worldConvergences and libraryBooksOn == PinCache.worldLibraryBooks and profLocsOn == PinCache.worldProfLocs and darkmoonOn == PinCache.worldDarkmoon and extVersion == PinCache.worldExtVersion and extState == PinCache.worldExtState
 	local w, h = child:GetWidth(), child:GetHeight()
 	if scale == nil or scale <= 0 or w <= 0 or h <= 0 then return end
 	local zoneShown = PinCache.ZoneShown()
@@ -3729,6 +3762,7 @@ local function UpdateWorldPins()
 	worldConvergences = convergencesOn
 	PinCache.worldLibraryBooks = libraryBooksOn
 	PinCache.worldProfLocs = profLocsOn
+	PinCache.worldDarkmoon = darkmoonOn
 	PinCache.worldExtVersion = extVersion
 	PinCache.worldExtState = extState
 	wipe(worldPins)
@@ -3736,11 +3770,11 @@ local function UpdateWorldPins()
 		worldPinPool:ReleaseAll()
 		wipe(PinCache.worldByItem)
 		local list = {}
-		for _, entry in ipairs(BuildList(mapID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, convergencesOn, nil, libraryBooksOn, profLocsOn) or {}) do
+		for _, entry in ipairs(BuildList(mapID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, convergencesOn, nil, libraryBooksOn, profLocsOn, darkmoonOn) or {}) do
 			tinsert(list, {entry = entry, mapID = mapID, x = entry.x, y = entry.y})
 		end
 
-		for _, item in ipairs(MapUtils:GetOneMapForeignPins(mapID, piersOn, dungeonsOn, convergencesOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, profLocsOn) or {}) do
+		for _, item in ipairs(MapUtils:GetOneMapForeignPins(mapID, piersOn, dungeonsOn, convergencesOn, libraryBooksOn, flightsOn, meetingStonesOn, crossingsOn, spiritHealersOn, profLocsOn, darkmoonOn) or {}) do
 			tinsert(list, {entry = item.entry, mapID = item.mapID, x = item.x, y = item.y})
 		end
 
@@ -3832,10 +3866,10 @@ local function UpdateWorldPins()
 		if acquired then
 			ApplyIcon(pin, GetEntryIcon(entry))
 			ApplyEntryTint(pin, entry)
-			pin:SetAlpha(MapUtils:GetDebugPinAlpha(entry) * (PinCache.IsOwnedLibraryBook(entry) and 0.5 or 1))
-		elseif entry.kind == "librarybook" or entry.kind == "profession" then
+			pin:SetAlpha(MapUtils:GetDebugPinAlpha(entry) * PinCache.GetEntryPinAlpha(entry))
+		elseif entry.kind == "librarybook" or entry.kind == "profession" or entry.kind == "darkmoonfaire" then
 			PinCache.ApplyBookBorder(pin, entry)
-			pin:SetAlpha(MapUtils:GetDebugPinAlpha(entry) * (PinCache.IsOwnedLibraryBook(entry) and 0.5 or 1))
+			pin:SetAlpha(MapUtils:GetDebugPinAlpha(entry) * PinCache.GetEntryPinAlpha(entry))
 		end
 		local factor = sizeFactors[entry.kind or ""] or MapUtils:GetPinKindSizeFactor(entry.kind)
 		local pinSize
@@ -3965,11 +3999,13 @@ local function GetMinimapList(mapID, piersOn, dungeonsOn, flightsOn, meetingSton
 	local convergencesOn = MapUtils.ConvergencePinsEnabled ~= nil and MapUtils:ConvergencePinsEnabled(false)
 	local libraryBooksOn = MapUtils.LibraryBookPinsEnabled ~= nil and MapUtils:LibraryBookPinsEnabled(true)
 	local profLocsOn = MapUtils.ProfessionLocationPinsEnabled ~= nil and MapUtils:ProfessionLocationPinsEnabled(true)
+	local darkmoonOn = MapUtils.DarkmoonFairePinsEnabled ~= nil and MapUtils:DarkmoonFairePinsEnabled(true)
 	local extVersion = MapUtils.GetExternalPinsVersion ~= nil and MapUtils:GetExternalPinsVersion() or 0
 	local extState = MapUtils.GetExternalMinimapState ~= nil and MapUtils:GetExternalMinimapState() or ""
-	if mapID == minimapMapID and piersOn == minimapPiers and dungeonsOn == minimapDungeons and flightsOn == minimapFlights and meetingStonesOn == minimapMeetingStones and spiritHealersOn == minimapSpiritHealers and convergencesOn == minimapConvergences and libraryBooksOn == PinCache.minimapLibraryBooks and profLocsOn == PinCache.minimapProfLocs and extVersion == PinCache.minimapExtVersion and extState == PinCache.minimapExtState then return minimapList end
+	if mapID == minimapMapID and piersOn == minimapPiers and dungeonsOn == minimapDungeons and flightsOn == minimapFlights and meetingStonesOn == minimapMeetingStones and spiritHealersOn == minimapSpiritHealers and convergencesOn == minimapConvergences and libraryBooksOn == PinCache.minimapLibraryBooks and profLocsOn == PinCache.minimapProfLocs and darkmoonOn == PinCache.minimapDarkmoon and extVersion == PinCache.minimapExtVersion and extState == PinCache.minimapExtState then return minimapList end
 	PinCache.minimapLibraryBooks = libraryBooksOn
 	PinCache.minimapProfLocs = profLocsOn
+	PinCache.minimapDarkmoon = darkmoonOn
 	PinCache.minimapExtVersion = extVersion
 	PinCache.minimapExtState = extState
 	minimapMapID = mapID
@@ -3979,7 +4015,7 @@ local function GetMinimapList(mapID, piersOn, dungeonsOn, flightsOn, meetingSton
 	minimapMeetingStones = meetingStonesOn
 	minimapSpiritHealers = spiritHealersOn
 	minimapConvergences = convergencesOn
-	minimapList = BuildList(mapID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, false, spiritHealersOn, convergencesOn, nil, libraryBooksOn, profLocsOn)
+	minimapList = BuildList(mapID, piersOn, dungeonsOn, flightsOn, meetingStonesOn, false, spiritHealersOn, convergencesOn, nil, libraryBooksOn, profLocsOn, darkmoonOn)
 	for _, item in ipairs(PinCache.GetParentPins(mapID, dungeonsOn, false) or {}) do
 		minimapList = minimapList or {}
 		tinsert(minimapList, item.entry)
@@ -4059,7 +4095,7 @@ local function UpdateMinimapPins()
 			pin.entry = entry
 			ApplyIcon(pin, GetEntryIcon(entry))
 			ApplyEntryTint(pin, entry)
-			pin:SetAlpha(PinCache.IsOwnedLibraryBook(entry) and 0.5 or 1)
+			pin:SetAlpha(PinCache.GetEntryPinAlpha(entry))
 			local minimapSize = ICON_SIZE * (pin.icon == TRANSPORT_ICONS["ship"] and SHIP_ICON_SCALE or 1) * MapUtils:GetPinKindMinimapSizeFactor(entry.kind)
 			pin:SetSize(minimapSize, minimapSize)
 			LayoutPinIcon(pin, minimapSize * GetEntryIconScale(entry), 0, 0)
@@ -4322,10 +4358,12 @@ function MapUtils:RefreshPins()
 	minimapList = nil
 	PinCache.worldLibraryBooks = nil
 	PinCache.worldProfLocs = nil
+	PinCache.worldDarkmoon = nil
 	PinCache.worldExtVersion = nil
 	PinCache.worldExtState = nil
 	PinCache.minimapLibraryBooks = nil
 	PinCache.minimapProfLocs = nil
+	PinCache.minimapDarkmoon = nil
 	PinCache.minimapExtVersion = nil
 	PinCache.minimapExtState = nil
 	if worldPinPool ~= nil then worldPinPool:ReleaseAll() end

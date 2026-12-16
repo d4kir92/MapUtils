@@ -111,6 +111,14 @@ local Toggles = {
 			available = function() return MapUtils.ProfessionLocationPinsAvailable ~= nil and MapUtils:ProfessionLocationPinsAvailable() end
 		},
 		{
+			key = "DARKMOONWORLDMAPPINS",
+			label = "LID_DARKMOONFAIRE",
+			default = true,
+			refresh = "RefreshDarkmoonFaire",
+			file = "Interface\\Icons\\INV_Misc_Ticket_Darkmoon_01",
+			available = function() return MapUtils.RefreshDarkmoonFaire ~= nil end
+		},
+		{
 			key = "FLIGHTWORLDMAPPINS",
 			label = "LID_FLIGHTPOINTS",
 			default = true,

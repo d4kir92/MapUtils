@@ -65,6 +65,7 @@ pins.lua
 transports.lua
 areapois.lua
 professionlocations.lua
+darkmoonfaire.lua
 discovery.lua
 gathernodes.lua
 questturnins.lua

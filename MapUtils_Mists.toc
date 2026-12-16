@@ -67,6 +67,7 @@ comm.lua
 pins.lua
 transports.lua
 professionlocations.lua
+darkmoonfaire.lua
 discovery.lua
 gathernodes.lua
 questturnins.lua

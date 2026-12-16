@@ -71,6 +71,7 @@ convergences.lua
 data\forever\librarybooks.lua
 librarybooks.lua
 professionlocations.lua
+darkmoonfaire.lua
 discovery.lua
 gathernodes.lua
 questturnins.lua

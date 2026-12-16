@@ -18,6 +18,7 @@ local PinVisibility = {
 		["convergence"] = "CONVERGENCEWORLDMAPPINS",
 		["librarybook"] = "LIBRARYBOOKWORLDMAPPINS",
 		["profession"] = "PROFESSIONWORLDMAPPINS",
+		["darkmoonfaire"] = "DARKMOONWORLDMAPPINS",
 	},
 	pierKey = "WORLDMAPPINS",
 	sizeDefaults = {
@@ -45,6 +46,7 @@ local PinVisibility = {
 		["CAPITALPOIS"] = false,
 		["LIBRARYBOOKWORLDMAPPINS"] = false,
 		["PROFESSIONWORLDMAPPINS"] = true,
+		["DARKMOONWORLDMAPPINS"] = true,
 	},
 	parentModules = {
 		["PIERS"] = "MAPICONS",
@@ -58,6 +60,7 @@ local PinVisibility = {
 		["AREAPOIS"] = "MAPICONS",
 		["LIBRARYBOOKS"] = "MAPICONS",
 		["PROFESSIONLOCATIONS"] = "MAPICONS",
+		["DARKMOONFAIRE"] = "MAPICONS",
 		["QUESTS"] = "MAPICONS",
 	},
 	moduleKeys = {
@@ -71,6 +74,7 @@ local PinVisibility = {
 		["CONVERGENCEWORLDMAPPINS"] = "CONVERGENCES",
 		["LIBRARYBOOKWORLDMAPPINS"] = "LIBRARYBOOKS",
 		["PROFESSIONWORLDMAPPINS"] = "PROFESSIONLOCATIONS",
+		["DARKMOONWORLDMAPPINS"] = "DARKMOONFAIRE",
 		["TOWNPOIS"] = "AREAPOIS",
 		["CAPITALPOIS"] = "AREAPOIS",
 		["QUESTGIVERWORLDMAPPINS"] = "QUESTS",

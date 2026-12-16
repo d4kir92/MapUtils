@@ -65,6 +65,7 @@ Preset.LIST = {
 			["COMMUNITYMEMBERPINS"] = false,
 			["LIBRARYBOOKWORLDMAPPINS"] = false,
 			["PROFESSIONWORLDMAPPINS"] = false,
+			["DARKMOONWORLDMAPPINS"] = false,
 			["CONVERGENCEWORLDMAPPINS"] = false
 		},
 		["pinAzeroth"] = {
@@ -106,6 +107,7 @@ Preset.LIST = {
 			["COMMUNITYMEMBERPINS"] = true,
 			["LIBRARYBOOKWORLDMAPPINS"] = true,
 			["PROFESSIONWORLDMAPPINS"] = true,
+			["DARKMOONWORLDMAPPINS"] = true,
 			["CONVERGENCEWORLDMAPPINS"] = true,
 			["VESSELWORLDMAPPINS"] = false,
 			["CROSSINGWORLDMAPPINS"] = false,
@@ -154,6 +156,7 @@ Preset.LIST = {
 			["COMMUNITYMEMBERPINS"] = true,
 			["LIBRARYBOOKWORLDMAPPINS"] = true,
 			["PROFESSIONWORLDMAPPINS"] = true,
+			["DARKMOONWORLDMAPPINS"] = true,
 			["CONVERGENCEWORLDMAPPINS"] = true
 		},
 		["pinAzeroth"] = {
@@ -245,6 +248,7 @@ function MapUtils:SetModuleEnabled(key, enabled)
 			if MapUtils.RefreshAreaPOIs then MapUtils:RefreshAreaPOIs() end
 			if MapUtils.RefreshLibraryBooks then MapUtils:RefreshLibraryBooks() end
 			if MapUtils.RefreshProfessionLocations then MapUtils:RefreshProfessionLocations() end
+			if MapUtils.RefreshDarkmoonFaire then MapUtils:RefreshDarkmoonFaire() end
 			if MapUtils.RefreshGatherNodes then MapUtils:RefreshGatherNodes() end
 			if MapUtils.RefreshQuestGivers then MapUtils:RefreshQuestGivers() end
 			if MapUtils.RefreshQuestTurnIns then MapUtils:RefreshQuestTurnIns() end
@@ -1508,6 +1512,9 @@ function MapUtils:InitSetting()
 	if MapUtils.RefreshProfessionLocations ~= nil then
 		tinsert(iconModules, MakeModuleEntry("PROFESSIONLOCATIONS", "LID_PROFESSIONLOCATIONS", "LID_SUBPROFESSIONLOCATIONSDESC", "Interface\\Icons\\Spell_Nature_MoonGlow"))
 	end
+	if MapUtils.RefreshDarkmoonFaire ~= nil then
+		tinsert(iconModules, MakeModuleEntry("DARKMOONFAIRE", "LID_DARKMOONFAIRE", "LID_SUBDARKMOONFAIREDESC", "Interface\\Icons\\INV_Misc_Ticket_Darkmoon_01"))
+	end
 	if MapUtils:IsForever() or MapUtils.RefreshQuestTurnIns or MapUtils.RefreshQuestGivers or MapUtils.HasQuestItemTooltip then
 		tinsert(iconModules, MakeModuleEntry("QUESTS", "LID_QUESTS", "LID_MODQUESTSDESC", "Interface\\GossipFrame\\AvailableQuestIcon"))
 	end
@@ -1599,6 +1606,14 @@ function MapUtils:InitSetting()
 		AddCheckbox("PROFESSIONMINIMAPPINS", true, refreshProf, "LID_MINIMAPPINS", "2026-12-12")
 		AddPinMinimapSize("PROFESSIONWORLDMAPPINS", "PROFESSIONMINIMAPPINS", refreshProf)
 		AddExploreCheckbox("PROFESSION")
+	end
+
+	if MapUtils.RefreshDarkmoonFaire ~= nil then
+		local refreshDmf = function() MapUtils:RefreshDarkmoonFaire() end
+		AddCategory("DARKMOONFAIRE", 2, nil, "2026-12-16", "LID_SUBDARKMOONFAIREDESC", MakeModuleToggle("DARKMOONFAIRE"), true)
+		AddTooltip(AddPinCategory("DARKMOONWORLDMAPPINS", refreshDmf, "LID_DARKMOONWORLDMAPPINS", "2026-12-16"), "LID_DARKMOONWORLDMAPPINS", "LID_DARKMOONWORLDMAPPINSDESC")
+		AddCheckbox("DARKMOONMINIMAPPINS", true, refreshDmf, "LID_MINIMAPPINS", "2026-12-16")
+		AddPinMinimapSize("DARKMOONWORLDMAPPINS", "DARKMOONMINIMAPPINS", refreshDmf)
 	end
 
 	if MapUtils:IsForever() or MapUtils.RefreshQuestTurnIns or MapUtils.RefreshQuestGivers or MapUtils.HasQuestItemTooltip then
