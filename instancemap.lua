@@ -116,6 +116,142 @@ local function GetLevelLabel(levels, level)
 	return MapUtils:TransName(level.name)
 end
 
+local activeInstanceName
+local fdjSavedStrata
+local fdjJournalHooked
+local fdjOpenToken = 0
+
+local function GetFDJ()
+	local ac = _G["AzerothCompendiumAPI"]
+	if type(ac) == "table" and ac.ShowBossLoot ~= nil then return nil end
+	local fdj = _G["ForeverDungeonJournal_NS"]
+	local journal = _G["ForeverDungeonJournalFrame"]
+	if type(fdj) ~= "table" or type(fdj.DB) ~= "table" or type(fdj.OpenBossPage) ~= "function" or journal == nil then return nil end
+	return fdj, journal
+end
+
+local function NormalizeFDJText(text)
+	if type(text) ~= "string" or text == "" then return "" end
+	local clean = strlower(text)
+	clean = gsub(clean, "^the%s+", "")
+	clean = gsub(clean, "%sthe%s+", " ")
+	clean = gsub(clean, "[^%w]+", "")
+	return clean
+end
+
+local function InstanceMatchesFDJ(instanceName, dungeonName)
+	local instKey = NormalizeFDJText(instanceName)
+	local fdjKey = NormalizeFDJText(dungeonName)
+	if instKey == "" or fdjKey == "" then return false end
+	if instKey == fdjKey then return true end
+	return strfind(fdjKey, instKey, 1, true) ~= nil or strfind(instKey, fdjKey, 1, true) ~= nil
+end
+
+local function MatchesBossPart(fdjBossName, targetKey)
+	if type(fdjBossName) ~= "string" or targetKey == "" then return false end
+	local replaced = gsub(gsub(fdjBossName, "%s+[Aa][Nn][Dd]%s+", "|"), "[&/]", "|")
+	if not strfind(replaced, "|", 1, true) then return false end
+	for part in gmatch(replaced, "[^|]+") do
+		if NormalizeFDJText(part) == targetKey then return true end
+	end
+	return false
+end
+
+local function MatchesBossExact(boss, fullKey, baseKey, angleKey, allowAngle)
+	local bossKey = NormalizeFDJText(boss.name)
+	if bossKey ~= "" and (bossKey == fullKey or bossKey == baseKey or (allowAngle and angleKey ~= "" and bossKey == angleKey)) then return true end
+	if type(boss.aliases) == "table" then
+		for _, alias in ipairs(boss.aliases) do
+			local aliasKey = NormalizeFDJText(alias)
+			if aliasKey ~= "" and (aliasKey == fullKey or aliasKey == baseKey or (allowAngle and angleKey ~= "" and aliasKey == angleKey)) then return true end
+		end
+	end
+	return false
+end
+
+local function ScoreFDJBoss(boss, sameInst, npcID, fullKey, baseKey, angleKey)
+	if type(boss) ~= "table" then return 0 end
+	if npcID ~= nil and tonumber(boss.npcID) == npcID then return sameInst and 6 or 5 end
+	if fullKey == "" and baseKey == "" then return 0 end
+	if sameInst and MatchesBossExact(boss, fullKey, baseKey, angleKey, true) then return 4 end
+	if sameInst and baseKey ~= "" and MatchesBossPart(boss.name, baseKey) then return 3 end
+	if MatchesBossExact(boss, fullKey, baseKey, "", false) then return 2 end
+	if baseKey ~= "" and MatchesBossPart(boss.name, baseKey) then return 1 end
+	if sameInst and #baseKey >= 4 then
+		local bossKey = NormalizeFDJText(boss.name)
+		if strsub(bossKey, 1, #baseKey) == baseKey then return 1 end
+	end
+	return 0
+end
+
+local function ResolveFDJBoss(instanceName, row)
+	local fdj = GetFDJ()
+	if fdj == nil or type(row) ~= "table" then return nil end
+	local npcID = tonumber(row[4])
+	local bossName = type(row[5]) == "string" and row[5] or nil
+	local fullKey = NormalizeFDJText(bossName)
+	local baseText = bossName ~= nil and gsub(gsub(bossName, "%s*<[^>]*>%s*", " "), ",.*$", "") or nil
+	local baseKey = NormalizeFDJText(baseText)
+	local angleKey = NormalizeFDJText(bossName ~= nil and strmatch(bossName, "<([^>]+)>") or nil)
+	local bestScore = 0
+	local bestDungeon, bestIndex
+	local bestCount = 0
+	for dungeonName, data in pairs(fdj.DB) do
+		if type(dungeonName) == "string" and type(data) == "table" and type(data.bosses) == "table" then
+			local sameInst = InstanceMatchesFDJ(instanceName, dungeonName)
+			for idx, boss in ipairs(data.bosses) do
+				local score = ScoreFDJBoss(boss, sameInst, npcID, fullKey, baseKey, angleKey)
+				if score > bestScore then
+					bestScore = score
+					bestDungeon = dungeonName
+					bestIndex = idx
+					bestCount = 1
+				elseif score == bestScore and score > 0 then
+					bestCount = bestCount + 1
+				end
+			end
+		end
+	end
+	if bestScore == 0 then return nil end
+	if bestScore <= 2 and bestCount > 1 then return nil end
+	return bestDungeon, bestIndex
+end
+
+local function OpenBossInFDJ(level, row)
+	local fdj, journal = GetFDJ()
+	if fdj == nil then return false end
+	local dungeonName, bossIndex = ResolveFDJBoss(level ~= nil and level.instance or activeInstanceName, row)
+	if dungeonName == nil or bossIndex == nil then return false end
+	if not fdjJournalHooked and journal.HookScript ~= nil then
+		fdjJournalHooked = true
+		journal:HookScript("OnHide", function(self)
+			if fdjSavedStrata ~= nil then
+				local prev = fdjSavedStrata
+				fdjSavedStrata = nil
+				pcall(self.SetFrameStrata, self, prev)
+			end
+		end)
+	end
+	if WorldMapFrame ~= nil and WorldMapFrame:IsShown() and WorldMapFrame.GetFrameStrata ~= nil and WorldMapFrame:GetFrameStrata() == "FULLSCREEN" and journal.GetFrameStrata ~= nil and journal.SetFrameStrata ~= nil then
+		local cur = journal:GetFrameStrata()
+		if cur ~= "FULLSCREEN_DIALOG" and cur ~= "TOOLTIP" then
+			fdjSavedStrata = fdjSavedStrata or cur
+			pcall(journal.SetFrameStrata, journal, "FULLSCREEN_DIALOG")
+		end
+	end
+	if not journal:IsShown() then pcall(journal.Show, journal) end
+	if journal.Raise ~= nil then pcall(journal.Raise, journal) end
+	pcall(fdj.OpenBossPage, dungeonName, bossIndex)
+	fdjOpenToken = fdjOpenToken + 1
+	local token = fdjOpenToken
+	if C_Timer ~= nil and C_Timer.After ~= nil then
+		C_Timer.After(0, function()
+			if token == fdjOpenToken and journal:IsShown() then pcall(fdj.OpenBossPage, dungeonName, bossIndex) end
+		end)
+	end
+	return true
+end
+
 local CreateInstancePins = MapUtils.CreateInstancePins
 function MapUtils:CreateInstancePins(parent, options)
 	local onEnter = options.onEnter
@@ -178,6 +314,7 @@ local instanceMap = MapUtils:CreateInstanceMap(
 		["getLevelToWidgetConfirm"] = function() return MapUtils:Trans("LID_MAPLEVELSTOWIDGETCONFIRM") end,
 		["getPins"] = function(info)
 			MapUtils.activeInstanceArtKey = info ~= nil and info.key or nil
+			activeInstanceName = info ~= nil and info.instance or nil
 			return MapUtils:GetDebugInstancePins(info)
 		end,
 		["onCanvasClick"] = function(info, u, v, button)
@@ -192,6 +329,11 @@ local instanceMap = MapUtils:CreateInstanceMap(
 			if MapUtils.OnDebugPatrolPointClick ~= nil then MapUtils:OnDebugPatrolPointClick(index, button, entry) end
 		end,
 		["getBossName"] = function(row) return MapUtils:TransName(row[5]) end,
+		["getBossHint"] = function(row)
+			if ResolveFDJBoss(activeInstanceName, row) == nil then return nil end
+			return format("|cffffd100%s|r  %s", MapUtils:Trans("LID_LEFTCLICK"), MapUtils:Trans("LID_OPENINDUNGEONJOURNAL"))
+		end,
+		["onBossClick"] = function(level, row) OpenBossInFDJ(level, row) end,
 		["getLevelHint"] = function() return format("|cffffd100%s|r  %s", MapUtils:Trans("LID_LEFTCLICK"), MapUtils:Trans("LID_SHOWDESTMAP")) end,
 		["getCredit"] = function(level) return level.source and format(MapUtils:Trans("LID_MAPSOURCE"), level.source) or nil end,
 		["getEntranceText"] = function(row) return MapUtils:Trans(row[4] == "raid" and "LID_RAIDENTRANCE" or "LID_DUNGEONENTRANCE") end,
