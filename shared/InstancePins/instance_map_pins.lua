@@ -489,6 +489,10 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.565, 0.310, 9017},
         {"boss", 0.613, 0.242, 9056},
         {"boss", 0.514, 0.635, 9031},
+        {"questend", 0.512, 0.860, 3981},
+        {"questend", 0.512, 0.860, 3982},
+        {"queststart", 0.513, 0.860, 3982},
+        {"queststart", 0.513, 0.860, 4001},
     },
     [250] = { -- Blackrock Spire - Tazz'Alor
         {"entrance", 0.050, 0.080},
@@ -638,7 +642,12 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.931, 0.103, 8929},
         {"boss", 0.468, 0.597, 9537},
         {"boss", 0.505, 0.354, 8923},
-        {"queststart", 0.050, 0.300, 82062},
+        {"item", 0.615, 0.690, 11309},
+        {"questend", 0.546, 0.957, 3801},
+        {"questend", 0.546, 0.957, 3802},
+        {"questend", 0.511, 0.610, 4201},
+        {"queststart", 0.511, 0.610, 4201},
+        {"queststart", 0.560, 0.779, 82062},
     },
     [251] = { -- Blackrock Spire - Skitterweb Tunnels
         {"boss", 0.544, 0.750, 10376}, -- Crystal Fang
