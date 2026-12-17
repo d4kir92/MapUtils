@@ -1891,8 +1891,34 @@ function SmoothZoom.IsCanvasLayerPin(pin)
 	return true
 end
 
+SmoothZoom.hookedPins = setmetatable({}, {__mode = "k"})
+
+function SmoothZoom.HookPinScale(pin, isExternal)
+	if not SmoothZoom.taintFree or pin == nil or pin.SetScale == nil or SmoothZoom.hookedPins[pin] then return end
+	if pin.IsForbidden ~= nil and pin:IsForbidden() then return end
+	SmoothZoom.hookedPins[pin] = true
+	hooksecurefunc(pin, "SetScale", function(self)
+		if SmoothZoom.rescalingPin then return end
+		local container = WheelZoom.container
+		local view = SmoothZoom.GetActiveView(container)
+		if view == nil then return end
+		if InCombatLockdown() and self.IsProtected ~= nil and self:IsProtected() then return end
+		if type(self.startScale) ~= "number" or type(self.endScale) ~= "number" or self.insetIndex ~= nil then return end
+		if isExternal then
+			SmoothZoom.RescaleSingleExternalPin(container, self, view.scale)
+		else
+			SmoothZoom.RescaleSingleBlizzardPin(container, self, view.scale)
+		end
+	end)
+end
+
 function SmoothZoom.RescaleCanvasLayerPin(pin, container, canvas, scale, zoomPercent, globalPinScale)
-	if math.abs((pin:GetScale() or 1) - 1) > 0.0005 then pin:SetScale(1) end
+	if math.abs((pin:GetScale() or 1) - 1) > 0.0005 then
+		SmoothZoom.rescalingPin = true
+		pin:SetScale(1)
+		SmoothZoom.rescalingPin = false
+	end
+
 	SmoothZoom.layerProxyScroll.zoomLevels = container ~= nil and container.zoomLevels or nil
 	SmoothZoom.layerProxyCanvas = canvas
 	SmoothZoom.layerProxyScale = scale
@@ -1902,10 +1928,13 @@ function SmoothZoom.RescaleCanvasLayerPin(pin, container, canvas, scale, zoomPer
 end
 
 function SmoothZoom.RescalePin(pin, canvas, canvasW, canvasH, scale, zoomPercent, globalPinScale)
+	SmoothZoom.HookPinScale(pin)
 	local pinScale = (1 / scale) * Lerp(pin.startScale, pin.endScale, Clamp((pin.scaleFactor or 1) * zoomPercent, 0, 1))
 	if not (pin.IsIgnoringGlobalPinScale ~= nil and pin:IsIgnoringGlobalPinScale()) then pinScale = pinScale * globalPinScale end
 	if pinScale <= 0 or math.abs((pin:GetScale() or 0) - pinScale) <= 0.0005 then return end
+	SmoothZoom.rescalingPin = true
 	pin:SetScale(pinScale)
+	SmoothZoom.rescalingPin = false
 	if pin.normalizedX == nil or pin.normalizedY == nil then return end
 	local px, py = pin.normalizedX, pin.normalizedY
 	if pin.GetNudgeVector ~= nil then
@@ -2080,6 +2109,17 @@ function SmoothZoom.InstallUnitPinGuard(container)
 				end
 			end)
 		end
+
+		if frame.AcquirePin ~= nil then
+			hooksecurefunc(frame, "AcquirePin", function(_, pinTemplate)
+				if SmoothZoom.rescalingCanvasPins or pinTemplate == nil or frame.pinPools == nil then return end
+				local pool = frame.pinPools[pinTemplate]
+				if pool == nil or pool.EnumerateActive == nil then return end
+				local view = SmoothZoom.GetActiveView(container)
+				if view == nil then return end
+				SmoothZoom.RescalePinPool(container, pool, view.scale)
+			end)
+		end
 	end
 	if frame.OnCanvasScaleChanged ~= nil then
 		hooksecurefunc(frame, "OnCanvasScaleChanged", function()
@@ -2248,10 +2288,13 @@ function SmoothZoom.RescaleExternalPin(pin, parent, parentW, parentH, scale, zoo
 		return
 	end
 
+	SmoothZoom.HookPinScale(pin, true)
 	local pinScale = (1 / scale) * Lerp(pin.startScale, pin.endScale, Clamp((pin.scaleFactor or 1) * zoomPercent, 0, 1))
 	if pin.IsIgnoringGlobalPinScale ~= nil and not pin:IsIgnoringGlobalPinScale() then pinScale = pinScale * globalPinScale end
 	if pinScale <= 0 or math.abs((pin:GetScale() or 0) - pinScale) <= 0.0005 then return end
+	SmoothZoom.rescalingPin = true
 	pin:SetScale(pinScale)
+	SmoothZoom.rescalingPin = false
 	local px, py = pin.normalizedX, pin.normalizedY
 	if px == nil or py == nil then px, py = pin.x, pin.y end
 	if type(px) ~= "number" or type(py) ~= "number" then return end
@@ -2355,6 +2398,45 @@ function SmoothZoom.RescaleBlizzardPins(container, scale)
 	end
 
 	SmoothZoom.RescaleExternalPins(canvas, canvasW, canvasH, scale, zoomPercent, globalPinScale, inCombat, container)
+end
+
+function SmoothZoom.RescalePinPool(container, pool, scale)
+	if frame == nil or container == nil or pool == nil or pool.EnumerateActive == nil or scale == nil or scale <= 0 then return end
+	local canvas = container.Child
+	if canvas == nil then return end
+	local canvasW, canvasH = canvas:GetSize()
+	if canvasW == nil or canvasW <= 0 or canvasH == nil or canvasH <= 0 then return end
+	local minScale = container.GetScaleForMinZoom and container:GetScaleForMinZoom() or scale
+	local maxScale = container.GetScaleForMaxZoom and container:GetScaleForMaxZoom() or scale
+	local zoomPercent = maxScale > minScale and Clamp((scale - minScale) / (maxScale - minScale), 0, 1) or 0
+	local globalPinScale = frame.GetGlobalPinScale and frame:GetGlobalPinScale() or 1
+	local inCombat = InCombatLockdown()
+	for pin in pool:EnumerateActive() do
+		if pin.SetPinSize ~= nil then
+			SmoothZoom.RescaleUnitPin(pin, scale)
+		elseif (not inCombat or pin.IsProtected == nil or not pin:IsProtected()) and pin.startScale ~= nil and pin.endScale ~= nil and pin.insetIndex == nil then
+			if SmoothZoom.IsCanvasLayerPin(pin) then
+				SmoothZoom.RescaleCanvasLayerPin(pin, container, canvas, scale, zoomPercent, globalPinScale)
+			else
+				SmoothZoom.RescalePin(pin, canvas, canvasW, canvasH, scale, zoomPercent, globalPinScale)
+			end
+		end
+	end
+end
+
+function SmoothZoom.RescaleSingleExternalPin(container, pin, scale)
+	if frame == nil or container == nil or pin == nil or scale == nil or scale <= 0 then return end
+	local parent = pin.GetParent ~= nil and pin:GetParent() or container.Child
+	if parent == nil then return end
+	local parentW, parentH = parent:GetSize()
+	if parentW == nil or parentW <= 0 or parentH == nil or parentH <= 0 then return end
+	if InCombatLockdown() and pin.IsProtected ~= nil and pin:IsProtected() then return end
+	if type(pin.startScale) ~= "number" or type(pin.endScale) ~= "number" or pin.insetIndex ~= nil then return end
+	local minScale = container.GetScaleForMinZoom and container:GetScaleForMinZoom() or scale
+	local maxScale = container.GetScaleForMaxZoom and container:GetScaleForMaxZoom() or scale
+	local zoomPercent = maxScale > minScale and Clamp((scale - minScale) / (maxScale - minScale), 0, 1) or 0
+	local globalPinScale = frame.GetGlobalPinScale and frame:GetGlobalPinScale() or 1
+	SmoothZoom.RescaleExternalPin(pin, parent, parentW, parentH, scale, zoomPercent, globalPinScale, container)
 end
 
 function SmoothZoom.RescaleSingleBlizzardPin(container, pin, scale)
