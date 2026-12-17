@@ -565,6 +565,55 @@ end
 QG.spotPool = QG.spotPool or {}
 QG.sourceGivers = QG.sourceGivers or {}
 
+function QG.HasExclusiveLink(quest, otherID)
+	local excl = quest and quest[11]
+	if excl == nil then return false end
+	for i = 1, #excl do
+		if excl[i] == otherID then return true end
+	end
+
+	return false
+end
+
+function QG.AreMutuallyExclusiveVariants(idA, qA, idB, qB)
+	if qA == nil or qB == nil or qA[3] == nil or qA[3] ~= qB[3] then return false end
+
+	return QG.HasExclusiveLink(qA, idB) and QG.HasExclusiveLink(qB, idA)
+end
+
+function QG.PreferQuestVariant(idA, qA, idB, qB)
+	local scoreA = (qA[9] ~= nil or qA[10] ~= nil) and 2 or 0
+	local scoreB = (qB[9] ~= nil or qB[10] ~= nil) and 2 or 0
+	if qA[14] ~= nil or qA[15] ~= nil then scoreA = scoreA + 1 end
+	if qB[14] ~= nil or qB[15] ~= nil then scoreB = scoreB + 1 end
+	if scoreA ~= scoreB then return scoreA > scoreB end
+
+	return idA < idB
+end
+
+function QG.DedupeExclusiveQuests(list)
+	if list == nil or #list <= 1 then return list end
+	local kept = {}
+	for i = 1, #list do
+		local id = list[i]
+		local quest = INFO[id]
+		local replaced = false
+		for k = 1, #kept do
+			local prevID = kept[k]
+			local prevQuest = INFO[prevID]
+			if QG.AreMutuallyExclusiveVariants(id, quest, prevID, prevQuest) then
+				if QG.PreferQuestVariant(id, quest, prevID, prevQuest) then kept[k] = id end
+				replaced = true
+				break
+			end
+		end
+
+		if not replaced then kept[#kept + 1] = id end
+	end
+
+	return kept
+end
+
 function QG.BuildSourceGivers(sourceID, available, showStarts, showEnds)
 	local active = {}
 	for _, giver in ipairs(GIVERS[sourceID]) do
@@ -587,6 +636,8 @@ function QG.BuildSourceGivers(sourceID, available, showStarts, showEnds)
 					quests[#quests + 1] = questID
 				end
 			end
+
+			if quests and #quests > 1 then quests = QG.DedupeExclusiveQuests(quests) end
 		end
 
 		local turnins = showEnds and giver[5] ~= nil and QG.GetTurnIns(giver) or nil
@@ -2695,6 +2746,7 @@ function QG.CollectUnitQuests(npcID)
 		if quest ~= nil and QG.IsNpcQuestAvailable(questID, quest, entry.side) then tinsert(available, questID) end
 	end
 
+	if #available > 1 then available = QG.DedupeExclusiveQuests(available) end
 	if #readyTurnins == 0 and #activeTurnins == 0 and #available == 0 then return nil, nil, nil end
 	if #readyTurnins > 1 then table.sort(readyTurnins, QG.SortUnitQuests) end
 	if #activeTurnins > 1 then table.sort(activeTurnins, QG.SortUnitQuests) end
