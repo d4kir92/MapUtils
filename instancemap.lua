@@ -31,6 +31,11 @@ if type(compendium) == "table" and compendium.ShowInstanceMap ~= nil then
 		if compendium.RefreshInstanceMap ~= nil then compendium.RefreshInstanceMap() end
 	end
 
+	function MapUtils:GetInstanceMapMenuEntries()
+		if compendium.GetInstanceMapMenuEntries ~= nil then return compendium.GetInstanceMapMenuEntries() end
+		return nil
+	end
+
 	if compendium.SetInstanceMapDebugHook ~= nil then
 		local function ResolveArtKey(info)
 			if info == nil then return nil end
@@ -160,6 +165,9 @@ local instanceMap = MapUtils:CreateInstanceMap(
 		["setLevelPanelCollapsed"] = function(collapsed) MapUtils:SetMapOption("INSTANCEMAPLEVELCOLLAPSED", collapsed) end,
 		["getToolbarPos"] = function() return MapUtils:GetConfig("INSTANCEMAPTOOLBARPOS", nil) end,
 		["setToolbarPos"] = function(pos) MapUtils:SetMapOption("INSTANCEMAPTOOLBARPOS", pos) end,
+		["isToolbarEnabled"] = function() return MapUtils:GetConfig("INSTANCEMAPTOOLBAR", true) ~= false end,
+		["setToolbarEnabled"] = function(enabled) MapUtils:SetSharedOption("INSTANCEMAPTOOLBAR", enabled) end,
+		["hasExternalMenuButton"] = function() return true end,
 		["getLevelUseNav"] = function() return MapUtils:GetConfig("INSTANCEMAPLEVELNAV", false) == true end,
 		["setLevelUseNav"] = function(useNav) MapUtils:SetMapOption("INSTANCEMAPLEVELNAV", useNav == true) end,
 		["getLevelToNavTooltip"] = function() return MapUtils:Trans("LID_MAPLEVELSTONAV") end,
@@ -218,4 +226,8 @@ end
 
 function MapUtils:ToggleInstanceMap()
 	if not instanceMap:Toggle() then MapUtils:INFO("No own map for this instance") end
+end
+
+function MapUtils:GetInstanceMapMenuEntries()
+	return instanceMap:GetMenuEntries()
 end

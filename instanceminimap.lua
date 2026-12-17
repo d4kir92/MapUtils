@@ -542,12 +542,13 @@ local function UpdateButtonVisual(btn, instID)
 end
 
 local function AttachToggleButton(btn, overlay, minimapOn)
-	btn:Show()
+	local toolbarEnabled = overlay == nil or overlay.IsToolbarEnabled == nil or overlay:IsToolbarEnabled() ~= false
+	btn:SetShown(toolbarEnabled)
 	local toolbar = overlay.toolbar
 	if toolbar ~= nil and toolbar.SetExtraButton ~= nil then
 		toolbar:SetExtraButton(btn)
 		if toolbar.SetCompactMode ~= nil then toolbar:SetCompactMode(minimapOn) end
-	else
+	elseif toolbarEnabled then
 		if btn:GetParent() ~= overlay then btn:SetParent(overlay) end
 		btn:ClearAllPoints()
 		btn:SetPoint("BOTTOMRIGHT", overlay, "BOTTOMRIGHT", -49, 14)
@@ -562,6 +563,11 @@ local function DetachToggleButton(overlay)
 	end
 
 	local target = overlay or IM.btnOverlay
+	if target ~= nil then
+		target._muMinimapToggle = nil
+		target._muIsMinimapOn = nil
+		target._muMinimapLabel = nil
+	end
 	if target ~= nil and target.toolbar ~= nil then
 		if target.toolbar.SetCompactMode ~= nil then
 			target.toolbar:SetCompactMode(false)
@@ -718,10 +724,21 @@ Refresh = function()
 	elseif IM.btnOverlay ~= overlay then
 		IM.btnOverlay = overlay
 	end
+	overlay._muIsMinimapOn = function() return IM.activeInst ~= nil and IsMinimapViewOn(IM.activeInst) end
+	overlay._muMinimapLabel = function() return MapUtils.Trans ~= nil and MapUtils:Trans("LID_MINIMAPVIEW") or "Minimap view" end
+	overlay._muMinimapToggle = function()
+		local curInst = IM.activeInst
+		if curInst == nil then return end
+		SetMinimapViewOn(curInst, not IsMinimapViewOn(curInst))
+		if IM.btn ~= nil then UpdateButtonVisual(IM.btn, curInst) end
+		IM.activeFloor = nil
+		Refresh()
+	end
 	local minimapOn = IsMinimapViewOn(instID)
+	local toolbarEnabled = overlay.IsToolbarEnabled == nil or overlay:IsToolbarEnabled() ~= false
 	local wasPlanShown = overlay._muPlanShown == true
 	local needsDock = overlay.toolbar ~= nil and (IM.btn:GetParent() ~= overlay.toolbar or overlay.toolbar.extraButton ~= IM.btn)
-	local btnNeedsLayout = floorChanged or needsDock or not IM.btn:IsShown() or IM.btnOn ~= minimapOn
+	local btnNeedsLayout = floorChanged or needsDock or (IM.btn:IsShown() ~= toolbarEnabled) or IM.btnOn ~= minimapOn
 	local compactMode = false
 	if minimapOn then
 		local plan = EnsurePlan(overlay, instID, mapData)

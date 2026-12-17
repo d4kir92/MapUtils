@@ -99,6 +99,7 @@ function MapMenu.AddDiscoveryAreas(entries)
 end
 
 function MapMenu.GetEntries()
+	local isInstanceMap = MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown()
 	local entries = {
 		{
 			["text"] = MapUtils:Trans("LID_EDITMODE"),
@@ -112,14 +113,24 @@ function MapMenu.GetEntries()
 		},
 	}
 
-	MapMenu.AddDiscoveryAreas(entries)
+	if not isInstanceMap then MapMenu.AddDiscoveryAreas(entries) end
 	tinsert(entries, {
 		["text"] = MapUtils:Trans("LID_OPENSETTINGS"),
 		["func"] = function() MapUtils:ToggleSettings() end,
 	})
 
-	MapMenu.AddPinToggles(entries)
-	MapMenu.AddParty(entries)
+	if isInstanceMap and MapUtils.GetInstanceMapMenuEntries ~= nil then
+		local instEntries = MapUtils:GetInstanceMapMenuEntries()
+		if instEntries ~= nil and #instEntries > 0 then
+			tinsert(entries, {["divider"] = true})
+			for _, entry in ipairs(instEntries) do
+				tinsert(entries, entry)
+			end
+		end
+	else
+		MapMenu.AddPinToggles(entries)
+		MapMenu.AddParty(entries)
+	end
 
 	return entries
 end

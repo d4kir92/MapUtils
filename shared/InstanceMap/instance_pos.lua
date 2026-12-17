@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 29
+local VERSION = 30
 local ENABLED = true
 local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
@@ -93,6 +93,8 @@ if reg.pos == nil then
 		["blockedUntil"] = 0,
 		["stopAt"] = 0,
 		["elapsed"] = 0,
+		["pauseReason"] = nil,
+		["markerHidden"] = false,
 		["fix"] = {
 			["valid"] = false,
 			["confirmed"] = false,
@@ -2670,16 +2672,70 @@ function core.Step(now)
 	core.Hop(now)
 end
 
+function core.GetPauseReason()
+	local qmf = QuestMapFrame
+	if qmf == nil or qmf.IsVisible == nil or not qmf:IsVisible() then return nil end
+	local details = qmf.DetailsFrame
+	if details ~= nil and details.IsVisible ~= nil and details:IsVisible() then return "questdetails" end
+	if qmf.IsMouseOver ~= nil and qmf:IsMouseOver() then return "questlog" end
+	return nil
+end
+
+function core.ClearSuperTrack()
+	local st = C_SuperTrack
+	if st == nil then return end
+	if st.ClearAllSuperTracked ~= nil then
+		pcall(st.ClearAllSuperTracked)
+	else
+		if st.SetSuperTrackedUserWaypoint ~= nil then pcall(st.SetSuperTrackedUserWaypoint, false) end
+		if st.SetSuperTrackedQuestID ~= nil then pcall(st.SetSuperTrackedQuestID, 0) end
+	end
+end
+
+function core.EnterPause(reason)
+	local prev = POS.pauseReason
+	POS.pauseReason = reason
+	ST.waiting = false
+	ST.waitFrames = 0
+	if reason == "questlog" and (prev == nil or ST.saved ~= nil) then
+		core.Restore()
+		if POS.markerHidden then core.Marker(true) end
+	end
+end
+
+function core.ExitPause(now)
+	POS.pauseReason = nil
+	if ST.saved == nil then core.Save() end
+	core.ClearSuperTrack()
+	core.Marker(false)
+	wipe(ST.obs)
+	if ST.cobs ~= nil then wipe(ST.cobs) end
+	ST.burstCount = 0
+	ST.waiting = false
+	ST.waitFrames = 0
+	ST.silent = 0
+	ST.clampedStreak = 0
+	ST.prev = nil
+	if POS.phase == 3 then core.Wake(now) end
+end
+
 function core.Tick(_, elapsed)
 	DIAG.lastFrameMs = elapsed * 1000
 	POS.elapsed = (POS.elapsed or 0) + elapsed
-	local tick = (POS.phase == 3 and POS.stopAt == 0) and KF.tickNap or KF.tickActive
+	local tick = (POS.pauseReason ~= nil and POS.stopAt == 0) and 0.05 or ((POS.phase == 3 and POS.stopAt == 0) and KF.tickNap or KF.tickActive)
 	if tick > 0 and POS.elapsed < tick then return end
 	POS.elapsed = 0
 	local now = GetTime()
 	if POS.stopAt > 0 then
 		if now >= POS.stopAt then impl.Stop() end
 		return
+	end
+	local pauseReason = core.GetPauseReason()
+	if pauseReason ~= nil then
+		if POS.pauseReason ~= pauseReason then core.EnterPause(pauseReason) end
+		return
+	elseif POS.pauseReason ~= nil then
+		core.ExitPause(now)
 	end
 	pcall(core.DeadReckon, now)
 	if now < POS.blockedUntil then return end
@@ -2798,6 +2854,7 @@ function core.Restore()
 end
 
 function core.Marker(show)
+	POS.markerHidden = not show
 	local frame = SuperTrackedFrame
 	local states = Enum and Enum.NavigationState
 	if type(frame) ~= "table" or frame.SetTargetAlphaForState == nil or states == nil then return end
@@ -2879,14 +2936,16 @@ function impl.Start(instID)
 		return false
 	end
 	EnsureFrames()
-	core.Save()
-	if C_SuperTrack.ClearAllSuperTracked ~= nil then
-		pcall(C_SuperTrack.ClearAllSuperTracked)
+	local pauseReason = core.GetPauseReason()
+	POS.pauseReason = pauseReason
+	if pauseReason == nil then
+		core.Save()
+		core.ClearSuperTrack()
+		core.Marker(false)
 	else
-		if C_SuperTrack.SetSuperTrackedUserWaypoint ~= nil then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, false) end
-		if C_SuperTrack.SetSuperTrackedQuestID ~= nil then pcall(C_SuperTrack.SetSuperTrackedQuestID, 0) end
+		ST.saved = nil
+		POS.markerHidden = false
 	end
-	core.Marker(false)
 	local now = GetTime()
 	POS.active = true
 	POS.blockedUntil = 0
@@ -2922,6 +2981,7 @@ function impl.Stop()
 	POS.active = false
 	POS.instID = nil
 	POS.phase = 0
+	POS.pauseReason = nil
 	if reg.driver ~= nil then reg.driver:Hide() end
 	ST.on = false
 	ST.camOn = false
@@ -2934,8 +2994,12 @@ function impl.Stop()
 	POS.fix.valid = false
 	POS.fix.confirmed = false
 	POS.fix.headingTime = 0
-	core.Restore()
-	core.Marker(true)
+	if core.GetPauseReason() ~= "questdetails" then
+		core.Restore()
+	else
+		ST.saved = nil
+	end
+	if POS.markerHidden then core.Marker(true) end
 end
 
 function impl.Request(ownerKey, instID)
@@ -3822,7 +3886,12 @@ function D4:IsInstancePositionAvailable()
 end
 
 function D4:IsInstancePositionScanning()
-	return POS.active == true
+	return POS.active == true and POS.pauseReason == nil
+end
+
+function D4:GetInstancePositionPauseReason()
+	if POS.active ~= true then return nil, nil end
+	return POS.pauseReason, POS.instID
 end
 
 function D4:RequestInstancePosition(ownerKey, instID)
@@ -4809,6 +4878,7 @@ function D4:PrintInstancePositionStatus()
 	local avail = reg.impl.IsAvailable()
 	local phaseNames = {[0] = "idle", [1] = "acquiring", [2] = "tracking", [3] = "sleeping"}
 	local pName = phaseNames[POS.phase] or tostring(POS.phase)
+	if POS.pauseReason ~= nil then pName = pName .. "(paused:" .. POS.pauseReason .. ")" end
 	local leaseList = {}
 	for k in pairs(reg.leases) do leaseList[#leaseList + 1] = k end
 	local peerCount = 0

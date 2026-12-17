@@ -25,6 +25,8 @@ local HUD_CHROME = {
     ["divider"] = {0.48, 0.41, 0.27, 0.55},
     ["label"] = {0.96, 0.86, 0.55},
     ["credit"] = {0.78, 0.74, 0.64},
+    ["pausedBorder"] = {0.85, 0.65, 0.22, 0.95},
+    ["pausedText"] = {1.0, 0.86, 0.42},
 }
 local TOOLBAR = {
     ["height"] = 36,
@@ -1392,6 +1394,306 @@ function D4:CreateInstanceMap(provider)
         overlay.creditPill:SetShown(hasText and overlay._muPlanShown ~= true)
     end
 
+    local function TranslateText(key, fallback)
+        if D4.Trans ~= nil then
+            local text = D4:Trans(key)
+            if type(text) == "string" and text ~= "" and text ~= key then return text end
+        end
+        return fallback
+    end
+
+    local function IsToolbarEnabled()
+        return provider.isToolbarEnabled == nil or provider.isToolbarEnabled() ~= false
+    end
+
+    local function HasExternalMenuButton()
+        return provider.hasExternalMenuButton ~= nil and provider.hasExternalMenuButton() == true
+    end
+
+    local function GetMenuIconMarkup(kind)
+        if kind == "boss" then
+            return "|TInterface\\TargetingFrame\\UI-RaidTargetingIcons:14:14:0:0:64:64:48:64:16:32|t "
+        elseif kind == "item" then
+            return "|TInterface\\Icons\\INV_Misc_Bag_10:14:14:0:0:64:64:5:59:5:59|t "
+        elseif kind == "quest" then
+            return "|TInterface\\GossipFrame\\AvailableQuestIcon:14:14|t "
+        elseif kind == "entrance" then
+            if C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil and C_Texture.GetAtlasInfo("Dungeon") ~= nil then
+                return "|A:Dungeon:14:14|a "
+            end
+            return "|TInterface\\Icons\\INV_Misc_Bone_Skull_02:14:14|t "
+        elseif kind == "level" then
+            if C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil and C_Texture.GetAtlasInfo("CaveUnderground-Up") ~= nil then
+                return "|A:CaveUnderground-Up:14:14|a "
+            end
+            return "|TInterface\\Icons\\INV_Misc_Map_01:14:14|t "
+        elseif kind == "minimap" then
+            return "|TInterface\\Minimap\\Tracking\\None:14:14:0:0:64:64:5:59:5:59|t "
+        end
+        return ""
+    end
+
+    local function RefreshMenuResponse()
+        return MenuResponse ~= nil and MenuResponse.Refresh or nil
+    end
+
+    local function BuildMenuEntries(includeSettings)
+        local entries = {
+            {
+                ["title"] = true,
+                ["text"] = TranslateText("LID_INSTANCEMAPS", "Dungeon & raid maps"),
+            },
+        }
+
+        if provider.isToolbarEnabled ~= nil and provider.setToolbarEnabled ~= nil then
+            tinsert(entries, {
+                ["text"] = TranslateText("LID_INSTANCEMAPTOOLBAR", "Dungeon map toolbar"),
+                ["keepOpen"] = true,
+                ["checked"] = function() return IsToolbarEnabled() end,
+                ["func"] = function()
+                    provider.setToolbarEnabled(not IsToolbarEnabled())
+                    mapPinKey = nil
+                    Refresh()
+                    return RefreshMenuResponse()
+                end,
+            })
+        end
+
+        if overlay ~= nil and overlay._muMinimapToggle ~= nil and overlay._muIsMinimapOn ~= nil then
+            local label = overlay._muMinimapLabel ~= nil and overlay._muMinimapLabel() or TranslateText("LID_MINIMAPVIEW", "Minimap view")
+            tinsert(entries, {
+                ["text"] = GetMenuIconMarkup("minimap") .. label,
+                ["keepOpen"] = true,
+                ["checked"] = function() return overlay ~= nil and overlay._muIsMinimapOn ~= nil and overlay._muIsMinimapOn() == true end,
+                ["func"] = function()
+                    if overlay ~= nil and overlay._muMinimapToggle ~= nil then overlay._muMinimapToggle() end
+                    return RefreshMenuResponse()
+                end,
+            })
+        end
+
+        local pinDefs = {
+            {"boss", "LID_SHOWBOSSPINS", "Show boss pins"},
+            {"item", "LID_SHOWQUESTITEMPINS", "Show quest item pins"},
+            {"quest", "LID_SHOWQUESTPINS", "Show quest pins"},
+            {"entrance", "LID_SHOWENTRANCEPINS", "Show entrance pins"},
+            {"level", "LID_SHOWLEVELPINS", "Show level transition pins"},
+        }
+        if provider.setPinEnabled ~= nil then
+            tinsert(entries, {["divider"] = true})
+            for _, def in ipairs(pinDefs) do
+                local kind = def[1]
+                tinsert(entries, {
+                    ["text"] = GetMenuIconMarkup(kind) .. TranslateText(def[2], def[3]),
+                    ["keepOpen"] = true,
+                    ["checked"] = function() return provider.isPinEnabled == nil or provider.isPinEnabled(kind) ~= false end,
+                    ["func"] = function()
+                        local enabled = provider.isPinEnabled == nil or provider.isPinEnabled(kind) ~= false
+                        provider.setPinEnabled(kind, not enabled)
+                        mapPinKey = nil
+                        Refresh()
+                        return RefreshMenuResponse()
+                    end,
+                })
+                if kind == "boss" and provider.setPatrolEnabled ~= nil then
+                    tinsert(entries, {
+                        ["text"] = TranslateText("LID_ANIMATEPATROLBOSSES", "Animate patrolling boss pins"),
+                        ["keepOpen"] = true,
+                        ["checked"] = function() return provider.isPatrolEnabled == nil or provider.isPatrolEnabled() ~= false end,
+                        ["func"] = function()
+                            local enabled = provider.isPatrolEnabled == nil or provider.isPatrolEnabled() ~= false
+                            provider.setPatrolEnabled(not enabled)
+                            mapPinKey = nil
+                            Refresh()
+                            return RefreshMenuResponse()
+                        end,
+                    })
+                end
+            end
+        end
+
+        if provider.getBossScale ~= nil and provider.setBossScale ~= nil then
+            local presets = {50, 60, 75, 100, 125, 150}
+            local children = {}
+            for _, pct in ipairs(presets) do
+                local value = pct / 100
+                tinsert(children, {
+                    ["text"] = format("%d%%", pct),
+                    ["radio"] = true,
+                    ["keepOpen"] = true,
+                    ["checked"] = function() return abs((provider.getBossScale() or 1) - value) < 0.02 end,
+                    ["func"] = function()
+                        provider.setBossScale(value)
+                        if overlay ~= nil and overlay.toolbar ~= nil and overlay.toolbar.bossScale ~= nil then
+                            overlay.toolbar.bossScale:SetValue(value)
+                        end
+                        mapPinKey = nil
+                        Refresh()
+                        return RefreshMenuResponse()
+                    end,
+                })
+            end
+            local curPct = floor((provider.getBossScale() or 1) * 100 + 0.5)
+            tinsert(entries, {["divider"] = true})
+            tinsert(entries, {
+                ["text"] = provider.getBossScaleText ~= nil and provider.getBossScaleText(curPct) or format("Boss pins: %d%%", curPct),
+                ["children"] = children,
+            })
+        end
+
+        if includeSettings and provider.onOpenSettings ~= nil then
+            tinsert(entries, {["divider"] = true})
+            tinsert(entries, {
+                ["text"] = TranslateText("LID_OPENSETTINGS", "Open settings"),
+                ["func"] = function() provider.onOpenSettings() end,
+            })
+        end
+
+        return entries
+    end
+
+    local overlayMenuDropdown = nil
+    local function AddModernOverlayEntry(root, entry)
+        if entry.divider then
+            root:CreateDivider()
+            return
+        end
+        if entry.title then
+            root:CreateTitle(entry.text)
+            return
+        end
+        local element
+        if entry.checked ~= nil and entry.radio then
+            element = root:CreateRadio(entry.text, entry.checked, entry.func)
+        elseif entry.checked ~= nil then
+            element = root:CreateCheckbox(entry.text, entry.checked, entry.func)
+        else
+            element = root:CreateButton(entry.text, entry.func)
+        end
+        if element ~= nil and entry.children ~= nil then
+            for _, child in ipairs(entry.children) do
+                AddModernOverlayEntry(element, child)
+            end
+        end
+    end
+
+    local function ShowOverlayMenu(owner, entries)
+        if entries == nil or #entries == 0 then return end
+        if D4.IsGamepadUI ~= nil and D4:IsGamepadUI() and D4.ShowCustomContextMenu ~= nil then
+            D4:ShowCustomContextMenu(owner, entries)
+            return
+        end
+        if MenuUtil ~= nil and MenuUtil.CreateContextMenu ~= nil then
+            MenuUtil.CreateContextMenu(owner, function(_, root)
+                for _, entry in ipairs(entries) do
+                    AddModernOverlayEntry(root, entry)
+                end
+            end)
+            return
+        end
+        if UIDropDownMenu_Initialize == nil or ToggleDropDownMenu == nil then return end
+        if overlayMenuDropdown == nil then overlayMenuDropdown = CreateFrame("Frame", nil, UIParent, "UIDropDownMenuTemplate") end
+        UIDropDownMenu_Initialize(overlayMenuDropdown, function(_, level, children)
+            for _, entry in ipairs(children or entries) do
+                local info = UIDropDownMenu_CreateInfo()
+                info.notCheckable = entry.checked == nil
+                if entry.checked ~= nil then
+                    info.checked = entry.checked()
+                    info.isNotRadio = not entry.radio
+                end
+                if entry.divider then
+                    info.text = ""
+                    info.disabled = true
+                elseif entry.title then
+                    info.text = entry.text
+                    info.isTitle = true
+                    info.notCheckable = true
+                else
+                    info.text = entry.text
+                    info.func = entry.func
+                    info.keepShownOnClick = entry.keepOpen == true
+                    info.hasArrow = entry.children ~= nil
+                    info.menuList = entry.children
+                end
+                UIDropDownMenu_AddButton(info, level)
+            end
+        end, "MENU")
+        ToggleDropDownMenu(1, nil, overlayMenuDropdown, owner, 0, 0)
+    end
+
+    local function UpdateMenuButton()
+        if overlay == nil then return end
+        if HasExternalMenuButton() then
+            if overlay.menuButton ~= nil and overlay.menuButton:IsShown() then overlay.menuButton:Hide() end
+            return
+        end
+        if overlay.menuButton == nil then
+            local btn = CreateFrame("Button", nil, overlay)
+            btn:SetSize(26, 26)
+            btn:SetPoint("TOPRIGHT", overlay, "TOPRIGHT", -8, -8)
+            btn:SetFrameLevel(overlay:GetFrameLevel() + OVERLAY_CONTROL_OFFSET + 5)
+            ApplyHudChrome(btn, 0.88, 0.88)
+            btn.icon = btn:CreateTexture(nil, "ARTWORK")
+            btn.icon:SetSize(16, 16)
+            btn.icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+            if C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil and C_Texture.GetAtlasInfo("QuestLog-icon-setting") ~= nil then
+                btn.icon:SetAtlas("QuestLog-icon-setting")
+            else
+                btn.icon:SetTexture("Interface\\Buttons\\UI-OptionsButton")
+            end
+            btn.icon:SetVertexColor(0.88, 0.84, 0.72)
+            btn:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+            btn:SetScript("OnMouseDown", function(sel) sel.icon:SetPoint("CENTER", sel, "CENTER", 1, -1) end)
+            btn:SetScript("OnMouseUp", function(sel) sel.icon:SetPoint("CENTER", sel, "CENTER", 0, 0) end)
+            btn:SetScript("OnEnter", function(sel)
+                sel.icon:SetVertexColor(1, 0.94, 0.65)
+                if GameTooltip ~= nil then
+                    GameTooltip:SetOwner(sel, "ANCHOR_BOTTOMLEFT")
+                    GameTooltip:SetText(TranslateText("LID_MAPMENU", "Map menu"))
+                    GameTooltip:Show()
+                end
+            end)
+            btn:SetScript("OnLeave", function(sel)
+                sel.icon:SetVertexColor(0.88, 0.84, 0.72)
+                if GameTooltip ~= nil and GameTooltip:IsOwned(sel) then GameTooltip:Hide() end
+            end)
+            btn:SetScript("OnClick", function(sel)
+                if GameTooltip ~= nil and GameTooltip:IsOwned(sel) then GameTooltip:Hide() end
+                ShowOverlayMenu(sel, BuildMenuEntries(true))
+            end)
+            overlay.menuButton = btn
+        end
+        overlay.menuButton:SetFrameLevel(overlay:GetFrameLevel() + OVERLAY_CONTROL_OFFSET + 5)
+        if not overlay.menuButton:IsShown() then overlay.menuButton:Show() end
+    end
+
+    local function UpdatePausedPill()
+        if overlay == nil or overlay.pausedPill == nil then return end
+        local reason, pausedInst = nil, nil
+        if forced == nil and D4.GetInstancePositionPauseReason ~= nil then
+            reason, pausedInst = D4:GetInstancePositionPauseReason()
+        end
+        local show = reason ~= nil and shownInstance ~= nil and (pausedInst == nil or pausedInst == shownInstance)
+        if not show then
+            overlay.pausedKey = nil
+            if overlay.pausedPill:IsShown() then overlay.pausedPill:Hide() end
+            return
+        end
+        local text
+        if reason == "questdetails" then
+            text = TranslateText("LID_MAPPOSPAUSEDQUESTDETAILS", "Dungeon position paused - Quest details open")
+        else
+            text = TranslateText("LID_MAPPOSPAUSEDQUESTLOG", "Dungeon position paused - Mouse on QuestLog")
+        end
+        if overlay.pausedKey ~= text then
+            overlay.pausedKey = text
+            overlay.pausedText:SetText(text)
+            local textW = ceil(overlay.pausedText:GetStringWidth() or 0)
+            overlay.pausedPill:SetSize(max(80, textW + 32), 22)
+        end
+        if not overlay.pausedPill:IsShown() then overlay.pausedPill:Show() end
+    end
+
     local function CreateToolbar(container)
         local toolbar = CreateFrame("Frame", nil, container)
         toolbar:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -PIN_TOGGLE_OFFSET_X, PIN_TOGGLE_OFFSET_Y)
@@ -1641,6 +1943,10 @@ function D4:CreateInstanceMap(provider)
         toolbar:SetScript("OnHide", function(sel) sel:StopDrag() end)
 
         function toolbar:Layout()
+            if not IsToolbarEnabled() then
+                self:Hide()
+                return
+            end
             local compact = self.compact == true or (overlay._muPlanShown == true and overlay._muPinProject == nil)
             local extra = self.extraButton
             local hasExtra = extra ~= nil and extra:IsShown()
@@ -1773,7 +2079,8 @@ function D4:CreateInstanceMap(provider)
         local artScale = D4.GetInstancePinArtScale ~= nil and D4:GetInstancePinArtScale(baseW, baseH) or 1
         local modeKey = hidePins and "H" or (useMinimap and "M" or "A")
         local patrolKey = (provider.isPatrolEnabled == nil or provider.isPatrolEnabled() ~= false) and "1" or "0"
-        local key = format("%s|%s|%.4f|%.4f|%.1f|%.1f|%d|%s|%s|%s", info.key, modeKey, scale, artScale, artW, artH, #rows, table.concat(questKey), table.concat(killedKey), patrolKey)
+        local toolbarKey = IsToolbarEnabled() and "1" or "0"
+        local key = format("%s|%s|%.4f|%.4f|%.1f|%.1f|%d|%s|%s|%s|%s", info.key, modeKey, scale, artScale, artW, artH, #rows, table.concat(questKey), table.concat(killedKey), patrolKey, toolbarKey)
         if key == mapPinKey then return end
         mapPinKey = key
         if mapPinSet == nil then
@@ -1824,9 +2131,13 @@ function D4:CreateInstanceMap(provider)
         mapPinSet:UpdateToggles()
         if overlay.toolbar ~= nil then
             overlay.toolbar:Layout()
-            local isCompact = overlay.toolbar.compact == true or hidePins
-            if not isCompact or (overlay.toolbar.extraButton ~= nil and overlay.toolbar.extraButton:IsShown()) then
-                overlay.toolbar:Show()
+            if IsToolbarEnabled() then
+                local isCompact = overlay.toolbar.compact == true or hidePins
+                if not isCompact or (overlay.toolbar.extraButton ~= nil and overlay.toolbar.extraButton:IsShown()) then
+                    overlay.toolbar:Show()
+                end
+            else
+                overlay.toolbar:Hide()
             end
         end
     end
@@ -1905,6 +2216,7 @@ function D4:CreateInstanceMap(provider)
 
         overlay.SyncOverlayStrata = SyncOverlayStrata
         overlay.SyncMinimapPins = SyncMinimapPins
+        overlay.IsToolbarEnabled = IsToolbarEnabled
         overlay:HookScript("OnShow", SyncOverlayStrata)
         overlay:HookScript("OnHide", function()
             if overlay.toolbar ~= nil then overlay.toolbar:Hide() end
@@ -1924,6 +2236,26 @@ function D4:CreateInstanceMap(provider)
         overlay.credit:SetPoint("CENTER", overlay.creditPill, "CENTER", 0, 0)
         overlay.credit:SetTextColor(HUD_CHROME.credit[1], HUD_CHROME.credit[2], HUD_CHROME.credit[3])
         overlay.creditPill:Hide()
+        overlay.pausedPill = CreateFrame("Frame", nil, overlay)
+        overlay.pausedPill:SetPoint("TOP", overlay, "TOP", 0, -10)
+        overlay.pausedPill:SetFrameLevel(overlay:GetFrameLevel() + OVERLAY_CONTROL_OFFSET + 5)
+        overlay.pausedPill:EnableMouse(false)
+        ApplyHudChrome(overlay.pausedPill, 0.90, 0.92)
+        for edge = 1, 4 do
+            overlay.pausedPill.borders[edge]:SetColorTexture(HUD_CHROME.pausedBorder[1], HUD_CHROME.pausedBorder[2], HUD_CHROME.pausedBorder[3], HUD_CHROME.pausedBorder[4])
+        end
+        overlay.pausedBar1 = overlay.pausedPill:CreateTexture(nil, "OVERLAY")
+        overlay.pausedBar1:SetSize(3, 10)
+        overlay.pausedBar1:SetPoint("LEFT", overlay.pausedPill, "LEFT", 9, 0)
+        overlay.pausedBar1:SetColorTexture(HUD_CHROME.pausedText[1], HUD_CHROME.pausedText[2], HUD_CHROME.pausedText[3], 1)
+        overlay.pausedBar2 = overlay.pausedPill:CreateTexture(nil, "OVERLAY")
+        overlay.pausedBar2:SetSize(3, 10)
+        overlay.pausedBar2:SetPoint("LEFT", overlay.pausedBar1, "RIGHT", 2, 0)
+        overlay.pausedBar2:SetColorTexture(HUD_CHROME.pausedText[1], HUD_CHROME.pausedText[2], HUD_CHROME.pausedText[3], 1)
+        overlay.pausedText = overlay.pausedPill:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        overlay.pausedText:SetPoint("LEFT", overlay.pausedBar2, "RIGHT", 6, 0)
+        overlay.pausedText:SetTextColor(HUD_CHROME.pausedText[1], HUD_CHROME.pausedText[2], HUD_CHROME.pausedText[3])
+        overlay.pausedPill:Hide()
         overlay:Hide()
         levelButton = D4:CreateInstanceLevelPanel(overlay, {
             ["getTitle"] = provider.getLevelsTitle,
@@ -2025,6 +2357,8 @@ function D4:CreateInstanceMap(provider)
             HideMapPins()
             HidePosArrow()
             if overlay ~= nil then
+                if overlay.pausedPill ~= nil then overlay.pausedPill:Hide() end
+                overlay.pausedKey = nil
                 overlay:Hide()
                 HideLevelControls()
             end
@@ -2096,6 +2430,8 @@ function D4:CreateInstanceMap(provider)
             overlay.SyncOverlayStrata()
         end
         UpdatePosArrow(info)
+        UpdatePausedPill()
+        UpdateMenuButton()
     end
 
     function map:Show(instances, level)
@@ -2151,6 +2487,10 @@ function D4:CreateInstanceMap(provider)
     function map:GetCurrentLevel()
         if overlay == nil or not overlay:IsShown() or shownLevels == nil or shownIndex == nil then return nil, nil, nil end
         return shownLevels[shownIndex], overlay.art, shownLevels
+    end
+
+    function map:GetMenuEntries()
+        return BuildMenuEntries(false)
     end
 
     if WorldMapFrame ~= nil then
