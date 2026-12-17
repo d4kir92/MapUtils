@@ -8,6 +8,7 @@ ignore:
   - MapUtils_Wrath.toc
   - data/cata/instances.lua
   - data/cata/questgivers.lua
+  - data/cata/towns.lua
   - data/era/minimapbuildings.lua
   - data/era/minimapcaves.lua
   - data/era/minimapcoarse.lua
@@ -15,9 +16,11 @@ ignore:
   - data/era/minimaptiles.lua
   - data/era/questgivers.lua
   - data/era/revealdata.lua
+  - data/era/towns.lua
   - data/era/zonemasks.lua
   - data/mists/instances.lua
   - data/mists/questgivers.lua
+  - data/mists/towns.lua
   - data/tbc/instances.lua
   - data/tbc/minimapbuildings.lua
   - data/tbc/minimapcaves.lua
@@ -26,10 +29,12 @@ ignore:
   - data/tbc/minimaptiles.lua
   - data/tbc/questgivers.lua
   - data/tbc/revealdata.lua
+  - data/tbc/towns.lua
   - data/tbc/transports.lua
   - data/tbc/zonemasks.lua
   - data/wrath/instances.lua
   - data/wrath/questgivers.lua
+  - data/wrath/towns.lua
   - instancepins.lua
   - media/246.blp
   - media/256.blp

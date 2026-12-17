@@ -66,6 +66,7 @@ comm.lua
 pins.lua
 transports.lua
 areapois.lua
+data\forever\towns.lua
 convergences_wowhead.lua
 convergences.lua
 data\forever\librarybooks.lua

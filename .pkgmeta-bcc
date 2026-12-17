@@ -10,6 +10,7 @@ ignore:
   - convergences_wowhead.lua
   - data/cata/instances.lua
   - data/cata/questgivers.lua
+  - data/cata/towns.lua
   - data/era/minimapbuildings.lua
   - data/era/minimapcaves.lua
   - data/era/minimapcoarse.lua
@@ -17,6 +18,7 @@ ignore:
   - data/era/minimaptiles.lua
   - data/era/questgivers.lua
   - data/era/revealdata.lua
+  - data/era/towns.lua
   - data/era/zonemasks.lua
   - data/forever/discoveryareas.lua
   - data/forever/extraart.lua
@@ -29,12 +31,15 @@ ignore:
   - data/forever/minimaptiles.lua
   - data/forever/questgivers.lua
   - data/forever/revealdata.lua
+  - data/forever/towns.lua
   - data/forever/transports.lua
   - data/forever/zonemasks.lua
   - data/mists/instances.lua
   - data/mists/questgivers.lua
+  - data/mists/towns.lua
   - data/wrath/instances.lua
   - data/wrath/questgivers.lua
+  - data/wrath/towns.lua
   - instancepins.lua
   - legacyprogress.lua
   - librarybooks.lua

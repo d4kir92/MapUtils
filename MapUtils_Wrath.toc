@@ -65,6 +65,8 @@ api.lua
 comm.lua
 pins.lua
 transports.lua
+areapois.lua
+data\wrath\towns.lua
 professionlocations.lua
 darkmoonfaire.lua
 discovery.lua

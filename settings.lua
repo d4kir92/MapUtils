@@ -1609,6 +1609,7 @@ function MapUtils:InitSetting()
 	if MapUtils.RefreshAreaPOIs ~= nil then
 		AddCategory("AREAPOIS", 2, nil, "2026-10-28", "LID_SUBAREAPOISDESC", MakeModuleToggle("AREAPOIS"), true)
 		AddPinEnabled("TOWNPOIS", function() MapUtils:RefreshAreaPOIs() end, "LID_TOWNPOIS", "2026-10-28")
+		AddTooltip(Requires(AddCheckbox("TOWNPOISEXTENDED", false, function() MapUtils:RefreshAreaPOIs() end, nil, "2026-12-17"), "TOWNPOIS_ENABLED"), "LID_TOWNPOISEXTENDED", "LID_TOWNPOISEXTENDEDDESC")
 		AddTooltip(Requires(AddCheckbox("TOWNPOISOPPOSITEFACTION", false, function() MapUtils:RefreshAreaPOIs() end, nil, "2026-12-12"), "TOWNPOIS_ENABLED"), "LID_TOWNPOISOPPOSITEFACTION", "LID_TOWNPOISOPPOSITEFACTIONDESC")
 		AddPinEnabled("CAPITALPOIS", function() MapUtils:RefreshAreaPOIs() end, "LID_CAPITALPOIS", "2026-10-28")
 		AddTooltip(Requires(AddCheckbox("CAPITALPOISOPPOSITEFACTION", false, function() MapUtils:RefreshAreaPOIs() end, nil, "2026-12-12"), "CAPITALPOIS_ENABLED"), "LID_CAPITALPOISOPPOSITEFACTION", "LID_CAPITALPOISOPPOSITEFACTIONDESC")

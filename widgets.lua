@@ -199,7 +199,7 @@ local Toggles = {
 			default = false,
 			refresh = "RefreshAreaPOIs",
 			file = "Interface\\Minimap\\Tracking\\Innkeeper",
-			poiIcon = "capital",
+			poiIcon = "town",
 			available = function() return MapUtils.RefreshAreaPOIs ~= nil end
 		},
 		{

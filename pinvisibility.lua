@@ -19,6 +19,8 @@ local PinVisibility = {
 		["librarybook"] = "LIBRARYBOOKWORLDMAPPINS",
 		["profession"] = "PROFESSIONWORLDMAPPINS",
 		["darkmoonfaire"] = "DARKMOONWORLDMAPPINS",
+		["town"] = "TOWNPOIS",
+		["capital"] = "CAPITALPOIS",
 	},
 	pierKey = "WORLDMAPPINS",
 	sizeDefaults = {

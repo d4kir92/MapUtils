@@ -64,6 +64,7 @@ comm.lua
 pins.lua
 transports.lua
 areapois.lua
+data\era\towns.lua
 professionlocations.lua
 darkmoonfaire.lua
 discovery.lua

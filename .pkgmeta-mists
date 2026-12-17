@@ -6,10 +6,10 @@ ignore:
   - MapUtils_TBC.toc
   - MapUtils_Vanilla.toc
   - MapUtils_Wrath.toc
-  - areapois.lua
   - convergences.lua
   - convergences_wowhead.lua
   - data/cata/questgivers.lua
+  - data/cata/towns.lua
   - data/classic/transports.lua
   - data/era/minimapbuildings.lua
   - data/era/minimapcaves.lua
@@ -18,6 +18,7 @@ ignore:
   - data/era/minimaptiles.lua
   - data/era/questgivers.lua
   - data/era/revealdata.lua
+  - data/era/towns.lua
   - data/era/zonemasks.lua
   - data/forever/discoveryareas.lua
   - data/forever/extraart.lua
@@ -30,6 +31,7 @@ ignore:
   - data/forever/minimaptiles.lua
   - data/forever/questgivers.lua
   - data/forever/revealdata.lua
+  - data/forever/towns.lua
   - data/forever/transports.lua
   - data/forever/zonemasks.lua
   - data/tbc/minimapbuildings.lua
@@ -39,9 +41,11 @@ ignore:
   - data/tbc/minimaptiles.lua
   - data/tbc/questgivers.lua
   - data/tbc/revealdata.lua
+  - data/tbc/towns.lua
   - data/tbc/transports.lua
   - data/tbc/zonemasks.lua
   - data/wrath/questgivers.lua
+  - data/wrath/towns.lua
   - instancepins.lua
   - legacyprogress.lua
   - librarybooks.lua
