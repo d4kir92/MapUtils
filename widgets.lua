@@ -200,6 +200,7 @@ local Toggles = {
 			refresh = "RefreshAreaPOIs",
 			file = "Interface\\Minimap\\Tracking\\Innkeeper",
 			poiIcon = "town",
+			factionTint = true,
 			available = function() return MapUtils.RefreshAreaPOIs ~= nil end
 		},
 		{
@@ -767,8 +768,31 @@ function Toggles.CreateButton(category)
 	return button
 end
 
-function Toggles.SetHalf(texture, on)
-	texture:SetDesaturated(not on)
+function Toggles.GetFactionTint(category)
+	if not category.factionTint or UnitFactionGroup == nil then return nil end
+	local faction = UnitFactionGroup("player")
+	if issecretvalue ~= nil and issecretvalue(faction) then return nil end
+	if faction ~= "Alliance" and faction ~= "Horde" then return nil end
+	if MapUtils.AreaPOIs ~= nil and MapUtils.AreaPOIs.GetFactionColor ~= nil then
+		return MapUtils.AreaPOIs.GetFactionColor(faction)
+	end
+	if faction == "Horde" then return {1, 0.24, 0.22} end
+
+	return {0.28, 0.62, 1}
+end
+
+function Toggles.SetHalf(texture, on, tint)
+	if tint ~= nil then
+		texture:SetDesaturated(true)
+		if on then
+			texture:SetVertexColor(tint[1], tint[2], tint[3], 1)
+		else
+			texture:SetVertexColor(1, 1, 1, 1)
+		end
+	else
+		texture:SetDesaturated(not on)
+		texture:SetVertexColor(1, 1, 1, 1)
+	end
 	texture:SetAlpha(on and 1 or Toggles.offAlpha)
 end
 
@@ -783,6 +807,7 @@ function Toggles.Refresh()
 	for _, button in ipairs(list) do
 		local zone, azeroth = Toggles.GetState(button.category, false), Toggles.GetState(button.category, true)
 		local whole = glow or Toggles.IsZoneOnly(button.category)
+		local tint = Toggles.GetFactionTint(button.category)
 		if button.category.poiIcon ~= nil then Toggles.ApplyIcon(button) end
 		button.left:SetShown(not whole)
 		button.right:SetShown(not whole)
@@ -790,10 +815,10 @@ function Toggles.Refresh()
 		button.glow:SetShown(glow and azeroth)
 		if button.badge ~= nil then Toggles.SetHalf(button.badge, zone or azeroth) end
 		if whole then
-			Toggles.SetHalf(button.full, zone)
+			Toggles.SetHalf(button.full, zone, tint)
 		else
-			Toggles.SetHalf(button.left, zone)
-			Toggles.SetHalf(button.right, azeroth)
+			Toggles.SetHalf(button.left, zone, tint)
+			Toggles.SetHalf(button.right, azeroth, tint)
 		end
 	end
 end
