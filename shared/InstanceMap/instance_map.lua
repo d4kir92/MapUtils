@@ -1331,6 +1331,7 @@ function D4:CreateInstanceMap(provider)
         if row[1] == "boss" then
             GameTooltip:SetText(provider.getBossName and provider.getBossName(row) or row[5] or "")
             if row[6] then GameTooltip:AddLine(format("%s %d", LEVEL or "Level", row[6]), 1, 1, 1) end
+            if provider.addBossTooltipLines ~= nil then provider.addBossTooltipLines(GameTooltip, row) end
             local hint = provider.getBossHint and provider.getBossHint(row)
             if hint then GameTooltip:AddLine(hint, 0.6, 0.6, 0.6) end
         elseif row[1] == "item" then
@@ -2117,8 +2118,12 @@ function D4:CreateInstanceMap(provider)
             elseif row[1] == "objective" or (row[1] == "marker" and row.quest ~= nil) then
                 local visible = provider.isMarkerPinVisible ~= nil and provider.isMarkerPinVisible(row) or provider.isMarkerPinVisible == nil and (D4.IsInstanceMarkerPinVisible == nil or D4:IsInstanceMarkerPinVisible(row))
                 tinsert(questKey, visible and "1" or "0")
-            elseif row[1] == "boss" and provider.isBossKilled ~= nil then
-                tinsert(killedKey, provider.isBossKilled(row) and "1" or "0")
+            elseif row[1] == "boss" then
+                if provider.isBossKilled ~= nil then tinsert(killedKey, provider.isBossKilled(row) and "1" or "0") end
+                if provider.getBossReal ~= nil then
+                    local realInfo = provider.getBossReal(row)
+                    tinsert(killedKey, realInfo == nil and "-" or (realInfo.collected and "C" or "A"))
+                end
             end
         end
 
@@ -2146,6 +2151,7 @@ function D4:CreateInstanceMap(provider)
                 ["isItemVisible"] = provider.isItemPinVisible,
                 ["isMarkerVisible"] = provider.isMarkerPinVisible,
                 ["isBossKilled"] = provider.isBossKilled,
+                ["getBossReal"] = provider.getBossReal,
                 ["getPatrolDebug"] = provider.getPatrolDebug,
                 ["onPatrolPointClick"] = provider.onPatrolPointClick,
                 ["setEnabled"] = function(kind, enabled)

@@ -532,6 +532,25 @@ local function CreatePin(parent, options)
     pin.badgeSkull:SetSize(badgeSize - 5, badgeSize - 5)
     pin.badgeSkull:SetPoint("CENTER", pin.badge, "CENTER", 0, 0)
     pin.badgeSkull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
+    pin.realBadge = CreateFrame("Frame", nil, pin)
+    pin.realBadge:SetSize(badgeSize, badgeSize)
+    pin.realBadge:SetPoint("CENTER", pin, "CENTER", 32 * scale, 30 * scale)
+    pin.realRing = pin.realBadge:CreateTexture(nil, "BORDER")
+    pin.realRing:SetAllPoints(pin.realBadge)
+    pin.realFill = pin.realBadge:CreateTexture(nil, "ARTWORK", nil, 0)
+    pin.realFill:SetPoint("TOPLEFT", pin.realBadge, "TOPLEFT", 1.5, -1.5)
+    pin.realFill:SetPoint("BOTTOMRIGHT", pin.realBadge, "BOTTOMRIGHT", -1.5, 1.5)
+    pin.realFill:SetColorTexture(0.05, 0.04, 0.03, 0.95)
+    pin.realIcon = pin.realBadge:CreateTexture(nil, "ARTWORK", nil, 1)
+    pin.realIcon:SetPoint("TOPLEFT", pin.realBadge, "TOPLEFT", 2, -2)
+    pin.realIcon:SetPoint("BOTTOMRIGHT", pin.realBadge, "BOTTOMRIGHT", -2, 2)
+    pcall(pin.realIcon.SetTexCoord, pin.realIcon, 0.08, 0.92, 0.08, 0.92)
+    pin.realCheck = pin.realBadge:CreateTexture(nil, "OVERLAY", nil, 2)
+    pin.realCheck:SetSize(badgeSize - 2, badgeSize - 2)
+    pin.realCheck:SetPoint("CENTER", pin.realBadge, "CENTER", 0, 0)
+    pin.realCheck:SetTexture(OWNED_MARK)
+    pin.realCheck:Hide()
+    pin.realBadge:Hide()
     pin.label = pin:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     pin.label:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT", 4, -2)
     local labelFont, labelSize = pin.label:GetFont()
@@ -540,6 +559,9 @@ local function CreatePin(parent, options)
     AddMask(pin, pin.portrait)
     AddMask(pin.badge, pin.badgeRing)
     AddMask(pin.badge, pin.badgeFill)
+    AddMask(pin.realBadge, pin.realRing)
+    AddMask(pin.realBadge, pin.realFill)
+    AddMask(pin.realBadge, pin.realIcon)
     if options.onEnter then pin:SetScript("OnEnter", options.onEnter) end
     if options.onLeave then pin:SetScript("OnLeave", options.onLeave) end
     if options.onMouseUp then pin:SetScript("OnMouseUp", options.onMouseUp) end
@@ -547,7 +569,7 @@ local function CreatePin(parent, options)
     return pin
 end
 
-local function StylePin(pin, row, media, killed)
+local function StylePin(pin, row, media, killed, realInfo)
     local isBoss = row[1] == "boss"
     local isItem = row[1] == "item"
     local isMarker = row[1] == "marker" or row[1] == "objective"
@@ -569,6 +591,8 @@ local function StylePin(pin, row, media, killed)
     pin.dead:Hide()
     pin.owned:Hide()
     pin.badge:Hide()
+    pin.realBadge:Hide()
+    pin.realCheck:Hide()
     pin.label:Hide()
     pin.highlight:SetTexture(nil)
     if isBoss then
@@ -585,6 +609,20 @@ local function StylePin(pin, row, media, killed)
         if style.dragon and media and D4.IsBossDragonShown ~= nil and D4:IsBossDragonShown(row[8]) then
             pin.dragon:SetTexture(media .. style.dragon)
             pin.dragon:Show()
+        end
+
+        if type(realInfo) == "table" then
+            local collected = realInfo.collected == true
+            if collected then
+                pin.realRing:SetColorTexture(0.28, 0.85, 0.38, 1)
+            else
+                pin.realRing:SetColorTexture(0.95, 0.78, 0.28, 1)
+            end
+            pin.realIcon:SetTexture(realInfo.icon or "Interface\\Icons\\INV_Misc_Coin_16")
+            pin.realIcon:SetDesaturated(collected)
+            pin.realIcon:SetAlpha(collected and 0.55 or 1)
+            pin.realCheck:SetShown(collected)
+            pin.realBadge:Show()
         end
 
         local level = row[6] or nil
@@ -1210,7 +1248,8 @@ function InstancePins:Update(rows, art, scale, project, artScale)
                 if pinScale <= 0 then pinScale = 1 end
                 pin._d4PinScale = pinScale
                 pin:SetScale(pinScale)
-                StylePin(pin, row, options.media, killed)
+                local realInfo = row[1] == "boss" and options.getBossReal ~= nil and options.getBossReal(row) or nil
+                StylePin(pin, row, options.media, killed, realInfo)
                 pin:SetAlpha(D4:GetInstanceItemPinAlpha(row))
                 local ax = w * px / pinScale
                 local ay = -h * py / pinScale
@@ -1251,6 +1290,7 @@ function InstancePins:Update(rows, art, scale, project, artScale)
                 if frameLevel > baseLevel + 240 then frameLevel = baseLevel + 240 end
                 pin:SetFrameLevel(frameLevel)
                 pin.badge:SetFrameLevel(frameLevel + 2)
+                pin.realBadge:SetFrameLevel(frameLevel + 2)
             end
         end
     end
