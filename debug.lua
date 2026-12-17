@@ -1564,6 +1564,67 @@ function MapUtils:PrintTaintReport()
 		if ibm ~= nil then Check("InputBindingManager.bindingSetStack", ibm.bindingSetStack) end
 	end
 	Check("UISpecialFrames", UISpecialFrames)
+
+	local function CheckEntries(label, tab)
+		if type(tab) ~= "table" then return end
+		for key, value in pairs(tab) do
+			local ok, secure, owner = pcall(issecurevariable, tab, key)
+			if ok and not secure then
+				if owner == "MapUtils" then
+					Add(label .. "[" .. tostring(key) .. "] (" .. type(value) .. ")")
+				elseif owner ~= nil then
+					others[owner] = (others[owner] or 0) + 1
+				end
+			end
+		end
+	end
+
+	if ObjectiveTrackerFrame ~= nil then
+		Check("ObjectiveTrackerFrame", ObjectiveTrackerFrame)
+		Check("ObjectiveTrackerFrame.Header", ObjectiveTrackerFrame.Header)
+		CheckEntries("ObjectiveTrackerFrame.topPaddingProviders", ObjectiveTrackerFrame.topPaddingProviders)
+		CheckEntries("ObjectiveTrackerFrame.modules", ObjectiveTrackerFrame.modules)
+		if type(ObjectiveTrackerFrame.modules) == "table" then
+			for index, mod in ipairs(ObjectiveTrackerFrame.modules) do
+				local modName = type(mod) == "table" and mod.GetName ~= nil and mod:GetName() or tostring(index)
+				Check("ObjectiveTrackerModule." .. tostring(modName), mod)
+			end
+		end
+	end
+
+	if ObjectiveTrackerManager ~= nil then
+		Check("ObjectiveTrackerManager", ObjectiveTrackerManager)
+		CheckEntries("ObjectiveTrackerManager.containers", ObjectiveTrackerManager.containers)
+		CheckEntries("ObjectiveTrackerManager.moduleToContainerMap", ObjectiveTrackerManager.moduleToContainerMap)
+		CheckEntries("ObjectiveTrackerManager.questPOIEnabledModules", ObjectiveTrackerManager.questPOIEnabledModules)
+	end
+
+	if ScenarioObjectiveTracker ~= nil then
+		Check("ScenarioObjectiveTracker", ScenarioObjectiveTracker)
+		Check("ScenarioObjectiveTracker.Header", ScenarioObjectiveTracker.Header)
+		Check("ScenarioObjectiveTracker.StageBlock", ScenarioObjectiveTracker.StageBlock)
+	end
+
+	if QuestObjectiveTracker ~= nil then
+		Check("QuestObjectiveTracker", QuestObjectiveTracker)
+		Check("QuestObjectiveTracker.Header", QuestObjectiveTracker.Header)
+	end
+
+	if EditModeManagerFrame ~= nil then
+		Check("EditModeManagerFrame", EditModeManagerFrame)
+		CheckEntries("EditModeManagerFrame.registeredSystemFrames", EditModeManagerFrame.registeredSystemFrames)
+		local layoutInfo = EditModeManagerFrame.layoutInfo
+		if type(layoutInfo) == "table" then
+			Check("EditModeManagerFrame.layoutInfo", layoutInfo)
+			CheckEntries("EditModeManagerFrame.layoutInfo.layouts", layoutInfo.layouts)
+			if type(layoutInfo.layouts) == "table" then
+				for index, layout in ipairs(layoutInfo.layouts) do
+					Check("EditModeLayout." .. tostring(index), layout)
+				end
+			end
+		end
+	end
+
 	local lines = {}
 	for line, count in pairs(counts) do
 		tinsert(lines, count > 1 and format("%s x%d", line, count) or line)
