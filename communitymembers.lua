@@ -53,7 +53,21 @@ function Community.GetName(name)
 	return name
 end
 
+function Community.CanAccessTable(tbl)
+	if type(tbl) ~= "table" or Comm.IsSecret(tbl) then return false end
+	if canaccesstable ~= nil then
+		local ok, accessible = pcall(canaccesstable, tbl)
+		if not ok or accessible ~= true then return false end
+	elseif issecrettable ~= nil then
+		local ok, secret = pcall(issecrettable, tbl)
+		if not ok or secret == true then return false end
+	end
+
+	return true
+end
+
 function Community.GetClubName(club)
+	if not Community.CanAccessTable(club) then return nil end
 	if not Comm.IsSecret(club.shortName) and type(club.shortName) == "string" and club.shortName ~= "" then return club.shortName end
 	if not Comm.IsSecret(club.name) and type(club.name) == "string" and club.name ~= "" then return club.name end
 
@@ -64,7 +78,7 @@ function Community.GetClassFile(classID)
 	if Comm.IsSecret(classID) or type(classID) ~= "number" or classID <= 0 then return nil end
 	if C_CreatureInfo ~= nil and C_CreatureInfo.GetClassInfo ~= nil then
 		local info = C_CreatureInfo.GetClassInfo(classID)
-		if type(info) == "table" and type(info.classFile) == "string" then return info.classFile end
+		if Community.CanAccessTable(info) and not Comm.IsSecret(info.classFile) and type(info.classFile) == "string" then return info.classFile end
 	end
 
 	if GetClassInfo ~= nil then
@@ -89,15 +103,15 @@ function Community.ParsePresence(presence)
 end
 
 function Community.ScanClub(club, online, rosterZones, clubNames, statuses, charType)
-	if Comm.IsSecret(club.clubId, club.clubType) then return end
+	if not Community.CanAccessTable(club) or Comm.IsSecret(club.clubId, club.clubType) then return end
 	local clubName = Community.GetClubName(club)
 	local isCharClub = club.clubType == charType
 	local okMembers, memberIds = pcall(C_Club.GetClubMembers, club.clubId)
-	if not okMembers or type(memberIds) ~= "table" then return end
+	if not okMembers or not Community.CanAccessTable(memberIds) then return end
 	for _, memberId in ipairs(memberIds) do
 		if not Comm.IsSecret(memberId) then
 			local okInfo, info = pcall(C_Club.GetMemberInfo, club.clubId, memberId)
-			local valid = okInfo and type(info) == "table" and not Comm.IsSecret(info.isSelf, info.name, info.presence) and not info.isSelf
+			local valid = okInfo and Community.CanAccessTable(info) and not Comm.IsSecret(info.isSelf, info.name, info.presence) and not info.isSelf
 			local isOnline, status = false, nil
 			if valid then isOnline, status = Community.ParsePresence(info.presence) end
 			local name = isOnline and Community.GetName(info.name) or nil
@@ -133,9 +147,9 @@ function Community.Scan()
 	local guildType = Enum and Enum.ClubType and Enum.ClubType.Guild or 1
 	local charType = Enum and Enum.ClubType and Enum.ClubType.Character or 2
 	local okClubs, clubs = pcall(C_Club.GetSubscribedClubs)
-	if okClubs and type(clubs) == "table" then
+	if okClubs and Community.CanAccessTable(clubs) then
 		for _, club in ipairs(clubs) do
-			if type(club) == "table" and not Comm.IsSecret(club.clubId, club.clubType) and club.clubId ~= nil and club.clubType ~= guildType then
+			if Community.CanAccessTable(club) and not Comm.IsSecret(club.clubId, club.clubType) and club.clubId ~= nil and club.clubType ~= guildType then
 				Community.ScanClub(club, online, rosterZones, clubNames, statuses, charType)
 			end
 		end
