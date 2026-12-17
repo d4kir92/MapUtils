@@ -496,6 +496,8 @@ MapUtils:AddTrans("ruRU", "LID_WORLDMAPCAVES", "Показывать интер�
 MapUtils:AddTrans("ruRU", "LID_WORLDMAPCAVESDESC", "Плавно отображает текстуры миникарты пещер, шахт, курганов и туннелей на карте мира при сильном приближении.")
 MapUtils:AddTrans("ruRU", "LID_WORLDMAPFADE", "Делать карту мира прозрачной при движении (видна при наведении мыши)")
 MapUtils:AddTrans("ruRU", "LID_WORLDMAPFADEOPACITY", "Видимость: %d%%")
+MapUtils:AddTrans("ruRU", "LID_WORLDMAPFULLSCREEN", "Показать кнопку полноэкранного режима")
+MapUtils:AddTrans("ruRU", "LID_WORLDMAPFULLSCREENDESC", "Добавляет в заголовок карты мира кнопку переключения полноэкранного режима.")
 MapUtils:AddTrans("ruRU", "LID_WORLDMAPMOVE", "Перемещать карту мира (тянуть за рамку)")
 MapUtils:AddTrans("ruRU", "LID_WORLDMAPPINS", "Показывать значки на карте мира")
 MapUtils:AddTrans("ruRU", "LID_WORLDMAPSCALE", "Изменять размер и масштаб карты мира (уголок справа внизу)")

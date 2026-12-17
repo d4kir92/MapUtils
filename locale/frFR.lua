@@ -496,6 +496,8 @@ MapUtils:AddTrans("frFR", "LID_WORLDMAPCAVES", "Afficher l'intérieur des grotte
 MapUtils:AddTrans("frFR", "LID_WORLDMAPCAVESDESC", "Fait apparaître progressivement les textures de minicarte des grottes, mines, tertres et tunnels sur la carte du monde lors d'un zoom rapproché.")
 MapUtils:AddTrans("frFR", "LID_WORLDMAPFADE", "Rendre la carte du monde transparente en mouvement (visible au survol)")
 MapUtils:AddTrans("frFR", "LID_WORLDMAPFADEOPACITY", "Visibilité : %d%%")
+MapUtils:AddTrans("frFR", "LID_WORLDMAPFULLSCREEN", "Afficher le bouton plein écran")
+MapUtils:AddTrans("frFR", "LID_WORLDMAPFULLSCREENDESC", "Ajoute un bouton à la barre de titre de la carte du monde pour basculer en mode plein écran.")
 MapUtils:AddTrans("frFR", "LID_WORLDMAPMOVE", "Déplacer la carte du monde (glisser le bord)")
 MapUtils:AddTrans("frFR", "LID_WORLDMAPPINS", "Afficher les icônes sur la carte du monde")
 MapUtils:AddTrans("frFR", "LID_WORLDMAPSCALE", "Changer la taille et l'échelle de la carte du monde (poignée en bas à droite)")

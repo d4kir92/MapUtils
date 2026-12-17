@@ -496,6 +496,8 @@ MapUtils:AddTrans("koKR", "LID_WORLDMAPCAVES", "확대 시 동굴 내부 표시"
 MapUtils:AddTrans("koKR", "LID_WORLDMAPCAVESDESC", "세계 지도를 가까이 확대하면 동굴, 광산, 지하굴, 터널의 미니맵 텍스처를 서서히 표시합니다.")
 MapUtils:AddTrans("koKR", "LID_WORLDMAPFADE", "이동 중 세계 지도를 투명하게 (마우스를 올리면 표시)")
 MapUtils:AddTrans("koKR", "LID_WORLDMAPFADEOPACITY", "표시 정도: %d%%")
+MapUtils:AddTrans("koKR", "LID_WORLDMAPFULLSCREEN", "전체 화면 버튼 표시")
+MapUtils:AddTrans("koKR", "LID_WORLDMAPFULLSCREENDESC", "세계 지도 제목 표시줄에 전체 화면 모드를 전환하는 버튼을 추가합니다.")
 MapUtils:AddTrans("koKR", "LID_WORLDMAPMOVE", "세계 지도 이동 (테두리를 끌기)")
 MapUtils:AddTrans("koKR", "LID_WORLDMAPPINS", "월드맵에 아이콘 표시")
 MapUtils:AddTrans("koKR", "LID_WORLDMAPSCALE", "세계 지도 창 크기 및 배율 변경 (오른쪽 아래 손잡이)")

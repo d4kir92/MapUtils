@@ -304,20 +304,33 @@ function MapMenu.RestoreFilter()
 	MapMenu.filterOffset = nil
 end
 
+function MapMenu.GetFullscreenAnchor()
+	if MapUtils.IsWorldMapFullscreenButtonShown ~= nil then
+		if MapUtils:IsWorldMapFullscreenButtonShown() then return MapUtils.FullscreenButton end
+
+		return nil
+	end
+
+	return MapUtils.FullscreenButton
+end
+
 function MapMenu.ReserveNav()
 	local nav = map.NavBar
 	local button = MapMenu.button
 	if not MapMenu.daylightLayout or MapMenu.reserving or nav == nil or button == nil then return end
 	if map.QuestLog ~= nil and map.QuestLog:IsShown() then return end
-	local fullscreen = MapUtils.FullscreenButton
-	local reserve = button:GetWidth() + MapMenu.navGap + (fullscreen and fullscreen:GetWidth() or 0) + MapUtils:GetWorldMapBoxGap() * 2
+	local fullscreen = MapMenu.GetFullscreenAnchor()
+	local gap = MapUtils:GetWorldMapBoxGap()
+	local reserve = button:GetWidth() + MapMenu.navGap + (fullscreen and (fullscreen:GetWidth() + gap) or 0) + gap
 	for index = 1, nav:GetNumPoints() do
 		local point, relativeFrame, relativePoint, x, y = nav:GetPoint(index)
 		if point == "BOTTOMRIGHT" then
-			if x ~= MapMenu.navReservedX then
-				MapMenu.navReservedX = x - reserve
+			if x ~= MapMenu.navReservedX then MapMenu.navBaseX = x end
+			local targetX = (MapMenu.navBaseX or x) - reserve
+			if x ~= targetX then
+				MapMenu.navReservedX = targetX
 				MapMenu.reserving = true
-				nav:SetPoint(point, relativeFrame, relativePoint, MapMenu.navReservedX, y)
+				nav:SetPoint(point, relativeFrame, relativePoint, targetX, y)
 				MapMenu.reserving = false
 			end
 
@@ -349,7 +362,7 @@ function MapUtils:LayoutMapMenuButton()
 	MapMenu.daylightLayout = false
 	if MapUtils.IsWorldMapByDaylight ~= nil and MapUtils:IsWorldMapByDaylight() and map.BorderFrame ~= nil then
 		local arrow = map.BorderFrame.MaximizeMinimizeFrame
-		local anchor = MapUtils.FullscreenButton or arrow or map.BorderFrame.CloseButton
+		local anchor = MapMenu.GetFullscreenAnchor() or (MapUtils.GetWorldMapBoxSource ~= nil and MapUtils:GetWorldMapBoxSource()) or arrow or map.BorderFrame.CloseButton
 		if anchor ~= nil then
 			MapMenu.RestoreFilter()
 			button:SetSize(anchor:GetSize())
@@ -366,7 +379,7 @@ function MapUtils:LayoutMapMenuButton()
 	MapMenu.SetDaylightLook(false)
 	if MapUtils:IsClassicWorldMapSkinned() then
 		local arrow = map.BorderFrame.MaximizeMinimizeFrame
-		local anchor = MapUtils.FullscreenButton or arrow or map.BorderFrame.CloseButton
+		local anchor = MapMenu.GetFullscreenAnchor() or arrow or map.BorderFrame.CloseButton
 		if anchor ~= nil then
 			button:SetSize(MapMenu.navSize, MapMenu.navSize)
 			button:SetPoint("RIGHT", anchor, "LEFT", 2, 0)
@@ -398,7 +411,27 @@ function MapUtils:LayoutMapMenuButton()
 		return
 	end
 
-	local anchor = MapMenu.anchor
+	local border = map.BorderFrame
+	local arrow = border and border.MaximizeMinimizeFrame or map.MaximizeMinimizeFrame
+	local fullscreen = MapMenu.GetFullscreenAnchor()
+	if fullscreen == nil and map.MiniBorderFrame ~= nil then
+		local visible = MapUtils.GetWorldMapBoxSource ~= nil and MapUtils:GetWorldMapBoxSource() or arrow
+		local close = WorldMapFrameCloseButton
+		if visible ~= nil and close ~= nil then
+			local w, h = close:GetSize()
+			local inner = 0.6
+			local pad = w * (1 - inner) / 2
+			local spacing = 4
+			if close:GetLeft() ~= nil and visible:GetRight() ~= nil then spacing = math.max(0, close:GetLeft() - visible:GetRight() + pad * 2) end
+			button:SetSize(w * inner, h * inner)
+			button:SetPoint("RIGHT", visible, "LEFT", pad - spacing, 0)
+			button:SetFrameLevel(visible:GetFrameLevel())
+
+			return
+		end
+	end
+	local anchor = fullscreen or arrow or (border and border.CloseButton) or WorldMapFrameCloseButton or MapMenu.anchor
+	if anchor == nil then return end
 	button:SetSize(anchor:GetSize())
 	button:SetPoint("RIGHT", anchor, "LEFT", -2, 0)
 	button:SetFrameLevel(anchor:GetFrameLevel())

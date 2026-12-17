@@ -496,6 +496,8 @@ MapUtils:AddTrans("enUS", "LID_WORLDMAPCAVES", "Show cave interiors when zoomed 
 MapUtils:AddTrans("enUS", "LID_WORLDMAPCAVESDESC", "Fades in minimap textures of caves, mines, barrows and tunnels on the world map when zooming in closely.")
 MapUtils:AddTrans("enUS", "LID_WORLDMAPFADE", "Fade the world map while moving (visible on mouseover)")
 MapUtils:AddTrans("enUS", "LID_WORLDMAPFADEOPACITY", "Visibility: %d%%")
+MapUtils:AddTrans("enUS", "LID_WORLDMAPFULLSCREEN", "Show fullscreen button")
+MapUtils:AddTrans("enUS", "LID_WORLDMAPFULLSCREENDESC", "Adds a button to the world map title bar to toggle fullscreen mode.")
 MapUtils:AddTrans("enUS", "LID_WORLDMAPMOVE", "Move the world map (drag the border)")
 MapUtils:AddTrans("enUS", "LID_WORLDMAPPINS", "Show icons on the world map")
 MapUtils:AddTrans("enUS", "LID_WORLDMAPSCALE", "Resize and scale the world map (grip bottom right)")

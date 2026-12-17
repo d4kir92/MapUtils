@@ -1410,6 +1410,7 @@ function MapUtils:InitSetting()
 		if mover then maset:AddDependency(checkbox, function() return false end, 0) end
 	end
 
+	if MapUtils.FullscreenButton ~= nil then AddTooltip(AddCheckbox("WORLDMAPFULLSCREEN", true, function() MapUtils:RefreshWorldMapFrame() end, nil, "2026-12-17"), "LID_WORLDMAPFULLSCREEN", "LID_WORLDMAPFULLSCREENDESC") end
 	if wheelZoomAvailable then AddCheckbox("WORLDMAPZOOM", true, nil, nil, "2026-10-08") end
 	MapUtils:GetMapViewMode()
 	AddTooltip(

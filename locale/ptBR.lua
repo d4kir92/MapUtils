@@ -496,6 +496,8 @@ MapUtils:AddTrans("ptBR", "LID_WORLDMAPCAVES", "Mostrar interior das cavernas ao
 MapUtils:AddTrans("ptBR", "LID_WORLDMAPCAVESDESC", "Exibe gradualmente as texturas de minimapa de cavernas, minas, túmulos e túneis no mapa-múndi ao ampliar de perto.")
 MapUtils:AddTrans("ptBR", "LID_WORLDMAPFADE", "Deixar o mapa mundial transparente ao se mover (visível com o mouse sobre ele)")
 MapUtils:AddTrans("ptBR", "LID_WORLDMAPFADEOPACITY", "Visibilidade: %d%%")
+MapUtils:AddTrans("ptBR", "LID_WORLDMAPFULLSCREEN", "Mostrar botão de tela cheia")
+MapUtils:AddTrans("ptBR", "LID_WORLDMAPFULLSCREENDESC", "Adiciona um botão à barra de título do mapa mundial para alternar o modo de tela cheia.")
 MapUtils:AddTrans("ptBR", "LID_WORLDMAPMOVE", "Mover o mapa mundial (arrastar a borda)")
 MapUtils:AddTrans("ptBR", "LID_WORLDMAPPINS", "Mostrar ícones no mapa mundial")
 MapUtils:AddTrans("ptBR", "LID_WORLDMAPSCALE", "Mudar tamanho e escala do mapa mundial (alça no canto inferior direito)")

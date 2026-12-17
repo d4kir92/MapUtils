@@ -496,6 +496,8 @@ MapUtils:AddTrans("deDE", "LID_WORLDMAPCAVES", "Höhlen-Innenräume beim Hineinz
 MapUtils:AddTrans("deDE", "LID_WORLDMAPCAVESDESC", "Blendet die Minimap-Texturen von Höhlen, Minen, Grabhügeln und Tunneln auf der Weltkarte ein, wenn nah herangezoomt wird.")
 MapUtils:AddTrans("deDE", "LID_WORLDMAPFADE", "Weltkarte beim Laufen transparent machen (sichtbar bei Mauszeiger darauf)")
 MapUtils:AddTrans("deDE", "LID_WORLDMAPFADEOPACITY", "Sichtbarkeit: %d%%")
+MapUtils:AddTrans("deDE", "LID_WORLDMAPFULLSCREEN", "Vollbild-Button anzeigen")
+MapUtils:AddTrans("deDE", "LID_WORLDMAPFULLSCREENDESC", "Fügt der Titelleiste der Weltkarte einen Button zum Umschalten des Vollbildmodus hinzu.")
 MapUtils:AddTrans("deDE", "LID_WORLDMAPMOVE", "Weltkarte verschieben (am Rand ziehen)")
 MapUtils:AddTrans("deDE", "LID_WORLDMAPPINS", "Symbole auf der Weltkarte anzeigen")
 MapUtils:AddTrans("deDE", "LID_WORLDMAPSCALE", "Weltkarte in Größe und Skalierung ändern (Griff unten rechts)")

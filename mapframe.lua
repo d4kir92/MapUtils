@@ -1004,12 +1004,17 @@ end
 
 function MapUtils:RefreshWorldMapFrame()
 	MapUtils:SyncWorldMapMover()
+	if MapUtils.RefreshFullscreenButton ~= nil then MapUtils:RefreshFullscreenButton() end
 	Apply()
 	if fader ~= nil then fader:Reset() end
 end
 
 function MapUtils:IsWorldMapFullscreen()
 	return fullscreenWasMaximized ~= nil and IsMaximized()
+end
+
+function MapUtils:IsWorldMapFullscreenButtonShown()
+	return MapUtils.FullscreenButton ~= nil and IsEnabled("WORLDMAPFULLSCREEN")
 end
 
 function MapUtils:IsClassicWorldMapSkinned()
@@ -1219,17 +1224,40 @@ local function CreateFullscreenButton()
 		GameTooltip:Show()
 	end
 
+	local function ExitFullscreen()
+		if fullscreenWasMaximized == nil or IsLocked() then return end
+		local wasMaximized = fullscreenWasMaximized
+		fullscreenWasMaximized = nil
+		if wasMaximized then
+			if frame.UpdateMaximizedSize ~= nil then
+				frame:UpdateMaximizedSize()
+			else
+				frame:SynchronizeDisplayState()
+			end
+		else
+			arrow:Minimize()
+		end
+	end
+
 	local function RefreshArtwork()
+		local enabled = IsEnabled("WORLDMAPFULLSCREEN")
+		if not (InCombatLockdown() and button:IsProtected()) then button:SetShown(enabled) end
 		local fullscreen = MapUtils:IsWorldMapFullscreen()
 		local classic = MapUtils:IsClassicWorldMapSkinned()
 		local daylight = MapUtils:IsWorldMapByDaylight()
-		if classic or classicSkin or daylight or daylightSkin or frame.MiniBorderFrame ~= nil then MapUtils:LayoutWorldMapFullscreenButton() end
-		if classicSkin ~= classic or daylightSkin ~= daylight then
+		if enabled and (classic or classicSkin or daylight or daylightSkin or frame.MiniBorderFrame ~= nil) then MapUtils:LayoutWorldMapFullscreenButton() end
+		local skinChanged = classicSkin ~= classic or daylightSkin ~= daylight
+		if skinChanged then
 			if daylightSkin ~= daylight then ApplyDaylight(daylight) end
 			classicSkin = classic
 			daylightSkin = daylight
 			LayoutCorners(daylight and "daylight" or classic and "classic" or nil)
-			if MapUtils.LayoutMapMenuButton ~= nil then MapUtils:LayoutMapMenuButton() end
+		end
+		if (skinChanged or (not enabled and (daylight or frame.MiniBorderFrame ~= nil))) and MapUtils.LayoutMapMenuButton ~= nil then MapUtils:LayoutMapMenuButton() end
+		if not enabled then
+			if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+
+			return
 		end
 
 		MapUtils:SetNativeBox(button, daylight, pressed)
@@ -1248,6 +1276,24 @@ local function CreateFullscreenButton()
 		end
 		dash:SetShown(fullscreen and (plain or not hasNativeDash))
 		if GameTooltip:IsOwned(button) then ShowTooltip() end
+	end
+
+	function MapUtils:RefreshFullscreenButton()
+		local enabled = IsEnabled("WORLDMAPFULLSCREEN")
+		if not enabled and fullscreenWasMaximized ~= nil then
+			ExitFullscreen()
+			Apply()
+			MAP_SIZE.LayoutBorder()
+		end
+		if not (InCombatLockdown() and button:IsProtected()) then button:SetShown(enabled) end
+		if enabled then
+			MapUtils:LayoutWorldMapFullscreenButton()
+			RefreshArtwork()
+		elseif GameTooltip:IsOwned(button) then
+			GameTooltip:Hide()
+		end
+		if MapUtils.LayoutMapMenuButton ~= nil then MapUtils:LayoutMapMenuButton() end
+		if MapUtils.IsSimpleMapFrameActive ~= nil and MapUtils:IsSimpleMapFrameActive() and MapUtils.RefreshSimpleMapFrame ~= nil then MapUtils:RefreshSimpleMapFrame() end
 	end
 
 	button:SetScript("OnEnter", function(self)
@@ -1288,17 +1334,7 @@ local function CreateFullscreenButton()
 	button:SetScript("OnClick", function()
 		if IsLocked() then return end
 		if fullscreenWasMaximized ~= nil then
-			local wasMaximized = fullscreenWasMaximized
-			fullscreenWasMaximized = nil
-			if wasMaximized then
-				if frame.UpdateMaximizedSize ~= nil then
-					frame:UpdateMaximizedSize()
-				else
-					frame:SynchronizeDisplayState()
-				end
-			else
-				arrow:Minimize()
-			end
+			ExitFullscreen()
 		else
 			fullscreenWasMaximized = IsMaximized()
 			if not fullscreenWasMaximized then arrow:Maximize() end
@@ -1395,6 +1431,7 @@ if frame ~= nil then
 			if frame.BorderFrame ~= nil then HookDrag(frame.BorderFrame.TitleContainer) end
 			HookDrag(WorldMapTitleButton)
 			MapUtils:SyncWorldMapMover()
+			if MapUtils.RefreshFullscreenButton ~= nil then MapUtils:RefreshFullscreenButton() end
 			ready = true
 			if frame:IsShown() then Apply() end
 		end

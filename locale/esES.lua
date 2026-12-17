@@ -496,6 +496,8 @@ MapUtils:AddTrans("esES", "LID_WORLDMAPCAVES", "Mostrar interiores de cuevas al 
 MapUtils:AddTrans("esES", "LID_WORLDMAPCAVESDESC", "Muestra gradualmente las texturas de minimapa de cuevas, minas, túmulos y túneles en el mapa del mundo al acercar mucho.")
 MapUtils:AddTrans("esES", "LID_WORLDMAPFADE", "Hacer transparente el mapa del mundo al moverse (visible al pasar el ratón)")
 MapUtils:AddTrans("esES", "LID_WORLDMAPFADEOPACITY", "Visibilidad: %d%%")
+MapUtils:AddTrans("esES", "LID_WORLDMAPFULLSCREEN", "Mostrar botón de pantalla completa")
+MapUtils:AddTrans("esES", "LID_WORLDMAPFULLSCREENDESC", "Añade un botón a la barra de título del mapa del mundo para alternar el modo de pantalla completa.")
 MapUtils:AddTrans("esES", "LID_WORLDMAPMOVE", "Mover el mapa del mundo (arrastrar el borde)")
 MapUtils:AddTrans("esES", "LID_WORLDMAPPINS", "Mostrar iconos en el mapa del mundo")
 MapUtils:AddTrans("esES", "LID_WORLDMAPSCALE", "Cambiar tamaño y escala del mapa del mundo (asa abajo a la derecha)")

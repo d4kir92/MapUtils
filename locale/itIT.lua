@@ -496,6 +496,8 @@ MapUtils:AddTrans("itIT", "LID_WORLDMAPCAVES", "Mostra gli interni delle grotte 
 MapUtils:AddTrans("itIT", "LID_WORLDMAPCAVESDESC", "Mostra gradualmente le texture della minimappa di grotte, miniere, tumuli e tunnel sulla mappa del mondo quando si ingrandisce da vicino.")
 MapUtils:AddTrans("itIT", "LID_WORLDMAPFADE", "Rendi trasparente la mappa del mondo in movimento (visibile al passaggio del mouse)")
 MapUtils:AddTrans("itIT", "LID_WORLDMAPFADEOPACITY", "Visibilità: %d%%")
+MapUtils:AddTrans("itIT", "LID_WORLDMAPFULLSCREEN", "Mostra pulsante schermo intero")
+MapUtils:AddTrans("itIT", "LID_WORLDMAPFULLSCREENDESC", "Aggiunge un pulsante nella barra del titolo della mappa del mondo per attivare o disattivare la modalità a schermo intero.")
 MapUtils:AddTrans("itIT", "LID_WORLDMAPMOVE", "Sposta la mappa del mondo (trascina il bordo)")
 MapUtils:AddTrans("itIT", "LID_WORLDMAPPINS", "Mostra icone sulla mappa del mondo")
 MapUtils:AddTrans("itIT", "LID_WORLDMAPSCALE", "Cambia dimensione e scala della mappa del mondo (maniglia in basso a destra)")
