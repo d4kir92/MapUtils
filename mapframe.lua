@@ -1892,6 +1892,7 @@ function SmoothZoom.IsCanvasLayerPin(pin)
 end
 
 SmoothZoom.hookedPins = setmetatable({}, {__mode = "k"})
+SmoothZoom.hookedShadowMaps = setmetatable({}, {__mode = "k"})
 
 function SmoothZoom.HookPinScale(pin, isExternal)
 	if not SmoothZoom.taintFree or pin == nil or pin.SetScale == nil or SmoothZoom.hookedPins[pin] then return end
@@ -1910,6 +1911,28 @@ function SmoothZoom.HookPinScale(pin, isExternal)
 			SmoothZoom.RescaleSingleBlizzardPin(container, self, view.scale)
 		end
 	end)
+end
+
+function SmoothZoom.HookShadowMap(owner)
+	if not SmoothZoom.taintFree or type(owner) ~= "table" or owner == frame or SmoothZoom.hookedShadowMaps[owner] then return end
+	if owner.IsForbidden ~= nil and owner:IsForbidden() then return end
+	SmoothZoom.hookedShadowMaps[owner] = true
+	local function OnShadowPin(_, pin)
+		if SmoothZoom.rescalingPin or pin == nil then return end
+		if pin.IsForbidden ~= nil and pin:IsForbidden() then return end
+		if pin.SetScale ~= nil and not SmoothZoom.hookedPins[pin] then
+			SmoothZoom.externalChildCount = nil
+			SmoothZoom.HookPinScale(pin, true)
+		end
+
+		local container = WheelZoom.container
+		local view = SmoothZoom.GetActiveView(container)
+		if view == nil then return end
+		SmoothZoom.RescaleSingleExternalPin(container, pin, view.scale)
+	end
+
+	if type(owner.RegisterPin) == "function" then hooksecurefunc(owner, "RegisterPin", OnShadowPin) end
+	if type(owner.ApplyPinPosition) == "function" then hooksecurefunc(owner, "ApplyPinPosition", OnShadowPin) end
 end
 
 function SmoothZoom.RescaleCanvasLayerPin(pin, container, canvas, scale, zoomPercent, globalPinScale)
@@ -2327,7 +2350,8 @@ function SmoothZoom.ScanExternalChildren(canvas)
 	local children = {canvas:GetChildren()}
 	for i = 1, #children do
 		local child = children[i]
-		if child ~= nil and child.owningMap == nil and not (child.IsForbidden ~= nil and child:IsForbidden()) then
+		if child ~= nil and child.owningMap ~= frame and not (child.IsForbidden ~= nil and child:IsForbidden()) then
+			if child.owningMap ~= nil then SmoothZoom.HookShadowMap(child.owningMap) end
 			if type(child.startScale) == "number" and type(child.endScale) == "number" and child.insetIndex == nil then
 				pins[#pins + 1] = child
 			elseif child.startScale == nil and child.GetObjectType ~= nil and child:GetObjectType() == "Frame" and child.GetNumChildren ~= nil then
