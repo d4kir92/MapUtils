@@ -17,6 +17,32 @@ local MAP_DOCK_ICON = 134269
 local PIN_TOGGLE_OFFSET_X = 38
 local PIN_TOGGLE_OFFSET_Y = 6
 local FRAME_STRATA = {"BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP"}
+local function GetNextFrameStrata(strata)
+    for index, name in ipairs(FRAME_STRATA) do
+        if name == strata then return FRAME_STRATA[index + 1] or name end
+    end
+    return "DIALOG"
+end
+
+local function PrepareHighLevelMenuOwner(owner, host)
+    if owner == nil or UIParent == nil or CreateFrame == nil then return owner end
+    local level = owner.GetFrameLevel ~= nil and owner:GetFrameLevel() or 0
+    if level < 9000 then return owner end
+    local menuOwner = host ~= nil and host.menuOwner or nil
+    if menuOwner == nil then
+        menuOwner = CreateFrame("Frame", nil, UIParent)
+        menuOwner:EnableMouse(false)
+        menuOwner:Hide()
+        if host ~= nil then host.menuOwner = menuOwner end
+    end
+    local ownerStrata = owner.GetFrameStrata ~= nil and owner:GetFrameStrata() or nil
+    menuOwner:SetFrameStrata(GetNextFrameStrata(ownerStrata))
+    menuOwner:SetFrameLevel(50)
+    menuOwner:ClearAllPoints()
+    menuOwner:SetAllPoints(owner)
+    menuOwner:Show()
+    return menuOwner
+end
 local HUD_CHROME = {
     ["bg"] = {0.05, 0.05, 0.07, 0.86},
     ["border"] = {0.48, 0.41, 0.27, 0.88},
@@ -831,6 +857,10 @@ function D4:CreateInstanceMap(provider)
         return view.x - width / 2 + ax, view.y + height / 2 + ay
     end
 
+    local function IsGroupListEnabled()
+        return provider.isGroupListEnabled == nil or provider.isGroupListEnabled() ~= false
+    end
+
     group.Tick = function()
         if overlay == nil or group.centering then return end
         if group.follow ~= nil and view.drag == nil then
@@ -844,7 +874,13 @@ function D4:CreateInstanceMap(provider)
                 group.CenterOnPoint(ax, ay)
             end
         end
-        if D4.CreateInstanceGroupList == nil or (provider.isGroupListEnabled ~= nil and not provider.isGroupListEnabled()) then return end
+        if D4.CreateInstanceGroupList == nil or not IsGroupListEnabled() then
+            if group.list ~= nil then
+                group.list.updatedAt = nil
+                group.list:Hide()
+            end
+            return
+        end
         if group.list == nil then
             group.list = D4:CreateInstanceGroupList(overlay, overlay:GetFrameLevel() + OVERLAY_ARROW_OFFSET + 20, {
                 ["findPoint"] = group.FindPoint,
@@ -904,7 +940,7 @@ function D4:CreateInstanceMap(provider)
         if group.follow ~= nil then
             if math.abs(dx - drag[1]) <= 3 and math.abs(dy - drag[2]) <= 3 then return end
             group.follow = nil
-            if group.list ~= nil then group.list:Update(true) end
+            if group.list ~= nil and IsGroupListEnabled() then group.list:Update(true) end
         end
 
         view.x = drag[3] + dx - drag[1]
@@ -1115,7 +1151,7 @@ function D4:CreateInstanceMap(provider)
             })
         end
 
-        D4:ShowContextMenu(owner, entries)
+        D4:ShowContextMenu(PrepareHighLevelMenuOwner(owner, overlay), entries)
     end
 
     local function CreateStepperControl(container)
@@ -1459,6 +1495,20 @@ function D4:CreateInstanceMap(provider)
             })
         end
 
+        if D4.CreateInstanceGroupList ~= nil and provider.isGroupListEnabled ~= nil and provider.setGroupListEnabled ~= nil then
+            tinsert(entries, {
+                ["text"] = TranslateText("LID_INSTANCEMAPGROUPLIST", "Party member list"),
+                ["keepOpen"] = true,
+                ["checked"] = function() return IsGroupListEnabled() end,
+                ["func"] = function()
+                    provider.setGroupListEnabled(not IsGroupListEnabled())
+                    if group.list ~= nil then group.list.updatedAt = nil end
+                    Refresh()
+                    return RefreshMenuResponse()
+                end,
+            })
+        end
+
         if overlay ~= nil and overlay._muMinimapToggle ~= nil and overlay._muIsMinimapOn ~= nil then
             local label = overlay._muMinimapLabel ~= nil and overlay._muMinimapLabel() or TranslateText("LID_MINIMAPVIEW", "Minimap view")
             tinsert(entries, {
@@ -1584,7 +1634,7 @@ function D4:CreateInstanceMap(provider)
             return
         end
         if MenuUtil ~= nil and MenuUtil.CreateContextMenu ~= nil then
-            MenuUtil.CreateContextMenu(owner, function(_, root)
+            MenuUtil.CreateContextMenu(PrepareHighLevelMenuOwner(owner, overlay), function(_, root)
                 for _, entry in ipairs(entries) do
                     AddModernOverlayEntry(root, entry)
                 end
@@ -2220,6 +2270,7 @@ function D4:CreateInstanceMap(provider)
         overlay:HookScript("OnShow", SyncOverlayStrata)
         overlay:HookScript("OnHide", function()
             if overlay.toolbar ~= nil then overlay.toolbar:Hide() end
+            if overlay.menuOwner ~= nil and overlay.menuOwner:IsShown() then overlay.menuOwner:Hide() end
         end)
         overlay:SetAllPoints(container)
         if overlay.SetClipsChildren ~= nil then overlay:SetClipsChildren(true) end

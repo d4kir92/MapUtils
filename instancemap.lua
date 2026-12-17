@@ -167,6 +167,8 @@ local instanceMap = MapUtils:CreateInstanceMap(
 		["setToolbarPos"] = function(pos) MapUtils:SetMapOption("INSTANCEMAPTOOLBARPOS", pos) end,
 		["isToolbarEnabled"] = function() return MapUtils:GetConfig("INSTANCEMAPTOOLBAR", true) ~= false end,
 		["setToolbarEnabled"] = function(enabled) MapUtils:SetSharedOption("INSTANCEMAPTOOLBAR", enabled) end,
+		["isGroupListEnabled"] = function() return MapUtils:GetConfig("INSTANCEMAPGROUPLIST", true) ~= false end,
+		["setGroupListEnabled"] = function(enabled) MapUtils:SetSharedOption("INSTANCEMAPGROUPLIST", enabled) end,
 		["hasExternalMenuButton"] = function() return true end,
 		["getLevelUseNav"] = function() return MapUtils:GetConfig("INSTANCEMAPLEVELNAV", false) == true end,
 		["setLevelUseNav"] = function(useNav) MapUtils:SetMapOption("INSTANCEMAPLEVELNAV", useNav == true) end,
