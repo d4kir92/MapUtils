@@ -135,6 +135,8 @@ MapUtils:AddTrans("itIT", "LID_FULLSCREENEXIT", "Esci dalla modalità a schermo 
 MapUtils:AddTrans("itIT", "LID_GATHERNODES", "Erbe e minerali")
 MapUtils:AddTrans("itIT", "LID_GENERAL", "Generale")
 MapUtils:AddTrans("itIT", "LID_GHOST", "Fantasma")
+MapUtils:AddTrans("itIT", "LID_GROUPTOOLTIPCLASSCOLOR", "Nomi di gruppo e incursione in colore di classe")
+MapUtils:AddTrans("itIT", "LID_GROUPTOOLTIPCLASSCOLORDESC", "Colora i nomi dei membri del gruppo e dell'incursione in base alla loro classe nel tooltip predefinito quando passi il mouse sulla loro posizione sulla mappa del mondo o di zona.")
 MapUtils:AddTrans("itIT", "LID_GUILDMEMBERLEVEL", "Mostra il livello nel punto")
 MapUtils:AddTrans("itIT", "LID_GUILDMEMBERLEVELDESC", "Mostra il livello del membro della gilda nel punto, se il suo addon lo condivide.")
 MapUtils:AddTrans("itIT", "LID_GUILDMEMBERNAME", "Mostra il nome sopra il punto")

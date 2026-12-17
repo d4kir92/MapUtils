@@ -25,6 +25,9 @@ local Party = {
 	["pins"] = {},
 	["rects"] = {},
 	["entries"] = {},
+	["hookedTooltipPins"] = setmetatable({}, {__mode = "k"}),
+	["hookedMapFrames"] = setmetatable({}, {__mode = "k"}),
+	["mixinTooltipHook"] = nil,
 	["elapsed"] = 0,
 	["dirty"] = true,
 	["lastMapID"] = nil,
@@ -61,6 +64,177 @@ local function GetClassColor(class)
 	end
 	return FALLBACK_COLOR
 end
+
+local function ClampByte(v)
+	if type(v) ~= "number" or v <= 0 then return 0 end
+	if v >= 1 then return 255 end
+	return math.floor(v * 255 + 0.5)
+end
+
+local function GetClassColorHex(class)
+	if type(class) ~= "string" or class == "" then return nil end
+	local tab = CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS
+	local entry = tab ~= nil and tab[class] or nil
+	local r, g, b, colorStr = nil, nil, nil, nil
+	if entry ~= nil or (CUSTOM_CLASS_COLORS == nil and class == "SHAMAN") then
+		if MapUtils.GetClassColor ~= nil then
+			r, g, b, colorStr = MapUtils:GetClassColor(class)
+		elseif entry ~= nil then
+			r, g, b, colorStr = entry.r, entry.g, entry.b, entry.colorStr
+		end
+	elseif C_ClassColor ~= nil and C_ClassColor.GetClassColor ~= nil then
+		local ok, color = pcall(C_ClassColor.GetClassColor, class)
+		if ok and color ~= nil then
+			if color.GenerateHexColor ~= nil then
+				local okHex, hex = pcall(color.GenerateHexColor, color)
+				if okHex and type(hex) == "string" and #hex == 8 then return hex end
+			end
+			r, g, b = color.r, color.g, color.b
+		end
+	else
+		return nil
+	end
+	if type(colorStr) == "string" and #colorStr == 8 then return colorStr end
+	if type(r) == "number" and type(g) == "number" and type(b) == "number" then
+		return format("ff%02x%02x%02x", ClampByte(r), ClampByte(g), ClampByte(b))
+	end
+	return nil
+end
+
+local function CanAccessTable(tbl)
+	if type(tbl) ~= "table" or IsSecret(tbl) then return false end
+	if canaccesstable ~= nil then return canaccesstable(tbl) == true end
+	if issecrettable ~= nil then
+		local ok, secret = pcall(issecrettable, tbl)
+		if ok and secret == true then return false end
+	end
+	return true
+end
+
+local function IsGroupTooltipClassColorEnabled()
+	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("SOCIAL") then return false end
+	return MapUtils:GetConfig("GROUPTOOLTIPCLASSCOLOR", true) ~= false
+end
+
+local function GetDefaultUnitDisplayName(unit)
+	if NameUtil ~= nil and NameUtil.FormatUnitNameForDisplay ~= nil then
+		local ok, name = pcall(NameUtil.FormatUnitNameForDisplay, unit)
+		if ok and name ~= nil then return name end
+	end
+	if UnitName ~= nil then
+		local ok, name = pcall(UnitName, unit)
+		if ok and name ~= nil then return name end
+	end
+	return nil
+end
+
+local function FormatDefaultTooltipUnitLine(self, unit, timeNow)
+	if IsSecret(unit) or type(unit) ~= "string" then return nil, false end
+	if self.IsMouseOverUnitExcluded ~= nil then
+		local okEx, ex = pcall(self.IsMouseOverUnitExcluded, self, unit)
+		if okEx and not IsSecret(ex) and ex == true then return nil, false end
+	end
+	local unitName = GetDefaultUnitDisplayName(unit)
+	if unitName == nil then return nil, false end
+	if not IsSecret(unitName) and (type(unitName) ~= "string" or unitName == "") then return nil, false end
+
+	local displayName = unitName
+	local colored = false
+	if UnitClass ~= nil then
+		local _, class = UnitClass(unit)
+		local hex = not IsSecret(class) and type(class) == "string" and GetClassColorHex(class) or nil
+		if hex ~= nil then
+			local okColor, wrapped = pcall(format, "|c%s%s|r", hex, unitName)
+			if okColor and wrapped ~= nil then
+				displayName = wrapped
+				colored = true
+			end
+		end
+	end
+
+	if GetIsPVPInactive ~= nil and PLAYER_IS_PVP_AFK ~= nil then
+		local okAfk, inactive = pcall(GetIsPVPInactive, unit, timeNow)
+		if okAfk and not IsSecret(inactive) and inactive == true then
+			local okFmt, afkLine = pcall(format, PLAYER_IS_PVP_AFK, displayName)
+			if okFmt and afkLine ~= nil then return afkLine, colored end
+		end
+	end
+	return displayName, colored
+end
+
+local function OnUpdateUnitTooltips(self, tooltipFrame)
+	if self == nil or tooltipFrame == nil or not IsGroupTooltipClassColorEnabled() then return end
+	if tooltipFrame.GetOwner == nil or tooltipFrame:GetOwner() ~= self then return end
+	if tooltipFrame.IsShown ~= nil and not tooltipFrame:IsShown() then return end
+	local units = self.GetCurrentMouseOverUnits ~= nil and self:GetCurrentMouseOverUnits() or self.currentMouseOverUnits
+	if not CanAccessTable(units) then return end
+
+	local timeNow = GetTime ~= nil and GetTime() or 0
+	local tooltipText = nil
+	local anyColored = false
+
+	for unit in pairs(units) do
+		local line, colored = FormatDefaultTooltipUnitLine(self, unit, timeNow)
+		if line ~= nil then
+			if colored then anyColored = true end
+			if tooltipText == nil then
+				tooltipText = line
+			else
+				local okJoin, joined = pcall(format, "%s\n%s", tooltipText, line)
+				if not okJoin or joined == nil then return end
+				tooltipText = joined
+			end
+		end
+	end
+
+	if anyColored and tooltipText ~= nil and tooltipFrame.SetText ~= nil then
+		pcall(tooltipFrame.SetText, tooltipFrame, tooltipText)
+	end
+end
+
+local function HookUnitTooltipPin(pin)
+	if pin == nil or Party.hookedTooltipPins[pin] or type(pin.UpdateUnitTooltips) ~= "function" then return end
+	Party.hookedTooltipPins[pin] = true
+	if Party.mixinTooltipHook ~= nil and pin.UpdateUnitTooltips == Party.mixinTooltipHook then return end
+	if hooksecurefunc ~= nil then hooksecurefunc(pin, "UpdateUnitTooltips", OnUpdateUnitTooltips) end
+end
+
+local function HookMapUnitTooltipPins(mapFrame)
+	if mapFrame == nil or mapFrame.pinPools == nil then return end
+	local groupPool = mapFrame.pinPools["GroupMembersPinTemplate"]
+	if groupPool ~= nil and groupPool.EnumerateActive ~= nil then
+		for pin in groupPool:EnumerateActive() do
+			HookUnitTooltipPin(pin)
+		end
+	end
+	for _, pool in pairs(mapFrame.pinPools) do
+		if pool ~= groupPool and pool.EnumerateActive ~= nil then
+			for pin in pool:EnumerateActive() do
+				if type(pin.UpdateUnitTooltips) == "function" and pin.GetCurrentMouseOverUnits ~= nil then
+					HookUnitTooltipPin(pin)
+				end
+			end
+		end
+	end
+end
+
+local function WatchMapUnitTooltipPins(mapFrame)
+	if mapFrame == nil or Party.hookedMapFrames[mapFrame] then return end
+	Party.hookedMapFrames[mapFrame] = true
+	HookMapUnitTooltipPins(mapFrame)
+	if mapFrame.HookScript ~= nil then
+		mapFrame:HookScript("OnShow", function(sel) HookMapUnitTooltipPins(sel) end)
+	end
+	if hooksecurefunc ~= nil and mapFrame.AcquirePin ~= nil then
+		hooksecurefunc(mapFrame, "AcquirePin", function(sel, pinTemplate)
+			if pinTemplate == "GroupMembersPinTemplate" then HookMapUnitTooltipPins(sel) end
+		end)
+	end
+end
+
+Party.OnUpdateUnitTooltips = OnUpdateUnitTooltips
+Party.HookMapUnitTooltipPins = HookMapUnitTooltipPins
+Party.WatchMapUnitTooltipPins = WatchMapUnitTooltipPins
 
 local function GetRaceAtlas(race, sex)
 	if type(race) ~= "string" or race == "" then return nil end
@@ -520,7 +694,13 @@ function MapUtils:RefreshPartyMembers()
 	Party.UpdatePins()
 end
 
+if hooksecurefunc ~= nil and UnitPositionFrameMixin ~= nil and type(UnitPositionFrameMixin.UpdateUnitTooltips) == "function" then
+	hooksecurefunc(UnitPositionFrameMixin, "UpdateUnitTooltips", OnUpdateUnitTooltips)
+	Party.mixinTooltipHook = UnitPositionFrameMixin.UpdateUnitTooltips
+end
+
 if WorldMapFrame ~= nil then
+	WatchMapUnitTooltipPins(WorldMapFrame)
 	if MapUtils.CanvasPinLists ~= nil then tinsert(MapUtils.CanvasPinLists, Party.pins) end
 	if MapUtils.CanvasPinUpdaters ~= nil then tinsert(MapUtils.CanvasPinUpdaters, Party.UpdatePins) end
 	if MapUtils.RegisterRenderLayer ~= nil then
@@ -542,13 +722,21 @@ if WorldMapFrame ~= nil then
 	WorldMapFrame:HookScript("OnHide", Party.HidePins)
 
 	local events = CreateFrame("Frame")
-	for _, ev in ipairs({"GROUP_ROSTER_UPDATE", "PARTY_MEMBERS_CHANGED", "UNIT_FLAGS", "UNIT_AURA", "UNIT_NAME_UPDATE", "UNIT_CONNECTION"}) do
+	for _, ev in ipairs({"GROUP_ROSTER_UPDATE", "PARTY_MEMBERS_CHANGED", "UNIT_FLAGS", "UNIT_AURA", "UNIT_NAME_UPDATE", "UNIT_CONNECTION", "ADDON_LOADED"}) do
 		pcall(events.RegisterEvent, events, ev)
 	end
-	events:SetScript("OnEvent", function()
+	events:SetScript("OnEvent", function(_, event, addonName)
+		if event == "ADDON_LOADED" then
+			if addonName == "Blizzard_BattlefieldMap" and BattlefieldMapFrame ~= nil then
+				WatchMapUnitTooltipPins(BattlefieldMapFrame)
+			end
+			return
+		end
 		if WorldMapFrame:IsShown() then
 			Party.dirty = true
 			Party.UpdatePins()
 		end
 	end)
 end
+
+if BattlefieldMapFrame ~= nil then WatchMapUnitTooltipPins(BattlefieldMapFrame) end

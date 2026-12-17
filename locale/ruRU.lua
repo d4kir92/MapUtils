@@ -135,6 +135,8 @@ MapUtils:AddTrans("ruRU", "LID_FULLSCREENEXIT", "Выйти из полноэк�
 MapUtils:AddTrans("ruRU", "LID_GATHERNODES", "Травы и руда")
 MapUtils:AddTrans("ruRU", "LID_GENERAL", "Общее")
 MapUtils:AddTrans("ruRU", "LID_GHOST", "Призрак")
+MapUtils:AddTrans("ruRU", "LID_GROUPTOOLTIPCLASSCOLOR", "Цвета классов в подсказках группы и рейда")
+MapUtils:AddTrans("ruRU", "LID_GROUPTOOLTIPCLASSCOLORDESC", "Окрашивает имена участников группы и рейда в цвет их класса в стандартной подсказке при наведении на их позицию на карте мира или карте зоны.")
 MapUtils:AddTrans("ruRU", "LID_GUILDMEMBERLEVEL", "Показывать уровень в точке")
 MapUtils:AddTrans("ruRU", "LID_GUILDMEMBERLEVELDESC", "Показывает уровень члена гильдии внутри точки, если его аддон передаёт уровень.")
 MapUtils:AddTrans("ruRU", "LID_GUILDMEMBERNAME", "Показывать имя над точкой")

@@ -1784,6 +1784,7 @@ function MapUtils:InitSetting()
 		local refreshParty = function() MapUtils:RefreshPartyMembers() end
 		AddTooltip(AddPinEnabled("PARTYMEMBERPINS", refreshParty, "LID_PARTYMEMBERPINS", "2026-11-28"), "LID_PARTYMEMBERPINS", "LID_PARTYMEMBERPINSDESC")
 		AddPinSize("PARTYMEMBERPINS", refreshParty, ADDED_1202)
+		AddTooltip(AddCheckbox("GROUPTOOLTIPCLASSCOLOR", true, nil, nil, "2026-12-17"), "LID_GROUPTOOLTIPCLASSCOLOR", "LID_GROUPTOOLTIPCLASSCOLORDESC")
 	end
 	if MapUtils.RefreshGuildMembers then
 		AddCategory("SOCIALGUILD", 2, "LID_GUILDMEMBERS", "2026-10-29")
