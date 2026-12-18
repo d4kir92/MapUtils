@@ -2881,6 +2881,7 @@ function RouteDebug:CreateNewRoute(instanceID)
     self.selectedInst = instanceID
     self.selectedRoute = route
     self.selectedPoint = nil
+    self.drawSide = nil
     self.drawing = true
     self.statusMsg = nil
     InstanceRoute:SetSelectedKey(instanceID, route.key)
@@ -3256,6 +3257,7 @@ function RouteDebug:EnsureWindow()
                 func = function()
                     RouteDebug.selectedRoute = r
                     RouteDebug.selectedPoint = nil
+                    RouteDebug.drawSide = nil
                     InstanceRoute:SetSelectedKey(RouteDebug.selectedInst, r.key)
                     RouteDebug:RefreshUI()
                     if RouteDebug.host ~= nil and RouteDebug.host.onChanged ~= nil then RouteDebug.host.onChanged() end
@@ -3454,6 +3456,7 @@ function RouteDebug:Open(host, addNew)
     local list = self:EnsureInstanceEdits(instID)
     self.selectedInst = instID
     self.selectedPoint = nil
+    self.drawSide = nil
     if addNew then
         if #list == 1 and list[1].key == "full" and #(list[1].points or {}) == 0 then
             self.selectedRoute = list[1]
