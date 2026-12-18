@@ -2038,10 +2038,18 @@ function SmoothZoom.HookCustomPin(pin)
 		local blizzScale = SmoothZoom.GetBlizzardCanvasScale(container)
 		local state = SmoothZoom.customPinState[self]
 		local view = SmoothZoom.GetActiveView(container)
-		if state ~= nil and state.baseScale ~= nil and view ~= nil and math.abs(view.scale - blizzScale) > 0.05 and math.abs(newScale - (state.addonScale or 0)) > 0.01 and math.abs(newScale - (state.baseScale / view.scale)) <= 0.01 then
-			SmoothZoom.selfScalingPins[self] = true
+		if state ~= nil and not SmoothZoom.IsLeaMapsPin(self) and state.baseScale ~= nil and view ~= nil and state.lastMapID == view.mapID and math.abs(view.scale - blizzScale) > 0.05 and math.abs(newScale - (state.addonScale or 0)) > 0.01 and math.abs(newScale - (state.baseScale / view.scale)) <= 0.01 then
+			if state.lastSelfScaleView ~= view.scale then
+				state.selfScaleHits = (state.selfScaleHits or 0) + 1
+				state.lastSelfScaleView = view.scale
+			end
+
+			if (state.selfScaleHits or 0) >= 2 then SmoothZoom.selfScalingPins[self] = true end
 
 			return
+		elseif state ~= nil then
+			state.selfScaleHits = 0
+			state.lastSelfScaleView = nil
 		end
 
 		if state == nil then
@@ -2049,8 +2057,10 @@ function SmoothZoom.HookCustomPin(pin)
 			SmoothZoom.customPinState[self] = state
 		end
 
+		state.sawAddonSetScale = true
 		state.addonScale = newScale
 		state.baseScale = newScale * blizzScale
+		if view ~= nil then state.lastMapID = view.mapID end
 		if view == nil then return end
 		if InCombatLockdown() and self.IsProtected ~= nil and self:IsProtected() then return end
 		SmoothZoom.RescaleSingleExternalPin(container, self, view.scale)
@@ -2063,10 +2073,10 @@ function SmoothZoom.HookCustomPin(pin)
 			local state = SmoothZoom.customPinState[self]
 			local view = SmoothZoom.GetActiveView(container)
 			if state == nil or view == nil then return end
-			if state.lastW ~= nil and state.lastViewScale ~= nil and math.abs(view.scale - state.lastViewScale) > 0.05 and math.abs(newW - state.lastW) > state.lastW * 0.1 then
+			if not state.sawAddonSetScale and state.lastMapID == view.mapID and state.lastW ~= nil and state.lastViewScale ~= nil and math.abs(view.scale - state.lastViewScale) > 0.05 and math.abs(newW - state.lastW) > 0.25 then
 				local prevProd = state.lastW * state.lastViewScale
 				local newProd = newW * view.scale
-				if prevProd > 0 and math.abs(newProd - prevProd) <= prevProd * 0.15 then
+				if prevProd > 0 and math.abs(newProd - prevProd) <= prevProd * 0.03 then
 					SmoothZoom.selfScalingPins[self] = true
 					local restoreScale = state.addonScale or 1
 					if type(restoreScale) == "number" and restoreScale > 0 and math.abs((self:GetScale() or 0) - restoreScale) > 0.0005 and not (InCombatLockdown() and self.IsProtected ~= nil and self:IsProtected()) then
@@ -2081,6 +2091,7 @@ function SmoothZoom.HookCustomPin(pin)
 
 			state.lastW = newW
 			state.lastViewScale = view.scale
+			state.lastMapID = view.mapID
 		end)
 	end
 
@@ -2137,8 +2148,10 @@ function SmoothZoom.RescaleCustomPin(pin, parent, parentW, parentH, scale, conta
 		state = {
 			["addonScale"] = curScale,
 			["baseScale"] = curScale * blizzScale,
+			["sawAddonSetScale"] = math.abs(curScale - 1) > 0.01,
 			["lastW"] = type(curW) == "number" and curW > 0 and curW or nil,
 			["lastViewScale"] = blizzScale,
+			["lastMapID"] = container ~= nil and container.mapID or nil,
 		}
 		if not SmoothZoom.CaptureCustomPinAnchor(pin, state, parent, parentW, parentH, curScale) then return end
 		SmoothZoom.customPinState[pin] = state
