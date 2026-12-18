@@ -567,6 +567,7 @@ Addon.INSTANCEPININFO = {
 		[259907] = {"Amethrax", 9999, 144670, 1},
 		[259911] = {"Del'lynar Songwood", 9999, 142070, 1, "Del'lynar Sangholz"},
 		[259912] = {"Sonya Darkhallow <The Iron Raven>", 9999, 142071, 1},
+		[259913] = {"Umbrinoth", 9999, false, 1},
 		[260042] = {"Captain Dreadrise", 38, 142144, 1},
 		[260202] = {"Deathless Marrow", 39, 142245, 1},
 		[260243] = {"Min'loth the Serpent", 40, 142286, 1},

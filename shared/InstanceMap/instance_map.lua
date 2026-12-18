@@ -1365,7 +1365,9 @@ function D4:CreateInstanceMap(provider)
         GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
         if row[1] == "boss" then
             GameTooltip:SetText(provider.getBossName and provider.getBossName(row) or row[5] or "")
-            if row[6] then GameTooltip:AddLine(format("%s %d", LEVEL or "Level", row[6]), 1, 1, 1) end
+            if type(row[6]) == "number" then
+                GameTooltip:AddLine((row[6] >= 999 or row[6] <= 0) and format("%s ??", LEVEL or "Level") or format("%s %d", LEVEL or "Level", row[6]), 1, 1, 1)
+            end
             if provider.addBossTooltipLines ~= nil then provider.addBossTooltipLines(GameTooltip, row) end
             local hint = provider.getBossHint and provider.getBossHint(row)
             if hint then GameTooltip:AddLine(hint, 0.6, 0.6, 0.6) end
