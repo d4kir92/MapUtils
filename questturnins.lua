@@ -100,6 +100,7 @@ end
 MapUtils.CanvasPinLists = MapUtils.CanvasPinLists or {}
 MapUtils.CanvasPinUpdaters = MapUtils.CanvasPinUpdaters or {}
 function MapUtils:SetCanvasPinScale(pin, scale)
+	if MapUtils.RegisterOwnCanvasFrame ~= nil then MapUtils:RegisterOwnCanvasFrame(pin) end
 	pin.canvasScale = scale
 	pin.canvasMapID = WorldMapFrame and WorldMapFrame:GetMapID()
 	if pin:GetScale() ~= 1 then pin:SetScale(1) end
