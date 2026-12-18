@@ -1333,6 +1333,8 @@ function D4:CreateInstanceMap(provider)
         tooltip:SetText(row[5] or format("NPC %s", tostring(row[4] or "?")), 1, 0.82, 0)
         local _, _, _, entries = D4:GetInstanceNpcPinState(row)
         local turnInLabel = provider.getQuestTurnInLabel and provider.getQuestTurnInLabel() or (D4.Trans ~= nil and D4:Trans("LID_QUESTTURNIN")) or "Turn in"
+        local objTrans = D4.Trans ~= nil and D4:Trans("LID_QUESTOBJECTIVE") or nil
+        local objectiveLabel = (type(objTrans) == "string" and objTrans ~= "" and objTrans ~= "LID_QUESTOBJECTIVE") and objTrans or "Objective"
         local shown = 0
         for _, item in ipairs(entries or {}) do
             local title = C_QuestLog ~= nil and C_QuestLog.GetTitleForQuestID ~= nil and C_QuestLog.GetTitleForQuestID(item.id)
@@ -1349,6 +1351,11 @@ function D4:CreateInstanceMap(provider)
                 local color = level > 0 and GetQuestDifficultyColor and GetQuestDifficultyColor(level) or nil
                 local r, g, b = color and color.r or 1, color and color.g or 0.82, color and color.b or 0
                 tooltip:AddLine("  " .. titleText, r, g, b, true)
+                shown = shown + 1
+            end
+            if item.hasObjective then
+                if shown > 0 then tooltip:AddLine(" ") end
+                tooltip:AddLine(format("  %s: %s", objectiveLabel, titleText), 0.6, 0.9, 1, true)
                 shown = shown + 1
             end
             if C_QuestLog ~= nil and C_QuestLog.RequestLoadQuestByID ~= nil then pcall(C_QuestLog.RequestLoadQuestByID, item.id) end
