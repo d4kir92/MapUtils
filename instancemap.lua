@@ -36,6 +36,11 @@ if type(compendium) == "table" and compendium.ShowInstanceMap ~= nil then
 		return nil
 	end
 
+	function MapUtils:SelectInstanceMapLevel(artKey)
+		if compendium.SelectWorldMapInstanceLevel ~= nil then return compendium.SelectWorldMapInstanceLevel(artKey) end
+		return false
+	end
+
 	if compendium.SetInstanceMapDebugHook ~= nil then
 		local function ResolveArtKey(info)
 			if info == nil then return nil end
@@ -50,10 +55,15 @@ if type(compendium) == "table" and compendium.ShowInstanceMap ~= nil then
 			["getPins"] = function(info)
 				local key = ResolveArtKey(info)
 				MapUtils.activeInstanceArtKey = key
+				MapUtils.activeInstanceID = info ~= nil and (type(info.inst) == "table" and info.inst.id or info.instanceID) or nil
+				MapUtils.activeInstanceName = info ~= nil and (type(info.inst) == "table" and info.inst.name or info.instance) or nil
 				if key == nil or MapUtils.GetDebugInstancePins == nil then return nil end
 				return MapUtils:GetDebugInstancePins({["key"] = key})
 			end,
 			["onPinClick"] = function(pin, button)
+				if button == "LeftButton" and MapUtils.IsDebug ~= nil and MapUtils:IsDebug() and MapUtils.HandleDebugRoutePinClick ~= nil and MapUtils:HandleDebugRoutePinClick(pin, button) then
+					return true
+				end
 				if button == "LeftButton" and MapUtils.IsDebug ~= nil and MapUtils:IsDebug() and pin.row ~= nil and pin.row.debugEntry ~= nil then
 					MapUtils:SelectDebugPin(pin.row.debugMapKey, pin.row.debugEntry)
 					return true
@@ -89,6 +99,7 @@ local function AddArt(instanceMapID, instanceName, levels)
 		art[instanceMapID][i] = {
 			["file"] = MEDIA_PATH .. level[1],
 			["key"] = tostring(level[1]),
+			["instanceID"] = instanceMapID,
 			["instance"] = instanceName,
 			["name"] = level[2],
 			["source"] = level[3],
@@ -271,6 +282,9 @@ function MapUtils:CreateInstancePins(parent, options)
 	end
 	local onMouseUp = options.onMouseUp
 	options.onMouseUp = function(pin, button)
+		if button == "LeftButton" and MapUtils:IsDebug() and MapUtils.HandleDebugRoutePinClick ~= nil and MapUtils:HandleDebugRoutePinClick(pin, button) then
+			return
+		end
 		if button == "LeftButton" and MapUtils:IsDebug() and pin.row ~= nil and pin.row.debugEntry ~= nil then
 			MapUtils:SelectDebugPin(pin.row.debugMapKey, pin.row.debugEntry)
 		elseif onMouseUp ~= nil then
@@ -314,6 +328,8 @@ local instanceMap = MapUtils:CreateInstanceMap(
 		["getLevelToWidgetConfirm"] = function() return MapUtils:Trans("LID_MAPLEVELSTOWIDGETCONFIRM") end,
 		["getPins"] = function(info)
 			MapUtils.activeInstanceArtKey = info ~= nil and info.key or nil
+			MapUtils.activeInstanceID = info ~= nil and info.instanceID or nil
+			MapUtils.activeInstanceName = info ~= nil and info.instance or nil
 			activeInstanceName = info ~= nil and info.instance or nil
 			return MapUtils:GetDebugInstancePins(info)
 		end,
@@ -341,17 +357,28 @@ local instanceMap = MapUtils:CreateInstanceMap(
 		["isItemPinVisible"] = function(row) return MapUtils:IsDebug() or MapUtils:IsInstanceItemPinVisible(row[4]) end,
 		["isMarkerPinVisible"] = function(row) return MapUtils:IsDebug() or MapUtils:IsInstanceMarkerPinVisible(row) end,
 		["getQuestKindText"] = function(row) return MapUtils:Trans(row[1] == "queststart" and "LID_MAPPINQUESTSTART" or "LID_MAPPINQUESTEND") end,
+		["getQuestTurnInLabel"] = function() return MapUtils:Trans("LID_QUESTTURNIN") end,
 		["isPinEnabled"] = function(kind) return MapUtils:IsDebug() or MapUtils:GetConfig("INSTANCEPINS_" .. strupper(kind), true) ~= false end,
 		["isPatrolEnabled"] = function() return MapUtils:GetConfig("INSTANCEPINS_PATROL", true) ~= false end,
+		["isRouteEnabled"] = function() return MapUtils:GetConfig("INSTANCEPINS_ROUTE", true) ~= false end,
+		["isRouteFullEnabled"] = function() return MapUtils:GetConfig("INSTANCEPINS_ROUTEFULL", false) == true end,
+		["getRouteBossName"] = function(npcID)
+			local bosses = MapUtils.INSTANCEPININFO and MapUtils.INSTANCEPININFO.bosses
+			local b = bosses and bosses[npcID]
+			return b ~= nil and MapUtils:TransName(b[1]) or tostring(npcID)
+		end,
 		["isPlayerPosEnabled"] = function() return MapUtils:GetConfig("INSTANCEPLAYERPOS", true) ~= false end,
 		["isGroupPosEnabled"] = function() return MapUtils:GetConfig("INSTANCEGROUPPOS", true) ~= false end,
 		["setPinEnabled"] = function(kind, enabled) MapUtils:SetSharedOption("INSTANCEPINS_" .. strupper(kind), enabled) end,
 		["setPatrolEnabled"] = function(enabled) MapUtils:SetSharedOption("INSTANCEPINS_PATROL", enabled) end,
+		["setRouteEnabled"] = function(enabled) MapUtils:SetSharedOption("INSTANCEPINS_ROUTE", enabled) end,
+		["setRouteFullEnabled"] = function(enabled) MapUtils:SetSharedOption("INSTANCEPINS_ROUTEFULL", enabled) end,
 		["getBossScale"] = function() return tonumber(MapUtils:GetConfig("INSTANCEPINS_BOSSSCALE", 1)) or 1 end,
 		["setBossScale"] = function(value) MapUtils:SetMapOption("INSTANCEPINS_BOSSSCALE", value) end,
 		["getBossScaleText"] = function(percent) return format(MapUtils:Trans("LID_BOSSPINSCALE"), percent) end,
 		["getToggleText"] = function(kind, enabled) return MapUtils:Trans("LID_" .. (enabled and "HIDE" or "SHOW") .. PIN_TOGGLE_KEYS[kind]) end,
 		["getPatrolToggleText"] = function(enabled) return MapUtils:Trans(enabled and "LID_PAUSEPATROLBOSSES" or "LID_PLAYPATROLBOSSES") end,
+		["getRouteToggleText"] = function(enabled) return MapUtils:Trans(enabled and "LID_HIDEINSTANCEROUTE" or "LID_SHOWINSTANCEROUTE"), MapUtils:Trans("LID_RIGHTCLICK") .. ": " .. MapUtils:Trans("LID_SELECTINSTANCEROUTE") end,
 	}
 )
 
@@ -361,6 +388,10 @@ end
 
 function MapUtils:IsInstanceMapShown()
 	return instanceMap:IsShown()
+end
+
+function MapUtils:SelectInstanceMapLevel(artKey)
+	return instanceMap:SelectLevelByKey(artKey)
 end
 
 function MapUtils:RefreshInstanceMap()

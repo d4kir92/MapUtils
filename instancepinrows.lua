@@ -7,6 +7,7 @@ local raids = info.raids or {}
 local bosses = info.bosses or {}
 local bossSides = info.bossSides or {}
 local quests = info.quests or {}
+local npcs = info.npcs or {}
 local playerFaction = UnitFactionGroup and UnitFactionGroup("player")
 local playerSide = playerFaction == "Alliance" and 1 or playerFaction == "Horde" and 2 or nil
 local function IsParked(x, y)
@@ -27,8 +28,9 @@ local function BuildRow(art, entry)
 	if kind == "level" then
 		local key = arg and keys[arg]
 		if key == nil then return nil end
-		if entry[5] == true then return {"level", x, y, key, true} end
-		return {"level", x, y, key}
+		local row = entry[5] == true and {"level", x, y, key, true} or {"level", x, y, key}
+		if type(entry.pair) == "string" and entry.pair ~= "" then row.pair = entry.pair end
+		return row
 	end
 
 	if kind == "queststart" or kind == "questend" then
@@ -36,6 +38,23 @@ local function BuildRow(art, entry)
 		local quest = quests[arg] or {}
 		local row = kind == "queststart" and quest[2] ~= nil and {kind, x, y, arg, quest[1], quest[2]} or {kind, x, y, arg, quest[1]}
 		if entry.hint ~= nil and entry.hint ~= "" then row.hint = entry.hint end
+		return row
+	end
+
+	if kind == "npc" then
+		if arg == nil then return nil end
+		local npc = npcs[arg]
+		local row = {"npc", x, y, arg, npc and npc[1] or ("NPC " .. tostring(arg))}
+		if npc ~= nil then
+			if type(npc[2]) == "table" then row.starts = npc[2] end
+			if type(npc[3]) == "table" then row.ends = npc[3] end
+		end
+		if entry.hint ~= nil and entry.hint ~= "" then row.hint = entry.hint end
+		if type(entry.path) == "table" and #entry.path >= 2 then
+			row.path = entry.path
+			row.loop = entry.loop == true
+			row.speed = entry.speed
+		end
 		return row
 	end
 

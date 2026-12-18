@@ -937,8 +937,10 @@ function D4:CreateInstanceMap(provider)
 
         local dx, dy = GetCursorOffset()
         if dx == nil then return end
+        local moved = math.abs(dx - drag[1]) > 3 or math.abs(dy - drag[2]) > 3
+        if moved then drag[5] = true end
         if group.follow ~= nil then
-            if math.abs(dx - drag[1]) <= 3 and math.abs(dy - drag[2]) <= 3 then return end
+            if not moved then return end
             group.follow = nil
             if group.list ~= nil and IsGroupListEnabled() then group.list:Update(true) end
         end
@@ -1303,9 +1305,10 @@ function D4:CreateInstanceMap(provider)
     end
 
     local function OnCanvasMouseUp(frame, button)
+        local dragged = button == "LeftButton" and view.drag ~= nil and view.drag[5] == true
         if button == "LeftButton" then view.drag = nil end
         if TryCalibrationClick(frame, button) then return end
-        if TryDebugCanvasClick(frame, button) then return end
+        if not dragged and TryDebugCanvasClick(frame, button) then return end
         if button ~= "RightButton" then return end
         ToggleOverlay()
     end
@@ -1322,6 +1325,36 @@ function D4:CreateInstanceMap(provider)
         end
 
         return nil
+    end
+
+    local function AddStandaloneNpcTooltip(tooltip, row)
+        tooltip:SetText(row[5] or format("NPC %s", tostring(row[4] or "?")), 1, 0.82, 0)
+        local _, _, _, entries = D4:GetInstanceNpcPinState(row)
+        local turnInLabel = provider.getQuestTurnInLabel and provider.getQuestTurnInLabel() or (D4.Trans ~= nil and D4:Trans("LID_QUESTTURNIN")) or "Turn in"
+        local shown = 0
+        for _, item in ipairs(entries or {}) do
+            local title = C_QuestLog ~= nil and C_QuestLog.GetTitleForQuestID ~= nil and C_QuestLog.GetTitleForQuestID(item.id)
+            if type(title) ~= "string" or title == "" then title = item.name or tostring(item.id) end
+            local level = type(item.level) == "number" and item.level or 0
+            local titleText = level > 0 and format("[%d] %s", level, title) or title
+            if item.hasEnd then
+                if shown > 0 then tooltip:AddLine(" ") end
+                tooltip:AddLine(format("  %s: %s", turnInLabel, titleText), 0.25, 1, 0.25, true)
+                shown = shown + 1
+            end
+            if item.hasStart then
+                if shown > 0 then tooltip:AddLine(" ") end
+                local color = level > 0 and GetQuestDifficultyColor and GetQuestDifficultyColor(level) or nil
+                local r, g, b = color and color.r or 1, color and color.g or 0.82, color and color.b or 0
+                tooltip:AddLine("  " .. titleText, r, g, b, true)
+                shown = shown + 1
+            end
+            if C_QuestLog ~= nil and C_QuestLog.RequestLoadQuestByID ~= nil then pcall(C_QuestLog.RequestLoadQuestByID, item.id) end
+        end
+        if row.hint ~= nil and row.hint ~= "" then
+            if shown > 0 then tooltip:AddLine(" ") end
+            tooltip:AddLine(row.hint, 0.6, 0.9, 1, true)
+        end
     end
 
     local function OnMapPinEnter(pin)
@@ -1341,6 +1374,12 @@ function D4:CreateInstanceMap(provider)
                 GameTooltip:SetHyperlink("item:" .. row[4])
             end
             if row.hint ~= nil and row.hint ~= "" then GameTooltip:AddLine(row.hint, 0.6, 0.9, 1, true) end
+        elseif row[1] == "npc" then
+            if provider.showNpcTooltip ~= nil then
+                provider.showNpcTooltip(GameTooltip, row)
+            else
+                AddStandaloneNpcTooltip(GameTooltip, row)
+            end
         elseif row[1] == "queststart" or row[1] == "questend" then
             GameTooltip:SetText(provider.getQuestName and provider.getQuestName(row) or row[5] or "")
             local text = provider.getQuestKindText and provider.getQuestKindText(row)
@@ -1368,7 +1407,7 @@ function D4:CreateInstanceMap(provider)
             if row.hint ~= nil and row.hint ~= "" then GameTooltip:AddLine(row.hint, 0.6, 0.9, 1, true) end
         elseif row[1] == "level" then
             local levelLabel = GetLabel(shownLevels, shownLevels[pin.level]) or ""
-            local pairLabel = D4.GetInstanceLevelPairLabel ~= nil and D4:GetInstanceLevelPairLabel(row[2], row[3]) or nil
+            local pairLabel = D4.GetInstanceLevelPairLabel ~= nil and D4:GetInstanceLevelPairLabel(row[2], row[3], row.pair) or nil
             GameTooltip:SetText(pairLabel ~= nil and pairLabel .. ": " .. levelLabel or levelLabel)
             local hint = provider.getLevelHint and provider.getLevelHint()
             if hint then GameTooltip:AddLine(hint, 0.6, 0.6, 0.6) end
@@ -1474,6 +1513,25 @@ function D4:CreateInstanceMap(provider)
         return MenuResponse ~= nil and MenuResponse.Refresh or nil
     end
 
+    local function AddRouteMenuEntry(entries)
+        if provider.setRouteEnabled == nil then return end
+        local curLevel = shownLevels ~= nil and shownIndex ~= nil and shownLevels[shownIndex] or nil
+        local curInst = curLevel ~= nil and (type(curLevel.inst) == "table" and curLevel.inst.id or curLevel.instanceID) or shownInstance
+        local instRoutes = curInst ~= nil and D4.InstanceRoute ~= nil and D4.InstanceRoute:GetRoutes(curInst) or {}
+        if #instRoutes == 0 then return end
+        tinsert(entries, {
+            ["text"] = TranslateText("LID_SHOWINSTANCEROUTE", "Show dungeon route"),
+            ["keepOpen"] = true,
+            ["checked"] = function() return provider.isRouteEnabled == nil or provider.isRouteEnabled() ~= false end,
+            ["func"] = function()
+                provider.setRouteEnabled(not (provider.isRouteEnabled == nil or provider.isRouteEnabled() ~= false))
+                mapPinKey = nil
+                Refresh()
+                return RefreshMenuResponse()
+            end,
+        })
+    end
+
     local function BuildMenuEntries(includeSettings)
         local entries = {
             {
@@ -1560,6 +1618,7 @@ function D4:CreateInstanceMap(provider)
                         end,
                     })
                 end
+                if kind == "boss" then AddRouteMenuEntry(entries) end
             end
         end
 
@@ -2110,6 +2169,9 @@ function D4:CreateInstanceMap(provider)
             if row[1] == "queststart" or row[1] == "questend" then
                 local visible = provider.isQuestPinVisible ~= nil and provider.isQuestPinVisible(row) or provider.isQuestPinVisible == nil and D4:IsInstanceQuestPinVisible(row)
                 tinsert(questKey, visible and "1" or "0")
+            elseif row[1] == "npc" then
+                local visible, iconKind, desat = D4:GetInstanceNpcPinState(row)
+                tinsert(questKey, (visible and "1" or "0") .. (iconKind == "questend" and "E" or "S") .. (desat and "D" or "F"))
             elseif row[1] == "item" then
                 local visible = row.debugEntry ~= nil or (provider.isItemPinVisible ~= nil and provider.isItemPinVisible(row) or provider.isItemPinVisible == nil and (D4.IsInstanceItemPinVisible == nil or D4:IsInstanceItemPinVisible(row[4])))
                 local done = D4.IsInstanceItemQuestCompleted ~= nil and D4:IsInstanceItemQuestCompleted(row[4])
@@ -2134,8 +2196,15 @@ function D4:CreateInstanceMap(provider)
         local artScale = D4.GetInstancePinArtScale ~= nil and D4:GetInstancePinArtScale(baseW, baseH) or 1
         local modeKey = hidePins and "H" or (useMinimap and "M" or "A")
         local patrolKey = (provider.isPatrolEnabled == nil or provider.isPatrolEnabled() ~= false) and "1" or "0"
+        local routeInst = type(info.inst) == "table" and info.inst.id or info.instanceID or shownInstance
+        local routeEnabled = provider.isRouteEnabled == nil or provider.isRouteEnabled() ~= false
+        local routeFull = provider.isRouteFullEnabled ~= nil and provider.isRouteFullEnabled() == true
+        local routeDbg = D4.InstanceRouteDebug
+        local routeEditing = routeDbg ~= nil and routeDbg:IsEditingInstance(routeInst)
+        local activeRouteObj = routeEditing and routeDbg.selectedRoute or (routeInst ~= nil and D4.InstanceRoute ~= nil and D4.InstanceRoute:GetActiveRoute(routeInst) or nil)
+        local routeKey = format("%s:%s:%s:%s:%d", routeEnabled and "1" or "0", routeFull and "1" or "0", routeEditing and "1" or "0", activeRouteObj and tostring(activeRouteObj.key or "") or "", activeRouteObj and #(activeRouteObj.points or {}) or 0)
         local toolbarKey = IsToolbarEnabled() and "1" or "0"
-        local key = format("%s|%s|%.4f|%.4f|%.1f|%.1f|%d|%s|%s|%s|%s", info.key, modeKey, scale, artScale, artW, artH, #rows, table.concat(questKey), table.concat(killedKey), patrolKey, toolbarKey)
+        local key = format("%s|%s|%.4f|%.4f|%.1f|%.1f|%d|%s|%s|%s|%s|%s", info.key, modeKey, scale, artScale, artW, artH, #rows, table.concat(questKey), table.concat(killedKey), patrolKey, toolbarKey, routeKey)
         if key == mapPinKey then return end
         mapPinKey = key
         if mapPinSet == nil then
@@ -2147,6 +2216,9 @@ function D4:CreateInstanceMap(provider)
                 ["getLevel"] = function(row) return FindLevelIndex(shownLevels, row[4]) end,
                 ["isEnabled"] = provider.isPinEnabled,
                 ["isPatrolEnabled"] = provider.isPatrolEnabled,
+                ["isRouteEnabled"] = provider.isRouteEnabled,
+                ["isRouteFullEnabled"] = provider.isRouteFullEnabled,
+                ["getRouteBossName"] = provider.getRouteBossName,
                 ["isQuestVisible"] = provider.isQuestPinVisible,
                 ["isItemVisible"] = provider.isItemPinVisible,
                 ["isMarkerVisible"] = provider.isMarkerPinVisible,
@@ -2164,8 +2236,58 @@ function D4:CreateInstanceMap(provider)
                     mapPinKey = nil
                     Refresh()
                 end or nil,
+                ["setRouteEnabled"] = provider.setRouteEnabled ~= nil and function(enabled)
+                    provider.setRouteEnabled(enabled)
+                    mapPinKey = nil
+                    Refresh()
+                end or nil,
+                ["openRouteMenu"] = provider.setRouteEnabled ~= nil and function(owner)
+                    local cur = shownLevels ~= nil and shownIndex ~= nil and shownLevels[shownIndex] or nil
+                    local rInst = cur ~= nil and (type(cur.inst) == "table" and cur.inst.id or cur.instanceID) or shownInstance
+                    if rInst == nil or D4.InstanceRoute == nil then return end
+                    local routes = D4.InstanceRoute:GetRoutes(rInst)
+                    local active = D4.InstanceRoute:GetActiveRoute(rInst)
+                    local menu = {}
+                    for _, r in ipairs(routes) do
+                        tinsert(menu, {
+                            ["text"] = D4.InstanceRoute:GetDisplayName(r, rInst),
+                            ["radio"] = true,
+                            ["checked"] = function() return active ~= nil and active.key == r.key end,
+                            ["func"] = function()
+                                D4.InstanceRoute:SetSelectedKey(rInst, r.key)
+                                mapPinKey = nil
+                                Refresh()
+                            end,
+                        })
+                    end
+                    if provider.setRouteFullEnabled ~= nil then
+                        if #menu > 0 then tinsert(menu, {["divider"] = true}) end
+                        tinsert(menu, {
+                            ["text"] = TranslateText("LID_ROUTENEXTBOSS", "Show next boss only"),
+                            ["radio"] = true,
+                            ["checked"] = function() return provider.isRouteFullEnabled == nil or provider.isRouteFullEnabled() ~= true end,
+                            ["func"] = function()
+                                provider.setRouteFullEnabled(false)
+                                mapPinKey = nil
+                                Refresh()
+                            end,
+                        })
+                        tinsert(menu, {
+                            ["text"] = TranslateText("LID_ROUTESHOWFULL", "Show full route"),
+                            ["radio"] = true,
+                            ["checked"] = function() return provider.isRouteFullEnabled ~= nil and provider.isRouteFullEnabled() == true end,
+                            ["func"] = function()
+                                provider.setRouteFullEnabled(true)
+                                mapPinKey = nil
+                                Refresh()
+                            end,
+                        })
+                    end
+                    ShowOverlayMenu(owner, menu)
+                end or nil,
                 ["getToggleText"] = provider.getToggleText,
                 ["getPatrolToggleText"] = provider.getPatrolToggleText,
+                ["getRouteToggleText"] = provider.getRouteToggleText,
                 ["getBossScale"] = provider.getBossScale,
             })
 
@@ -2175,7 +2297,7 @@ function D4:CreateInstanceMap(provider)
         if hidePins then
             mapPinSet:Hide()
         else
-            mapPinSet:Update(rows, pinArt, scale, project, artScale)
+            mapPinSet:Update(rows, pinArt, scale, project, artScale, {instanceID = routeInst, artID = info.key})
             if provider.getPinAlpha ~= nil then
                 for _, pin in ipairs(mapPinSet.pins) do
                     local alpha = pin:IsShown() and pin.row ~= nil and provider.getPinAlpha(pin.row) or nil
@@ -2544,6 +2666,17 @@ function D4:CreateInstanceMap(provider)
     function map:GetCurrentLevel()
         if overlay == nil or not overlay:IsShown() or shownLevels == nil or shownIndex == nil then return nil, nil, nil end
         return shownLevels[shownIndex], overlay.art, shownLevels
+    end
+
+    function map:SelectLevelByKey(artKey)
+        if shownLevels == nil or artKey == nil then return false end
+        local idx = FindLevelIndex(shownLevels, artKey)
+        if idx == nil and D4.ResolveInstanceArtKey ~= nil then
+            idx = FindLevelIndex(shownLevels, D4:ResolveInstanceArtKey(artKey))
+        end
+        if idx == nil then return false end
+        SelectLevel(idx)
+        return true
     end
 
     function map:GetMenuEntries()

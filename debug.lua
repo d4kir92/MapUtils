@@ -205,7 +205,7 @@ function PinEdit.FormatEdit(key, edit)
 		text = text .. format("{%.5f, %.5f", edit.x or edit[1], edit.y or edit[2])
 		if edit.up ~= nil then text = text .. ", " .. PinEdit.GetDirection(edit.up) end
 		if edit.dest ~= nil then text = text .. ", dest " .. edit.dest end
-		for _, field in ipairs({"name", "instance", "target", "faction", "entrance"}) do
+		for _, field in ipairs({"name", "instance", "target", "faction", "entrance", "pair"}) do
 			if edit[field] ~= nil then text = text .. ", " .. field .. " " .. tostring(edit[field]) end
 		end
 		local patrolStr = PinEdit.FormatPatrol(edit.path, edit.loop, edit.speed)
@@ -226,7 +226,7 @@ function PinEdit.FormatAdd(record)
 	local text = format("%s [%s] add {%.5f, %.5f", record.kind or "crossing", tostring(record.map), record.x, record.y)
 	if record.dest ~= nil then text = text .. ", dest " .. tostring(record.dest) end
 	if record.kind == nil or record.kind == "crossing" or record.kind == "level" then text = text .. ", " .. PinEdit.GetDirection(record.up) end
-	for _, field in ipairs({"name", "instance", "target", "faction", "entrance"}) do
+	for _, field in ipairs({"name", "instance", "target", "faction", "entrance", "pair"}) do
 		if record[field] ~= nil then text = text .. ", " .. field .. " " .. tostring(record[field]) end
 	end
 	local patrolStr = PinEdit.FormatPatrol(record.path, record.loop, record.speed)
@@ -248,6 +248,7 @@ function PinEdit.Track(mapID, entry)
 	entry.origTarget = entry.target
 	entry.origFaction = entry.faction
 	entry.origEntrance = entry.entrance
+	entry.origPair = entry.pair
 	entry.origPath = PinEdit.ClonePath(entry.path)
 	entry.origLoop = entry.loop == true
 	entry.origSpeed = entry.speed
@@ -341,6 +342,7 @@ function MapUtils:GetDebugInstancePins(info, skipRefresh)
 				y = row[3],
 				target = row[4],
 				up = row[1] == "level" and row[5] == true or nil,
+				pair = row[1] == "level" and row.pair or nil,
 				name = row[1] == "boss" and row[5] or nil,
 				path = row[1] == "boss" and PinEdit.ClonePath(row.path) or nil,
 				loop = row[1] == "boss" and row.loop == true or false,
@@ -356,7 +358,10 @@ function MapUtils:GetDebugInstancePins(info, skipRefresh)
 		local row = {}
 		for key, value in pairs(entry.row or {}) do row[key] = value end
 		row[1], row[2], row[3], row[4] = entry.kind, entry.x, entry.y, entry.target
-		if entry.kind == "level" then row[5] = entry.up == true or nil end
+		if entry.kind == "level" then
+			row[5] = entry.up == true or nil
+			row.pair = type(entry.pair) == "string" and entry.pair ~= "" and entry.pair or nil
+		end
 		if entry.kind == "boss" then
 			row[5] = entry.name or "Boss"
 			if entry.target ~= entry.origTarget then row[7] = nil end
@@ -441,7 +446,7 @@ function PinEdit.Save(entry)
 		entry.added.path = PinEdit.ClonePath(entry.path)
 		entry.added.loop = entry.loop == true or nil
 		entry.added.speed = tonumber(entry.speed)
-		for _, field in ipairs({"name", "instance", "target", "faction", "entrance"}) do
+		for _, field in ipairs({"name", "instance", "target", "faction", "entrance", "pair"}) do
 			entry.added[field] = entry[field]
 		end
 
@@ -463,7 +468,7 @@ function PinEdit.Save(entry)
 		changed = true
 	end
 
-	for _, field in ipairs({"name", "instance", "target", "faction", "entrance"}) do
+	for _, field in ipairs({"name", "instance", "target", "faction", "entrance", "pair"}) do
 		local original = "orig" .. field:sub(1, 1):upper() .. field:sub(2)
 		if entry[field] ~= entry[original] and entry[field] ~= nil then
 			edit[field] = entry[field]
@@ -500,6 +505,7 @@ end
 function PinEdit.Update(entry)
 	entry.worldPos = nil
 	if MapUtils.InvalidateInstancePatrol ~= nil and entry.path ~= nil then MapUtils:InvalidateInstancePatrol(entry.path) end
+	if entry.kind == "level" and MapUtils.InvalidateInstanceLevelPairs ~= nil then MapUtils:InvalidateInstanceLevelPairs() end
 	PinEdit.Save(entry)
 	PinEdit.RefreshPins()
 	PinEdit.Refresh()
@@ -597,8 +603,61 @@ function MapUtils:OnDebugPatrolPointClick(index, button, entry)
 	PinEdit.Refresh()
 end
 
+function PinEdit.GetRouteHost()
+	if PinEdit.routeHost == nil then
+		PinEdit.routeHost = {
+			getTarget = function()
+				local instID = MapUtils.activeInstanceID
+				if instID == nil then return nil end
+				local artID = MapUtils.ResolveInstanceArtID ~= nil and MapUtils:ResolveInstanceArtID(MapUtils.activeInstanceArtKey) or tonumber(MapUtils.activeInstanceArtKey)
+				return {
+					instanceID = instID,
+					instanceName = MapUtils.activeInstanceName ~= nil and MapUtils:TransName(MapUtils.activeInstanceName) or tostring(instID),
+					art = artID,
+				}
+			end,
+			switchFloor = function(destArt)
+				if MapUtils.SelectInstanceMapLevel ~= nil then MapUtils:SelectInstanceMapLevel(destArt) end
+			end,
+			getBossName = function(npcID)
+				local bosses = MapUtils.INSTANCEPININFO and MapUtils.INSTANCEPININFO.bosses
+				local b = bosses and bosses[npcID]
+				return b ~= nil and MapUtils:TransName(b[1]) or tostring(npcID)
+			end,
+			getLevelName = function(artID)
+				return MapUtils.ResolveInstanceArtKey ~= nil and MapUtils:ResolveInstanceArtKey(artID) or tostring(artID)
+			end,
+			getSavedStore = function()
+				MAUTTAB = MAUTTAB or {}
+				return MAUTTAB
+			end,
+			onChanged = function()
+				PinEdit.RefreshPins()
+				PinEdit.Refresh()
+			end,
+		}
+	end
+	return PinEdit.routeHost
+end
+
+function MapUtils:HandleDebugRoutePinClick(pin, button)
+	if not debugging or button ~= "LeftButton" or pin == nil or pin.row == nil or MapUtils.InstanceRouteDebug == nil or not MapUtils.InstanceRouteDebug:IsDrawing() then return false end
+	local artID = MapUtils.ResolveInstanceArtID ~= nil and MapUtils:ResolveInstanceArtID(MapUtils.activeInstanceArtKey) or tonumber(MapUtils.activeInstanceArtKey)
+	if artID == nil then return false end
+	local arg = pin.row[4]
+	if pin.row[1] == "level" and arg ~= nil and MapUtils.ResolveInstanceArtID ~= nil then
+		arg = MapUtils:ResolveInstanceArtID(arg) or arg
+	end
+	return MapUtils.InstanceRouteDebug:HandlePinClick(pin.row[1], artID, pin.row[2], pin.row[3], arg, button, nil, nil, pin.row[1] == "level" and pin.row.pair or pin.row.label)
+end
+
 function MapUtils:HandleDebugInstanceCanvasClick(artKey, u, v, button)
-	if not debugging or button ~= "LeftButton" or not IsShiftKeyDown() or PinEdit.selected == nil then return false end
+	if not debugging or button ~= "LeftButton" then return false end
+	if MapUtils.InstanceRouteDebug ~= nil and MapUtils.InstanceRouteDebug:IsDrawing() then
+		local artID = MapUtils.ResolveInstanceArtID ~= nil and MapUtils:ResolveInstanceArtID(artKey) or tonumber(artKey)
+		if artID ~= nil and MapUtils.InstanceRouteDebug:HandleCanvasClick(artID, u, v, button) then return true end
+	end
+	if not IsShiftKeyDown() or PinEdit.selected == nil then return false end
 	if artKey == nil or PinEdit.selectedMapID ~= ("instance:" .. tostring(artKey)) then return false end
 	if PinEdit.selected.kind == "boss" and PinEdit.patrolMode then
 		PinEdit.AddPatrolPoint(u, v)
@@ -630,6 +689,34 @@ function PinEdit.ToggleUp()
 	PinEdit.Update(entry)
 end
 
+function PinEdit.ShowPairMenu(owner)
+	local entry = PinEdit.selected
+	if entry == nil or entry.kind ~= "level" then return end
+	local letters = {"", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"}
+	if MenuUtil ~= nil and MenuUtil.CreateContextMenu ~= nil then
+		MenuUtil.CreateContextMenu(owner, function(_, root)
+			for _, letter in ipairs(letters) do
+				local label = letter == "" and "Auto" or letter
+				root:CreateRadio(label, function() return (entry.pair or "") == letter end, function()
+					entry.pair = letter ~= "" and letter or nil
+					PinEdit.Update(entry)
+				end)
+			end
+		end)
+		return
+	end
+	local cur = entry.pair or ""
+	local nextIdx = 1
+	for i, letter in ipairs(letters) do
+		if letter == cur then
+			nextIdx = i % #letters + 1
+			break
+		end
+	end
+	entry.pair = letters[nextIdx] ~= "" and letters[nextIdx] or nil
+	PinEdit.Update(entry)
+end
+
 function PinEdit.Reset()
 	local entry = PinEdit.selected
 	if entry == nil or entry.added ~= nil then return end
@@ -640,7 +727,7 @@ function PinEdit.Reset()
 	entry.instanceMap = entry.origInstanceMap
 	entry.instanceMapLevel = entry.origInstanceMapLevel
 	entry.name = entry.origName
-	for _, field in ipairs({"instance", "target", "faction", "entrance"}) do
+	for _, field in ipairs({"instance", "target", "faction", "entrance", "pair"}) do
 		entry[field] = entry["orig" .. field:sub(1, 1):upper() .. field:sub(2)]
 	end
 	entry.path = PinEdit.ClonePath(entry.origPath)
@@ -725,6 +812,7 @@ function PinEdit.ResetAll()
 		MAUTTAB["PINEDITS"] = {}
 		MAUTTAB["PINADDS"] = {}
 	end
+	if MapUtils.InstanceRouteDebug ~= nil then MapUtils.InstanceRouteDebug:ResetAll(PinEdit.GetRouteHost()) end
 
 	wipe(PinEdit.addEntries)
 	PinEdit.selected = nil
@@ -942,12 +1030,14 @@ function PinEdit.CreateUI()
 	patrol:Hide()
 	editor.patrol = patrol
 
-	editor.reset = PinEdit.CreateButton(editor, "Reset", 74, PinEdit.Reset)
+	editor.reset = PinEdit.CreateButton(editor, "Reset", 66, PinEdit.Reset)
 	editor.reset:SetPoint("BOTTOMLEFT", editor, "BOTTOMLEFT", 12, 10)
-	editor.delete = PinEdit.CreateButton(editor, "Delete", 74, PinEdit.Delete)
+	editor.delete = PinEdit.CreateButton(editor, "Delete", 66, PinEdit.Delete)
 	editor.delete:SetPoint("LEFT", editor.reset, "RIGHT", 6, 0)
-	editor.up = PinEdit.CreateButton(editor, "Down", 74, PinEdit.ToggleUp)
+	editor.up = PinEdit.CreateButton(editor, "Down", 62, PinEdit.ToggleUp)
 	editor.up:SetPoint("LEFT", editor.delete, "RIGHT", 6, 0)
+	editor.pair = PinEdit.CreateButton(editor, "Pair: Auto", 80, function(sel) PinEdit.ShowPairMenu(sel) end)
+	editor.pair:SetPoint("LEFT", editor.up, "RIGHT", 6, 0)
 	editor:Hide()
 	PinEdit.editor = editor
 
@@ -971,6 +1061,12 @@ function PinEdit.CreateUI()
 	output.kind:SetPoint("BOTTOMLEFT", output, "BOTTOMLEFT", 12, 38)
 	output.add = PinEdit.CreateButton(output, "+ Add pin", 96, function() PinEdit.Add(false) end)
 	output.add:SetPoint("LEFT", output.kind, "RIGHT", 6, 0)
+	output.addRoute = PinEdit.CreateButton(output, "Add Route", 86, function()
+		if MapUtils.InstanceRouteDebug == nil then return end
+		PinEdit.patrolMode = false
+		MapUtils.InstanceRouteDebug:Open(PinEdit.GetRouteHost(), true)
+	end)
+	output.addRoute:SetPoint("LEFT", output.add, "RIGHT", 6, 0)
 	output.select = PinEdit.CreateButton(output, "Select all", 82, function()
 		output.edit:SetFocus()
 		output.edit:HighlightText()
@@ -1089,7 +1185,7 @@ function PinEdit.IsDifferent(key, edit)
 	if y ~= nil and math.abs(y - entry.origY) > 0.000001 then return true end
 	if edit.up ~= nil and (edit.up == true) ~= (entry.origUp == true) then return true end
 	if edit.dest ~= nil and edit.dest ~= entry.origDest then return true end
-	for _, field in ipairs({"name", "instance", "target", "faction", "entrance"}) do
+	for _, field in ipairs({"name", "instance", "target", "faction", "entrance", "pair"}) do
 		local original = "orig" .. field:sub(1, 1):upper() .. field:sub(2)
 		if edit[field] ~= nil and not PinEdit.SameField(field, PinEdit.GetKind(entry), edit[field], entry[original]) then return true end
 	end
@@ -1109,7 +1205,7 @@ function PinEdit.IsNew(record)
 			local same = true
 			if kind == "crossing" and ((record.up == true) ~= (entry.origUp == true) or record.dest ~= entry.origDest) then same = false end
 			if kind == "pier" and record.dest ~= entry.origDest then same = false end
-			for _, field in ipairs({"instance", "target", "faction", "entrance"}) do
+			for _, field in ipairs({"instance", "target", "faction", "entrance", "pair"}) do
 				local original = "orig" .. field:sub(1, 1):upper() .. field:sub(2)
 				if record[field] ~= nil and not PinEdit.SameField(field, kind, record[field], entry[original]) then same = false end
 			end
@@ -1140,10 +1236,17 @@ function PinEdit.Refresh()
 	end
 
 	table.sort(lines)
+	local routeLines = MapUtils.InstanceRouteDebug ~= nil and MapUtils.InstanceRouteDebug:FormatExportLines(PinEdit.GetRouteHost().getBossName) or {}
+	if #routeLines > 0 then
+		if #lines > 0 then tinsert(lines, "") end
+		tinsert(lines, "-- INSTANCEROUTES")
+		for _, rline in ipairs(routeLines) do tinsert(lines, rline) end
+	end
 	PinEdit.output.TitleText:SetText(format("MapUtils Debug – Pin changes (%d)", #lines))
 	local outputText = #lines > 0 and (MapUtils:GetDebugVersionHeader() .. "\n" .. table.concat(lines, "\n")) or ""
 	if not PinEdit.output.edit:HasFocus() then MapUtils:SetReadOnlyText(PinEdit.output.edit, outputText) end
 	local instance = MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown()
+	if PinEdit.output.addRoute ~= nil then PinEdit.output.addRoute:SetEnabled(instance and MapUtils.activeInstanceID ~= nil) end
 	local kinds = instance and PinEdit.instanceKinds or PinEdit.worldKinds
 	MapUtils:SetDropdownText(PinEdit.output.kind, kinds[PinEdit.addKindIndex] or kinds[1])
 	PinEdit.output:Show()
@@ -1250,6 +1353,17 @@ function PinEdit.Refresh()
 
 	editor.up:SetShown(isCrossing or entry.kind == "level")
 	editor.up:SetText(entry.up == true and "Up" or "Down")
+	editor.pair:SetShown(entry.kind == "level")
+	if entry.kind == "level" then
+		local autoLabel = MapUtils.GetInstanceLevelPairLabel ~= nil and MapUtils:GetInstanceLevelPairLabel(entry.x, entry.y) or nil
+		if type(entry.pair) == "string" and entry.pair ~= "" then
+			editor.pair:SetText("Pair: " .. entry.pair)
+		elseif autoLabel ~= nil then
+			editor.pair:SetText(format("Pair: Auto (%s)", autoLabel))
+		else
+			editor.pair:SetText("Pair: Auto")
+		end
+	end
 	editor.reset:SetEnabled(entry.added == nil)
 	editor.delete:SetText(entry.deleted and "Restore" or "Delete")
 	editor:SetHeight(-yOff + 42)
@@ -1288,6 +1402,7 @@ function MapUtils:ToggleDebug()
 
 	if debugging then
 		PinEdit.CreateUI()
+		if MapUtils.InstanceRouteDebug ~= nil then MapUtils.InstanceRouteDebug:LoadSaved(PinEdit.GetRouteHost()) end
 		PinEdit.Refresh()
 		PinEdit.RefreshPins()
 		if MapUtils.RefreshCityLabels ~= nil then MapUtils:RefreshCityLabels() end
@@ -1301,6 +1416,7 @@ function MapUtils:ToggleDebug()
 		PinEdit.patrolPoint = nil
 		PinEdit.patrolMode = false
 		PinEdit.patrolPreview = false
+		if MapUtils.InstanceRouteDebug ~= nil then MapUtils.InstanceRouteDebug:Close() end
 		PinEdit.Refresh()
 		PinEdit.RefreshPins()
 		if MapUtils.RefreshCityLabels ~= nil then MapUtils:RefreshCityLabels() end
