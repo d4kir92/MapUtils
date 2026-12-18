@@ -21,7 +21,7 @@ function D4:GetGuildInviteInstance()
 end
 
 function D4:IsGuildInviteProtected()
-    return D4.IsForever ~= nil and D4:IsForever() == true
+    return (D4.GetWoWBuild ~= nil and D4:GetWoWBuild() == "RETAIL") or (D4.IsForever ~= nil and D4:IsForever() == true)
 end
 
 local function EnsureGuildInviteCopyPopup()
