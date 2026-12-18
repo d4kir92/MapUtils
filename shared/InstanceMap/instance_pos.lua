@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 30
+local VERSION = 31
 local ENABLED = true
 local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
@@ -4380,6 +4380,8 @@ function D4:UpdateInstancePosArrow(arrow, artTex, artKey, ownerKey, enabled)
 		if arrow:IsShown() then arrow:Hide() end
 		arrow._d4X = nil
 		arrow._d4Y = nil
+		arrow._d4U = nil
+		arrow._d4V = nil
 		arrow._d4Rot = nil
 		return false
 	end
@@ -4389,6 +4391,8 @@ function D4:UpdateInstancePosArrow(arrow, artTex, artKey, ownerKey, enabled)
 	local ah = artTex:GetHeight() or 0
 	if dx <= 0 or dy <= 0 or aw <= 0 or ah <= 0 then
 		if arrow:IsShown() then arrow:Hide() end
+		arrow._d4U = nil
+		arrow._d4V = nil
 		return false
 	end
 	local u, v = D4:InstanceArtUV(bounds, wx, wy)
@@ -4397,9 +4401,13 @@ function D4:UpdateInstancePosArrow(arrow, artTex, artKey, ownerKey, enabled)
 		if arrow:IsShown() then arrow:Hide() end
 		arrow._d4X = nil
 		arrow._d4Y = nil
+		arrow._d4U = nil
+		arrow._d4V = nil
 		arrow._d4Rot = nil
 		return false
 	end
+	arrow._d4U = u
+	arrow._d4V = v
 	local ax = u * aw
 	local ay = -v * ah
 	if arrow._d4X == nil or math.abs(ax - arrow._d4X) > 0.05 or math.abs(ay - arrow._d4Y) > 0.05 then
@@ -4410,7 +4418,7 @@ function D4:UpdateInstancePosArrow(arrow, artTex, artKey, ownerKey, enabled)
 	end
 	D4:SetInstancePosArrowState(arrow, facing, showArrow)
 	if not arrow:IsShown() then arrow:Show() end
-	return true
+	return true, u, v
 end
 
 local function ShowGroupPinTooltip(pin)

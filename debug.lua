@@ -641,7 +641,7 @@ function PinEdit.GetRouteHost()
 end
 
 function MapUtils:HandleDebugRoutePinClick(pin, button)
-	if not debugging or button ~= "LeftButton" or pin == nil or pin.row == nil or MapUtils.InstanceRouteDebug == nil or not MapUtils.InstanceRouteDebug:IsDrawing() then return false end
+	if not debugging or button ~= "LeftButton" or pin == nil or pin.row == nil or MapUtils.InstanceRouteDebug == nil or not MapUtils.InstanceRouteDebug:CanHandleClick() then return false end
 	local artID = MapUtils.ResolveInstanceArtID ~= nil and MapUtils:ResolveInstanceArtID(MapUtils.activeInstanceArtKey) or tonumber(MapUtils.activeInstanceArtKey)
 	if artID == nil then return false end
 	local arg = pin.row[4]
@@ -653,7 +653,7 @@ end
 
 function MapUtils:HandleDebugInstanceCanvasClick(artKey, u, v, button)
 	if not debugging or button ~= "LeftButton" then return false end
-	if MapUtils.InstanceRouteDebug ~= nil and MapUtils.InstanceRouteDebug:IsDrawing() then
+	if MapUtils.InstanceRouteDebug ~= nil and MapUtils.InstanceRouteDebug:CanHandleClick() then
 		local artID = MapUtils.ResolveInstanceArtID ~= nil and MapUtils:ResolveInstanceArtID(artKey) or tonumber(artKey)
 		if artID ~= nil and MapUtils.InstanceRouteDebug:HandleCanvasClick(artID, u, v, button) then return true end
 	end
@@ -1061,10 +1061,10 @@ function PinEdit.CreateUI()
 	output.kind:SetPoint("BOTTOMLEFT", output, "BOTTOMLEFT", 12, 38)
 	output.add = PinEdit.CreateButton(output, "+ Add pin", 96, function() PinEdit.Add(false) end)
 	output.add:SetPoint("LEFT", output.kind, "RIGHT", 6, 0)
-	output.addRoute = PinEdit.CreateButton(output, "Add Route", 86, function()
+	output.addRoute = PinEdit.CreateButton(output, "Routes", 86, function()
 		if MapUtils.InstanceRouteDebug == nil then return end
 		PinEdit.patrolMode = false
-		MapUtils.InstanceRouteDebug:Open(PinEdit.GetRouteHost(), true)
+		MapUtils.InstanceRouteDebug:Open(PinEdit.GetRouteHost(), false)
 	end)
 	output.addRoute:SetPoint("LEFT", output.add, "RIGHT", 6, 0)
 	output.select = PinEdit.CreateButton(output, "Select all", 82, function()
@@ -1246,7 +1246,12 @@ function PinEdit.Refresh()
 	local outputText = #lines > 0 and (MapUtils:GetDebugVersionHeader() .. "\n" .. table.concat(lines, "\n")) or ""
 	if not PinEdit.output.edit:HasFocus() then MapUtils:SetReadOnlyText(PinEdit.output.edit, outputText) end
 	local instance = MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown()
-	if PinEdit.output.addRoute ~= nil then PinEdit.output.addRoute:SetEnabled(instance and MapUtils.activeInstanceID ~= nil) end
+	if PinEdit.output.addRoute ~= nil then
+		local canRoute = instance and MapUtils.activeInstanceID ~= nil
+		PinEdit.output.addRoute:SetEnabled(canRoute)
+		local hasExisting = canRoute and MapUtils.InstanceRoute ~= nil and #(MapUtils.InstanceRoute:GetRoutes(MapUtils.activeInstanceID)) > 0
+		PinEdit.output.addRoute:SetText(hasExisting and "Edit Route" or "Add Route")
+	end
 	local kinds = instance and PinEdit.instanceKinds or PinEdit.worldKinds
 	MapUtils:SetDropdownText(PinEdit.output.kind, kinds[PinEdit.addKindIndex] or kinds[1])
 	PinEdit.output:Show()

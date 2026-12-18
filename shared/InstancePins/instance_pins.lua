@@ -689,6 +689,63 @@ local function AddMask(owner, texture)
     texture:AddMaskTexture(mask)
 end
 
+local FACTION_ICONS = {
+    [1] = "Interface\\Timer\\Alliance-Logo",
+    [2] = "Interface\\Timer\\Horde-Logo",
+}
+
+local function CombineStandaloneQuestSides(questIDs)
+    local fullInfo = D4.QUESTINFO
+    if type(fullInfo) ~= "table" then return nil end
+    local result = nil
+    for _, qid in ipairs(questIDs or {}) do
+        local fi = type(qid) == "number" and fullInfo[qid] or nil
+        local s = fi and fi[4] or nil
+        if s ~= 1 and s ~= 2 then return nil end
+        if result == nil then
+            result = s
+        elseif result ~= s then
+            return nil
+        end
+    end
+    return result
+end
+
+function D4:GetInstancePinFactionSide(row)
+    if type(row) ~= "table" then return nil end
+    if row.side == 1 or row.side == 2 then return row.side end
+    if D4.GetMapPinFactionSide ~= nil then return D4:GetMapPinFactionSide(row[1], row[4], row.quest) end
+    local kind, arg = row[1], row[4]
+    if kind == "boss" and type(arg) == "number" then
+        local bossSides = D4.INSTANCEPININFO and D4.INSTANCEPININFO.bossSides
+        if bossSides ~= nil and (bossSides[arg] == 1 or bossSides[arg] == 2) then return bossSides[arg] end
+        return nil
+    end
+    if (kind == "queststart" or kind == "questend") and type(arg) == "number" then
+        return CombineStandaloneQuestSides({arg})
+    end
+    if kind == "npc" and type(arg) == "number" then
+        local npcInfo = D4.INSTANCEPININFO and D4.INSTANCEPININFO.npcs and D4.INSTANCEPININFO.npcs[arg]
+        local starts = type(row.starts) == "table" and row.starts or (npcInfo and type(npcInfo[2]) == "table" and npcInfo[2]) or {}
+        local ends = type(row.ends) == "table" and row.ends or (npcInfo and type(npcInfo[3]) == "table" and npcInfo[3]) or {}
+        local all = {}
+        for _, qid in ipairs(starts) do tinsert(all, qid) end
+        for _, qid in ipairs(ends) do tinsert(all, qid) end
+        return CombineStandaloneQuestSides(all)
+    end
+    if kind == "item" and type(arg) == "number" then
+        local qid = ITEM_PIN_QUESTS[arg]
+        if type(qid) == "number" then return CombineStandaloneQuestSides({qid}) end
+        if type(qid) == "table" then return CombineStandaloneQuestSides(qid) end
+        return nil
+    end
+    if (kind == "objective" or kind == "marker") and row.quest ~= nil then
+        if type(row.quest) == "number" then return CombineStandaloneQuestSides({row.quest}) end
+        if type(row.quest) == "table" then return CombineStandaloneQuestSides(row.quest) end
+    end
+    return nil
+end
+
 local function CreatePin(parent, options)
     local pin = CreateFrame("Button", nil, parent)
     pin.icon = pin:CreateTexture(nil, "ARTWORK")
@@ -776,6 +833,10 @@ local function CreatePin(parent, options)
     local labelFont, labelSize = pin.label:GetFont()
     if labelFont then pin.label:SetFont(labelFont, labelSize + 2, "THICKOUTLINE") end
     pin.label:Hide()
+    pin.factionBadge = pin:CreateTexture(nil, "OVERLAY", nil, 6)
+    pin.factionBadge:SetSize(14, 14)
+    pin.factionBadge:SetPoint("TOPLEFT", pin, "TOPLEFT", -4, 4)
+    pin.factionBadge:Hide()
     AddMask(pin, pin.portrait)
     AddMask(pin.badge, pin.badgeRing)
     AddMask(pin.badge, pin.badgeFill)
@@ -817,6 +878,16 @@ local function StylePin(pin, row, media, killed, realInfo)
     pin.realCount:Hide()
     pin.realCheck:Hide()
     pin.label:Hide()
+    local showFaction = row.debugEntry ~= nil or (D4.InstanceRouteDebug ~= nil and D4.InstanceRouteDebug:IsEditing())
+    local fSide = showFaction and D4:GetInstancePinFactionSide(row) or nil
+    if fSide ~= nil and FACTION_ICONS[fSide] ~= nil then
+        local fSize = isBoss and 16 or 14
+        pin.factionBadge:SetSize(fSize, fSize)
+        pin.factionBadge:SetTexture(FACTION_ICONS[fSide])
+        pin.factionBadge:Show()
+    else
+        pin.factionBadge:Hide()
+    end
     pin.highlight:SetTexture(nil)
     if isBoss then
         pcall(pin.portrait.SetTexCoord, pin.portrait, 0, 1, 0, 1)
@@ -1649,7 +1720,7 @@ function InstancePins:Update(rows, art, scale, project, artScale, routeContext)
     local routeDebug = D4.InstanceRouteDebug
     local editingThis = routeDebug ~= nil and routeDebug:IsEditingInstance(routeInst)
     local allRoutes = routeInst ~= nil and D4.InstanceRoute ~= nil and D4.InstanceRoute:GetRoutes(routeInst) or {}
-    self.hasRoutes = #allRoutes > 0 or editingThis
+    self.hasRoutes = (D4.InstanceRoute ~= nil and D4.InstanceRoute:HasDrawableRoute(routeInst, allRoutes)) or editingThis
     local activeRoute = nil
     if editingThis then
         activeRoute = routeDebug.selectedRoute
@@ -1684,6 +1755,12 @@ function InstancePins:Update(rows, art, scale, project, artScale, routeContext)
         self.patrolTicker:Show()
     elseif self.patrolTicker ~= nil then
         self.patrolTicker:Hide()
+    end
+end
+
+function InstancePins:UpdateRouteProgress(u, v)
+    if self.routeLayer ~= nil and self.routeLayer.UpdatePlayerProgress ~= nil then
+        self.routeLayer:UpdatePlayerProgress(u, v)
     end
 end
 
@@ -1725,12 +1802,10 @@ end
 
 local InstanceRoute = {}
 D4.InstanceRoute = InstanceRoute
-InstanceRoute.defaultPresets = {
-    [230] = {
-        {key = "full", name = "Full Run", label = "LID_DT_ROUTE_FULL"},
-        {key = "quest", name = "Quest", label = "LID_DT_ROUTE_QUEST"},
-        {key = "lava", name = "Lava Run", label = "LID_DT_ROUTE_LAVA"},
-    },
+local ROUTE_LABELS = {
+    full = {"LID_DT_ROUTE_FULL", "Full Run"},
+    quest = {"LID_DT_ROUTE_QUEST", "Quest"},
+    lava = {"LID_DT_ROUTE_LAVA", "Lava Run"},
 }
 InstanceRoute.selectedByInstance = {}
 
@@ -1750,9 +1825,51 @@ function InstanceRoute:ClonePoint(pt)
     if pt.boss ~= nil then copy.boss = pt.boss end
     if pt.id ~= nil then copy.id = pt.id end
     if pt.label ~= nil then copy.label = pt.label end
+    if pt.side == 1 or pt.side == 2 then copy.side = pt.side end
     if pt.to ~= nil then copy.to = pt.to end
     if pt.from ~= nil then copy.from = pt.from end
     return copy
+end
+
+function InstanceRoute:GetPlayerFactionSide()
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    if faction == "Alliance" then return 1 end
+    if faction == "Horde" then return 2 end
+    return nil
+end
+
+function InstanceRoute:FilterPointsForSide(points, side)
+    if type(points) ~= "table" then return {} end
+    local out = {}
+    for _, pt in ipairs(points) do
+        if pt.side == nil or side == nil or pt.side == side then tinsert(out, pt) end
+    end
+    return out
+end
+
+function InstanceRoute:ComputeStepLabels(points)
+    local labels = {}
+    local stepNum = 0
+    local aCount = 0
+    local bCount = 0
+    for i, pt in ipairs(points or {}) do
+        if pt.side == 1 then
+            aCount = aCount + 1
+            labels[i] = tostring(stepNum + aCount) .. "a"
+        elseif pt.side == 2 then
+            bCount = bCount + 1
+            labels[i] = tostring(stepNum + bCount) .. "b"
+        else
+            if aCount > 0 or bCount > 0 then
+                stepNum = stepNum + math.max(aCount, bCount)
+                aCount = 0
+                bCount = 0
+            end
+            stepNum = stepNum + 1
+            labels[i] = tostring(stepNum)
+        end
+    end
+    return labels
 end
 
 function InstanceRoute:CloneRoute(route)
@@ -1762,6 +1879,10 @@ function InstanceRoute:CloneRoute(route)
         name = route.name or "Full Run",
         points = {},
     }
+    if type(route.bosses) == "table" and #route.bosses > 0 then
+        copy.bosses = {}
+        for _, npcID in ipairs(route.bosses) do tinsert(copy.bosses, npcID) end
+    end
     for _, pt in ipairs(route.points or {}) do
         local c = self:ClonePoint(pt)
         if c ~= nil then tinsert(copy.points, c) end
@@ -1769,41 +1890,33 @@ function InstanceRoute:CloneRoute(route)
     return copy
 end
 
-function InstanceRoute:GetRunPresets(instanceID)
-    local presets = {}
-    local seen = {}
-    local function Add(key, name, label)
-        if key == nil or seen[key] then return end
-        seen[key] = true
-        local text = name
-        if label ~= nil and D4.Trans ~= nil then
-            local tr = D4:Trans(label)
-            if type(tr) == "string" and tr ~= "" and tr ~= label then text = tr end
-        end
-        tinsert(presets, {key = key, name = text or key, label = label})
+function InstanceRoute:GetDisplayLabel(route)
+    if type(route) ~= "table" then return "LID_DT_ROUTE_FULL" end
+    local info = ROUTE_LABELS[route.key]
+    if info ~= nil then
+        local name = route.name
+        if name == nil or name == "" or strlower(name) == strlower(info[2]) then return info[1] end
     end
-
-    Add("full", "Full Run", "LID_DT_ROUTE_FULL")
-    local trackerRoutes = D4.DungeonTracker ~= nil and D4.DungeonTracker.routes ~= nil and D4.DungeonTracker.routes[instanceID]
-    if type(trackerRoutes) == "table" and type(trackerRoutes.list) == "table" then
-        for _, entry in ipairs(trackerRoutes.list) do
-            Add(entry.key, entry.name or entry.key, entry.label)
-        end
-    end
-    for _, entry in ipairs(self.defaultPresets[instanceID] or {}) do
-        Add(entry.key, entry.name, entry.label)
-    end
-    return presets
+    return nil
 end
 
-function InstanceRoute:GetDisplayName(route, instanceID)
-    if type(route) ~= "table" then return "Full Run" end
-    for _, preset in ipairs(self:GetRunPresets(instanceID)) do
-        if preset.key == route.key and (route.name == nil or route.name == "" or route.name == preset.name or route.name == "Full Run" and preset.key == "full") then
-            return preset.name
-        end
+function InstanceRoute:GetDisplayName(route)
+    local lbl = self:GetDisplayLabel(route)
+    if lbl ~= nil then
+        local tr = D4.Trans ~= nil and D4:Trans(lbl) or nil
+        if type(tr) == "string" and tr ~= "" and tr ~= lbl then return tr end
+        local info = type(route) == "table" and ROUTE_LABELS[route.key] or ROUTE_LABELS.full
+        return info ~= nil and info[2] or "Full Run"
     end
     return route.name ~= nil and route.name ~= "" and route.name or (route.key or "Full Run")
+end
+
+function InstanceRoute:HasDrawableRoute(instanceID, routes)
+    local list = routes or self:GetRoutes(instanceID)
+    for _, r in ipairs(list or {}) do
+        if type(r) == "table" and type(r.points) == "table" and #r.points > 0 then return true end
+    end
+    return false
 end
 
 function InstanceRoute:GetRoutes(instanceID)
@@ -1877,7 +1990,61 @@ function InstanceRoute:SplitLegs(points)
     return legs
 end
 
-function InstanceRoute:BuildViewState(route, artID, isBossKilled, showFull, isDebug)
+local function AddDebugRouteSegment(segments, artID, a, idxA, b, idxB, status, stepLabels)
+    if a == nil or b == nil or a[1] ~= artID or b[1] ~= artID then return end
+    tinsert(segments, {
+        x1 = a[2],
+        y1 = a[3],
+        x2 = b[2],
+        y2 = b[3],
+        artID = artID,
+        idxA = idxA,
+        idxB = idxB,
+        aSide = a.side,
+        stepA = stepLabels and stepLabels[idxA] or tostring(idxA),
+        stepB = stepLabels and stepLabels[idxB] or tostring(idxB),
+        status = status,
+    })
+end
+
+local function BuildDebugBranchSegments(points, artID, segments, stepLabels)
+    local lastShared, lastSharedIdx = nil, nil
+    local lastAlliance, lastAllianceIdx = nil, nil
+    local lastHorde, lastHordeIdx = nil, nil
+    for i, pt in ipairs(points) do
+        if pt.side == 1 then
+            local prevPt = lastAlliance or lastShared
+            local prevIdx = lastAlliance ~= nil and lastAllianceIdx or lastSharedIdx
+            AddDebugRouteSegment(segments, artID, prevPt, prevIdx, pt, i, "alliance", stepLabels)
+            lastAlliance, lastAllianceIdx = pt, i
+        elseif pt.side == 2 then
+            local prevPt = lastHorde or lastShared
+            local prevIdx = lastHorde ~= nil and lastHordeIdx or lastSharedIdx
+            AddDebugRouteSegment(segments, artID, prevPt, prevIdx, pt, i, "horde", stepLabels)
+            lastHorde, lastHordeIdx = pt, i
+        else
+            if lastAlliance ~= nil or lastHorde ~= nil then
+                if lastAlliance ~= nil then
+                    AddDebugRouteSegment(segments, artID, lastAlliance, lastAllianceIdx, pt, i, "alliance", stepLabels)
+                else
+                    AddDebugRouteSegment(segments, artID, lastShared, lastSharedIdx, pt, i, "alliance", stepLabels)
+                end
+                if lastHorde ~= nil then
+                    AddDebugRouteSegment(segments, artID, lastHorde, lastHordeIdx, pt, i, "horde", stepLabels)
+                else
+                    AddDebugRouteSegment(segments, artID, lastShared, lastSharedIdx, pt, i, "horde", stepLabels)
+                end
+                lastAlliance, lastAllianceIdx = nil, nil
+                lastHorde, lastHordeIdx = nil, nil
+            else
+                AddDebugRouteSegment(segments, artID, lastShared, lastSharedIdx, pt, i, "active", stepLabels)
+            end
+            lastShared, lastSharedIdx = pt, i
+        end
+    end
+end
+
+function InstanceRoute:BuildViewState(route, artID, isBossKilled, showFull, isDebug, playerSide)
     local state = {
         segments = {},
         dots = {},
@@ -1886,7 +2053,38 @@ function InstanceRoute:BuildViewState(route, artID, isBossKilled, showFull, isDe
         activeBoss = nil,
     }
     if type(route) ~= "table" or type(route.points) ~= "table" or #route.points == 0 then return state end
-    local points = route.points
+    local rawPoints = route.points
+    if isDebug then
+        local stepLabels = self:ComputeStepLabels(rawPoints)
+        BuildDebugBranchSegments(rawPoints, artID, state.segments, stepLabels)
+        local bossNum = 0
+        local selPt = D4.InstanceRouteDebug ~= nil and D4.InstanceRouteDebug.selectedPoint or nil
+        for i, pt in ipairs(rawPoints) do
+            if pt.boss ~= nil then bossNum = bossNum + 1 end
+            if pt[1] == artID then
+                tinsert(state.dots, {
+                    index = i,
+                    stepLabel = stepLabels[i] or tostring(i),
+                    x = pt[2],
+                    y = pt[3],
+                    kind = pt.kind,
+                    boss = pt.boss,
+                    bossNum = pt.boss ~= nil and bossNum or nil,
+                    id = pt.id,
+                    label = pt.label,
+                    side = pt.side,
+                    to = pt.to,
+                    from = pt.from,
+                    selected = selPt == i,
+                })
+            end
+        end
+        return state
+    end
+
+    local side = playerSide ~= nil and playerSide or self:GetPlayerFactionSide()
+    local points = self:FilterPointsForSide(rawPoints, side)
+    if #points == 0 then return state end
     local legs = self:SplitLegs(points)
     local activeLegIdx = nil
     local hasBossLeg = false
@@ -1929,9 +2127,7 @@ function InstanceRoute:BuildViewState(route, artID, isBossKilled, showFull, isDe
     if showFull then
         for idx, leg in ipairs(legs) do
             local status = "future"
-            if isDebug then
-                status = "active"
-            elseif leg.boss ~= nil and isBossKilled ~= nil and isBossKilled(leg.boss) == true then
+            if leg.boss ~= nil and isBossKilled ~= nil and isBossKilled(leg.boss) == true then
                 status = "done"
             elseif idx == activeLegIdx then
                 status = "active"
@@ -1940,27 +2136,6 @@ function InstanceRoute:BuildViewState(route, artID, isBossKilled, showFull, isDe
         end
     elseif activeLegIdx ~= nil then
         AppendLegSegments(legs[activeLegIdx], "active")
-    end
-
-    if isDebug then
-        local bossNum = 0
-        for i, pt in ipairs(points) do
-            if pt.boss ~= nil then bossNum = bossNum + 1 end
-            if pt[1] == artID then
-                tinsert(state.dots, {
-                    index = i,
-                    x = pt[2],
-                    y = pt[3],
-                    kind = pt.kind,
-                    boss = pt.boss,
-                    bossNum = pt.boss ~= nil and bossNum or nil,
-                    id = pt.id,
-                    label = pt.label,
-                    to = pt.to,
-                    from = pt.from,
-                })
-            end
-        end
     end
 
     return state
@@ -2008,10 +2183,42 @@ local function FormatRoutePinStopTitle(kind, id, label)
     return stopName ~= nil and format("%s: %s", tag, stopName) or tag
 end
 
+local function GetCursorArtUV(art)
+    if art == nil or GetCursorPosition == nil then return nil, nil end
+    local left, top = art:GetLeft(), art:GetTop()
+    local w, h = art:GetWidth(), art:GetHeight()
+    local scale = art:GetEffectiveScale()
+    if left == nil or top == nil or w == nil or h == nil or w <= 0 or h <= 0 or scale == nil or scale <= 0 then return nil, nil end
+    local cx, cy = GetCursorPosition()
+    local u = (cx / scale - left) / w
+    local v = (top - cy / scale) / h
+    if u < 0 then u = 0 elseif u > 1 then u = 1 end
+    if v < 0 then v = 0 elseif v > 1 then v = 1 end
+    return u, v
+end
+
+local function StopRouteDotDrag(sel, commit)
+    if not sel.dragging then return end
+    sel.dragging = nil
+    sel:SetScript("OnUpdate", nil)
+    local idx = sel.pointIndex
+    local dragArt = sel.dragArt
+    local u, v = sel.dragU, sel.dragV
+    sel.dragArt = nil
+    sel.dragU = nil
+    sel.dragV = nil
+    sel.dragStopTime = GetTime ~= nil and GetTime() or 0
+    if commit and idx ~= nil and D4.InstanceRouteDebug ~= nil then
+        if (u == nil or v == nil) and dragArt ~= nil then u, v = GetCursorArtUV(dragArt) end
+        if u ~= nil and v ~= nil then D4.InstanceRouteDebug:DragMovePoint(idx, u, v, true) end
+    end
+end
+
 local function CreateRouteDot(parent, onPointClick)
     local dot = CreateFrame("Button", nil, parent)
     dot:SetSize(16, 16)
     dot:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    dot:RegisterForDrag("LeftButton")
     dot.ring = dot:CreateTexture(nil, "BACKGROUND")
     dot.ring:SetAllPoints(dot)
     dot.ring:SetColorTexture(0.18, 0.88, 1, 1)
@@ -2028,28 +2235,69 @@ local function CreateRouteDot(parent, onPointClick)
     local fontFile = dot.text:GetFont()
     if fontFile then dot.text:SetFont(fontFile, 8, "OUTLINE") end
     dot.onPointClick = onPointClick
+    dot:SetScript("OnDragStart", function(sel)
+        if sel.pointIndex == nil or sel.routeArt == nil or sel.routeProjected or D4.InstanceRouteDebug == nil then return end
+        sel.dragging = true
+        sel.dragArt = sel.routeArt
+        sel.dragU, sel.dragV = GetCursorArtUV(sel.routeArt)
+        if GameTooltip ~= nil and GameTooltip:IsOwned(sel) then GameTooltip:Hide() end
+        sel:SetScript("OnUpdate", function(selfDot)
+            if not selfDot.dragging then
+                selfDot:SetScript("OnUpdate", nil)
+                return
+            end
+            if IsMouseButtonDown ~= nil and not IsMouseButtonDown("LeftButton") then
+                StopRouteDotDrag(selfDot, true)
+                return
+            end
+            local u, v = GetCursorArtUV(selfDot.dragArt)
+            if u ~= nil and v ~= nil then
+                selfDot.dragU, selfDot.dragV = u, v
+                D4.InstanceRouteDebug:DragMovePoint(selfDot.pointIndex, u, v, false)
+            end
+        end)
+    end)
+    dot:SetScript("OnDragStop", function(sel)
+        StopRouteDotDrag(sel, true)
+    end)
+    dot:SetScript("OnHide", function(sel)
+        StopRouteDotDrag(sel, false)
+    end)
     dot:SetScript("OnClick", function(sel, button)
+        if sel.dragStopTime ~= nil and GetTime ~= nil and (GetTime() - sel.dragStopTime) < 0.08 then
+            sel.dragStopTime = nil
+            return
+        end
+        sel.dragStopTime = nil
         if sel.onPointClick ~= nil and sel.pointIndex ~= nil then sel.onPointClick(sel.pointIndex, button) end
     end)
     dot:SetScript("OnEnter", function(sel)
-        if GameTooltip == nil or sel.dotInfo == nil then return end
+        if sel.dragging or GameTooltip == nil or sel.dotInfo == nil then return end
         local info = sel.dotInfo
         GameTooltip:SetOwner(sel, "ANCHOR_RIGHT")
-        local title = format("Step %d", info.index)
+        local stepTag = info.stepLabel or tostring(info.index)
+        local sideTag = info.side == 1 and " [Alliance]" or info.side == 2 and " [Horde]" or ""
+        local title = format("Step %s%s", stepTag, sideTag)
         if info.kind == "entrance" then
-            title = format("Step %d - Entrance", info.index)
+            title = format("Step %s%s - Entrance", stepTag, sideTag)
         elseif info.boss ~= nil then
             local bName = sel.getBossName ~= nil and sel.getBossName(info.boss) or tostring(info.boss)
-            title = format("Step %d - Boss %d: %s", info.index, info.bossNum or 1, bName)
+            title = format("Step %s%s - Boss %d: %s", stepTag, sideTag, info.bossNum or 1, bName)
         elseif info.to ~= nil then
-            title = format("Step %d - Floor -> %s", info.index, tostring(info.to))
+            title = format("Step %s%s - Floor -> %s", stepTag, sideTag, tostring(info.to))
         elseif info.from ~= nil then
-            title = format("Step %d - Floor <- %s", info.index, tostring(info.from))
+            title = format("Step %s%s - Floor <- %s", stepTag, sideTag, tostring(info.from))
         elseif info.kind ~= nil and ROUTE_PIN_KINDS[info.kind] then
-            title = format("Step %d - %s", info.index, FormatRoutePinStopTitle(info.kind, info.id, info.label))
+            title = format("Step %s%s - %s", stepTag, sideTag, FormatRoutePinStopTitle(info.kind, info.id, info.label))
         end
         GameTooltip:SetText(title, 0.35, 0.92, 1)
         GameTooltip:AddLine(format("%.3f, %.3f", info.x or 0, info.y or 0), 0.9, 0.9, 0.9)
+        GameTooltip:AddLine("Drag: move point", 0.65, 1, 0.75)
+        if info.selected then
+            GameTooltip:AddLine("Selected: Shift+Click to move, Left-click to deselect", 1, 0.9, 0.4)
+        else
+            GameTooltip:AddLine("Left-click: select (insert after / tag)", 0.75, 0.9, 1)
+        end
         GameTooltip:AddLine("Right-click: remove", 0.75, 0.75, 0.75)
         GameTooltip:Show()
     end)
@@ -2058,6 +2306,76 @@ local function CreateRouteDot(parent, onPointClick)
     end)
     dot:Hide()
     return dot
+end
+
+local function CreateRoutePlusDot(parent)
+    local btn = CreateFrame("Button", nil, parent)
+    btn:SetSize(13, 13)
+    btn:RegisterForClicks("LeftButtonUp")
+    btn:SetAlpha(0.72)
+    btn.ring = btn:CreateTexture(nil, "BACKGROUND")
+    btn.ring:SetAllPoints(btn)
+    btn.ring:SetColorTexture(0.18, 0.88, 1, 1)
+    btn.fill = btn:CreateTexture(nil, "ARTWORK")
+    btn.fill:SetPoint("TOPLEFT", btn, "TOPLEFT", 1.2, -1.2)
+    btn.fill:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1.2, 1.2)
+    btn.fill:SetColorTexture(0.05, 0.1, 0.14, 0.95)
+    AddMask(btn, btn.ring)
+    AddMask(btn, btn.fill)
+    btn.text = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    btn.text:SetAllPoints(btn)
+    btn.text:SetJustifyH("CENTER")
+    btn.text:SetJustifyV("MIDDLE")
+    local fontFile = btn.text:GetFont()
+    if fontFile then btn.text:SetFont(fontFile, 9, "OUTLINE") end
+    btn.text:SetText("+")
+    btn:SetScript("OnClick", function(sel)
+        if sel.segInfo ~= nil and D4.InstanceRouteDebug ~= nil then
+            D4.InstanceRouteDebug:InsertPointBetween(sel.segInfo)
+        end
+    end)
+    btn:SetScript("OnEnter", function(sel)
+        sel:SetAlpha(1)
+        if GameTooltip == nil or sel.segInfo == nil then return end
+        local seg = sel.segInfo
+        GameTooltip:SetOwner(sel, "ANCHOR_RIGHT")
+        GameTooltip:SetText(format("Insert between %s and %s", tostring(seg.stepA or "?"), tostring(seg.stepB or "?")), 0.4, 1, 0.6)
+        GameTooltip:AddLine("Left-click: add waypoint here", 0.9, 0.9, 0.9)
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function(sel)
+        sel:SetAlpha(0.72)
+        if GameTooltip ~= nil and GameTooltip:IsOwned(sel) then GameTooltip:Hide() end
+    end)
+    btn:Hide()
+    return btn
+end
+
+local ROUTE_PROGRESS_MOVE_EPS = 0.004
+local ROUTE_PROGRESS_SNAP_SQ = 0.065 * 0.065
+
+local function PositionRouteArrow(wing1, wing2, art, px1, py1, px2, py2, ratio)
+    if wing1 == nil or wing2 == nil then return end
+    local dx, dy = px2 - px1, py2 - py1
+    local dist = math.sqrt(dx * dx + dy * dy)
+    if dist < 22 then
+        wing1:Hide()
+        wing2:Hide()
+        return
+    end
+    local ux, uy = dx / dist, dy / dist
+    local pos = ratio or 0.56
+    local mx, my = px1 + dx * pos, py1 + dy * pos
+    local bx, by = mx - ux * 7, my - uy * 7
+    local nx, ny = -uy * 4.5, ux * 4.5
+    wing1:ClearAllPoints()
+    wing1:SetStartPoint("TOPLEFT", art, mx, my)
+    wing1:SetEndPoint("TOPLEFT", art, bx + nx, by + ny)
+    wing1:Show()
+    wing2:ClearAllPoints()
+    wing2:SetStartPoint("TOPLEFT", art, mx, my)
+    wing2:SetEndPoint("TOPLEFT", art, bx - nx, by - ny)
+    wing2:Show()
 end
 
 function D4:CreateInstanceRouteLayer(parent)
@@ -2070,11 +2388,137 @@ function D4:CreateInstanceRouteLayer(parent)
         ["frame"] = frame,
         ["lines"] = {},
         ["dots"] = {},
+        ["plusDots"] = {},
+        ["activeSegs"] = {},
+        ["activeCount"] = 0,
+        ["isDebug"] = false,
     }
     function layer:Hide()
         for i = 1, #self.lines do self.lines[i]:Hide() end
         for i = 1, #self.dots do self.dots[i]:Hide() end
+        for i = 1, #self.plusDots do self.plusDots[i]:Hide() end
+        self.activeCount = 0
+        self.art = nil
+        self.project = nil
+        self.lastU = nil
+        self.lastV = nil
+        self.trimmedIdx = nil
         self.frame:Hide()
+    end
+
+    local function SetSegVisible(rec, visible)
+        if rec.hidden == (not visible) then return end
+        rec.hidden = not visible
+        if visible then
+            rec.main:Show()
+            if rec.wing1 ~= nil then
+                if rec.hasArrow then
+                    rec.wing1:Show()
+                    rec.wing2:Show()
+                else
+                    rec.wing1:Hide()
+                    rec.wing2:Hide()
+                end
+            end
+        else
+            rec.main:Hide()
+            if rec.wing1 ~= nil then
+                rec.wing1:Hide()
+                rec.wing2:Hide()
+            end
+        end
+    end
+
+    local function RestoreSegGeometry(rec, art)
+        if not rec.trimmed then return end
+        rec.trimmed = false
+        rec.main:SetStartPoint("TOPLEFT", art, rec.px1, rec.py1)
+        if rec.wing1 ~= nil then PositionRouteArrow(rec.wing1, rec.wing2, art, rec.px1, rec.py1, rec.px2, rec.py2) end
+    end
+
+    function layer:RestoreAllActive()
+        local art = self.art
+        if art == nil then return end
+        for i = 1, self.activeCount do
+            local rec = self.activeSegs[i]
+            RestoreSegGeometry(rec, art)
+            SetSegVisible(rec, true)
+        end
+        self.trimmedIdx = nil
+    end
+
+    function layer:UpdatePlayerProgress(u, v, force)
+        if self.isDebug or self.activeCount <= 0 or self.art == nil then return end
+        if u == nil or v == nil then
+            if self.lastU ~= nil then
+                self.lastU = nil
+                self.lastV = nil
+                self:RestoreAllActive()
+            end
+            return
+        end
+        if not force and self.lastU ~= nil and math.abs(u - self.lastU) < ROUTE_PROGRESS_MOVE_EPS and math.abs(v - self.lastV) < ROUTE_PROGRESS_MOVE_EPS then return end
+        self.lastU = u
+        self.lastV = v
+
+        local bestIdx, bestT, bestX, bestY, bestDistSq = nil, 0, u, v, ROUTE_PROGRESS_SNAP_SQ
+        local segs = self.activeSegs
+        local count = self.activeCount
+        for i = 1, count do
+            local rec = segs[i]
+            local x1, y1, x2, y2 = rec.x1, rec.y1, rec.x2, rec.y2
+            local dx, dy = x2 - x1, y2 - y1
+            local lenSq = dx * dx + dy * dy
+            local t = lenSq > 0 and ((u - x1) * dx + (v - y1) * dy) / lenSq or 0
+            if t < 0 then
+                t = 0
+            elseif t > 1 then
+                t = 1
+            end
+            local cx, cy = x1 + dx * t, y1 + dy * t
+            local ex, ey = u - cx, v - cy
+            local dSq = ex * ex + ey * ey
+            if dSq <= bestDistSq then
+                bestDistSq = dSq
+                bestIdx = i
+                bestT = t
+                bestX = cx
+                bestY = cy
+            end
+        end
+
+        if bestIdx == nil then
+            if self.trimmedIdx ~= nil then self:RestoreAllActive() end
+            return
+        end
+
+        local art = self.art
+        if self.trimmedIdx ~= nil and self.trimmedIdx ~= bestIdx and self.trimmedIdx <= count then
+            RestoreSegGeometry(segs[self.trimmedIdx], art)
+        end
+
+        for i = 1, count do
+            local rec = segs[i]
+            if i < bestIdx then
+                SetSegVisible(rec, false)
+            elseif i > bestIdx then
+                RestoreSegGeometry(rec, art)
+                SetSegVisible(rec, true)
+            elseif bestT >= 0.92 then
+                SetSegVisible(rec, false)
+            else
+                SetSegVisible(rec, true)
+                local sx, sy = bestX, bestY
+                if self.project ~= nil then sx, sy = self.project(sx, sy) end
+                if sx ~= nil and sy ~= nil then
+                    local spx, spy = self.artW * sx, -self.artH * sy
+                    rec.main:SetStartPoint("TOPLEFT", art, spx, spy)
+                    rec.trimmed = true
+                    if rec.wing1 ~= nil then PositionRouteArrow(rec.wing1, rec.wing2, art, spx, spy, rec.px2, rec.py2) end
+                end
+            end
+        end
+        self.trimmedIdx = bestIdx
     end
 
     local function AcquireLine(idx, thickness, r, g, b, a)
@@ -2099,9 +2543,18 @@ function D4:CreateInstanceRouteLayer(parent)
             self:Hide()
             return
         end
+        local savedU, savedV = self.lastU, self.lastV
+        self.art = art
+        self.artW = w
+        self.artH = h
+        self.project = project
+        self.isDebug = state.isDebug == true
+        self.trimmedIdx = nil
         self.frame:SetFrameLevel(baseLevel + 14)
         self.frame:Show()
         local lineCount = 0
+        local segActiveCount = 0
+        local plusCount = 0
         for _, seg in ipairs(state.segments or {}) do
             local x1, y1, x2, y2 = seg.x1, seg.y1, seg.x2, seg.y2
             if project ~= nil then
@@ -2110,7 +2563,11 @@ function D4:CreateInstanceRouteLayer(parent)
             end
             if x1 ~= nil and y1 ~= nil and x2 ~= nil and y2 ~= nil then
                 local r, g, b, a, thick = 0.18, 0.88, 1.0, 0.92, 2.8
-                if seg.status == "done" then
+                if seg.status == "alliance" then
+                    r, g, b, a, thick = 0.25, 0.62, 1.0, 0.95, 2.8
+                elseif seg.status == "horde" then
+                    r, g, b, a, thick = 1.0, 0.28, 0.28, 0.95, 2.8
+                elseif seg.status == "done" then
                     r, g, b, a, thick = 0.30, 0.85, 0.45, 0.45, 2.0
                 elseif seg.status == "future" then
                     r, g, b, a, thick = 0.45, 0.72, 0.95, 0.48, 2.0
@@ -2125,28 +2582,48 @@ function D4:CreateInstanceRouteLayer(parent)
                 mainLine:Show()
                 local dx, dy = px2 - px1, py2 - py1
                 local dist = math.sqrt(dx * dx + dy * dy)
+                local showPlus = self.isDebug and seg.idxA ~= nil and seg.idxB ~= nil and dist >= 28
+                local wing1, wing2 = nil, nil
                 if dist >= 22 then
-                    local ux, uy = dx / dist, dy / dist
-                    local mx, my = px1 + dx * 0.56, py1 + dy * 0.56
-                    local alen = 7
-                    local awid = 4.5
-                    local bx, by = mx - ux * alen, my - uy * alen
-                    local nx, ny = -uy * awid, ux * awid
                     lineCount = lineCount + 1
-                    local wing1 = AcquireLine(lineCount, math.max(1.8, thick - 0.5), r, g, b, a)
-                    wing1:ClearAllPoints()
-                    wing1:SetStartPoint("TOPLEFT", art, mx, my)
-                    wing1:SetEndPoint("TOPLEFT", art, bx + nx, by + ny)
-                    wing1:Show()
+                    wing1 = AcquireLine(lineCount, math.max(1.8, thick - 0.5), r, g, b, a)
                     lineCount = lineCount + 1
-                    local wing2 = AcquireLine(lineCount, math.max(1.8, thick - 0.5), r, g, b, a)
-                    wing2:ClearAllPoints()
-                    wing2:SetStartPoint("TOPLEFT", art, mx, my)
-                    wing2:SetEndPoint("TOPLEFT", art, bx - nx, by - ny)
-                    wing2:Show()
+                    wing2 = AcquireLine(lineCount, math.max(1.8, thick - 0.5), r, g, b, a)
+                    PositionRouteArrow(wing1, wing2, art, px1, py1, px2, py2, showPlus and 0.74 or 0.56)
+                end
+                if showPlus then
+                    plusCount = plusCount + 1
+                    local pBtn = self.plusDots[plusCount]
+                    if pBtn == nil then
+                        pBtn = CreateRoutePlusDot(self.parent)
+                        self.plusDots[plusCount] = pBtn
+                    end
+                    pBtn.segInfo = seg
+                    pBtn.ring:SetColorTexture(r, g, b, 1)
+                    pBtn:SetFrameLevel(baseLevel + 240)
+                    pBtn:ClearAllPoints()
+                    pBtn:SetPoint("CENTER", art, "TOPLEFT", (px1 + px2) * 0.5, (py1 + py2) * 0.5)
+                    pBtn:Show()
+                end
+                if seg.status == "active" and not self.isDebug then
+                    segActiveCount = segActiveCount + 1
+                    local rec = self.activeSegs[segActiveCount]
+                    if rec == nil then
+                        rec = {}
+                        self.activeSegs[segActiveCount] = rec
+                    end
+                    rec.x1, rec.y1, rec.x2, rec.y2 = seg.x1, seg.y1, seg.x2, seg.y2
+                    rec.px1, rec.py1, rec.px2, rec.py2 = px1, py1, px2, py2
+                    rec.main = mainLine
+                    rec.wing1 = wing1
+                    rec.wing2 = wing2
+                    rec.hasArrow = wing1 ~= nil
+                    rec.hidden = false
+                    rec.trimmed = false
                 end
             end
         end
+        self.activeCount = segActiveCount
 
         local dotCount = 0
         for _, info in ipairs(state.dots or {}) do
@@ -2163,7 +2640,9 @@ function D4:CreateInstanceRouteLayer(parent)
                 dot.pointIndex = info.index
                 dot.dotInfo = info
                 dot.getBossName = getBossName
-                local label = tostring(info.index)
+                dot.routeArt = art
+                dot.routeProjected = project ~= nil
+                local label = info.stepLabel or tostring(info.index)
                 local rr, rg, rb = 0.18, 0.88, 1.0
                 if info.kind == "entrance" then
                     label = "E"
@@ -2193,9 +2672,20 @@ function D4:CreateInstanceRouteLayer(parent)
                     label = "M"
                     rr, rg, rb = 0.3, 0.95, 0.85
                 end
+                if info.side == 1 then
+                    rr, rg, rb = 0.25, 0.62, 1.0
+                elseif info.side == 2 then
+                    rr, rg, rb = 1.0, 0.28, 0.28
+                end
+                if info.selected then
+                    rr, rg, rb = 1.0, 1.0, 1.0
+                    dot:SetSize(20, 20)
+                else
+                    dot:SetSize(16, 16)
+                end
                 dot.ring:SetColorTexture(rr, rg, rb, 1)
                 dot.text:SetText(label)
-                dot:SetFrameLevel(baseLevel + 246)
+                dot:SetFrameLevel(baseLevel + (info.selected and 250 or 246))
                 dot:ClearAllPoints()
                 dot:SetPoint("CENTER", art, "TOPLEFT", w * px, -h * py)
                 dot:Show()
@@ -2204,7 +2694,12 @@ function D4:CreateInstanceRouteLayer(parent)
 
         for i = lineCount + 1, #self.lines do self.lines[i]:Hide() end
         for i = dotCount + 1, #self.dots do self.dots[i]:Hide() end
-        if lineCount == 0 and dotCount == 0 then self.frame:Hide() end
+        for i = plusCount + 1, #self.plusDots do self.plusDots[i]:Hide() end
+        if lineCount == 0 and dotCount == 0 then
+            self.frame:Hide()
+        elseif savedU ~= nil and savedV ~= nil and segActiveCount > 0 and not self.isDebug then
+            self:UpdatePlayerProgress(savedU, savedV, true)
+        end
     end
     return layer
 end
@@ -2213,28 +2708,46 @@ local RouteDebug = {
     edits = {},
     dirty = {},
     drawing = false,
+    drawSide = nil,
     selectedInst = nil,
     selectedRoute = nil,
+    selectedPoint = nil,
     statusMsg = nil,
     host = nil,
 }
 D4.InstanceRouteDebug = RouteDebug
 
+function RouteDebug:IsEditing()
+    return self.host ~= nil and self.selectedRoute ~= nil and self.window ~= nil and self.window:IsShown()
+end
+
 function RouteDebug:IsEditingInstance(instanceID)
-    return self.host ~= nil and self.selectedRoute ~= nil and instanceID ~= nil and self.selectedInst == instanceID and self.window ~= nil and self.window:IsShown()
+    return self:IsEditing() and instanceID ~= nil and self.selectedInst == instanceID
 end
 
 function RouteDebug:IsDrawing()
     return self.drawing == true and self.selectedRoute ~= nil and self.window ~= nil and self.window:IsShown()
 end
 
+function RouteDebug:CanHandleClick()
+    if self.selectedRoute == nil or self.window == nil or not self.window:IsShown() then return false end
+    if self.drawing == true then return true end
+    return self.selectedPoint ~= nil and IsShiftKeyDown ~= nil and IsShiftKeyDown() == true
+end
+
 function RouteDebug:EnsureInstanceEdits(instanceID)
     if instanceID == nil then return nil end
     if self.edits[instanceID] == nil then
         local list = {}
+        local hasFull = false
         for _, r in ipairs(D4.INSTANCEROUTES and D4.INSTANCEROUTES[instanceID] or {}) do
-            tinsert(list, InstanceRoute:CloneRoute(r))
+            local cloned = InstanceRoute:CloneRoute(r)
+            if cloned ~= nil then
+                if cloned.key == "full" then hasFull = true end
+                tinsert(list, cloned)
+            end
         end
+        if not hasFull then tinsert(list, 1, {key = "full", name = "Full Run", points = {}}) end
         self.edits[instanceID] = list
     end
     return self.edits[instanceID]
@@ -2279,8 +2792,10 @@ function RouteDebug:ResetAll(host)
     wipe(self.edits)
     wipe(self.dirty)
     self.drawing = false
+    self.drawSide = nil
     self.selectedRoute = nil
     self.selectedInst = nil
+    self.selectedPoint = nil
     self.statusMsg = nil
     if self.window ~= nil then self.window:Hide() end
     local h = host or self.host
@@ -2292,9 +2807,31 @@ end
 
 function RouteDebug:Close()
     self.drawing = false
+    self.drawSide = nil
+    self.selectedPoint = nil
     self.statusMsg = nil
     if self.window ~= nil then self.window:Hide() end
     if self.host ~= nil and self.host.onChanged ~= nil then self.host.onChanged() end
+end
+
+function RouteDebug:SetDrawSide(side)
+    self.drawSide = (side == 1 or side == 2) and side or nil
+    self.statusMsg = nil
+    self:RefreshUI()
+end
+
+function RouteDebug:CycleSelectedPointSide()
+    local route = self.selectedRoute
+    if route == nil or self.selectedPoint == nil or route.points[self.selectedPoint] == nil then return end
+    local pt = route.points[self.selectedPoint]
+    if pt.side == nil then
+        pt.side = 1
+    elseif pt.side == 1 then
+        pt.side = 2
+    else
+        pt.side = nil
+    end
+    self:Notify()
 end
 
 function RouteDebug:Notify()
@@ -2305,24 +2842,45 @@ function RouteDebug:Notify()
     if D4.DungeonTracker ~= nil and D4.DungeonTracker.Refresh ~= nil then D4.DungeonTracker:Refresh() end
 end
 
-function RouteDebug:PickDefaultNewPreset(instanceID, existing)
-    local used = {}
-    for _, r in ipairs(existing or {}) do used[r.key] = true end
-    for _, p in ipairs(InstanceRoute:GetRunPresets(instanceID)) do
-        if not used[p.key] then return p.key, p.name end
+function RouteDebug:MakeUniqueKey(list, name, ignoreRoute)
+    local lower = strlower(strtrim(tostring(name or "")))
+    local base = nil
+    for k, info in pairs(ROUTE_LABELS) do
+        local tr = D4.Trans ~= nil and D4:Trans(info[1]) or nil
+        if lower == k or lower == strlower(info[2]) or (type(tr) == "string" and tr ~= "" and tr ~= info[1] and lower == strlower(tr)) then
+            base = k
+            break
+        end
     end
+    if base == nil then base = SlugifyRouteKey(name) end
+    local used = {}
+    for _, r in ipairs(list or {}) do
+        if r ~= ignoreRoute and r.key ~= nil then used[r.key] = true end
+    end
+    if not used[base] then return base end
+    local n = 2
+    while used[base .. "_" .. tostring(n)] do n = n + 1 end
+    return base .. "_" .. tostring(n)
+end
+
+function RouteDebug:PickDefaultNewName(existing)
+    local usedKey = {}
+    for _, r in ipairs(existing or {}) do usedKey[r.key] = true end
+    if not usedKey["full"] then return "full", "Full Run" end
     local idx = #(existing or {}) + 1
-    return "route_" .. tostring(idx), "Route " .. tostring(idx)
+    local name = "Route " .. tostring(idx)
+    return self:MakeUniqueKey(existing, name), name
 end
 
 function RouteDebug:CreateNewRoute(instanceID)
     local list = self:EnsureInstanceEdits(instanceID)
     if list == nil then return nil end
-    local key, name = self:PickDefaultNewPreset(instanceID, list)
+    local key, name = self:PickDefaultNewName(list)
     local route = {key = key, name = name, points = {}}
     tinsert(list, route)
     self.selectedInst = instanceID
     self.selectedRoute = route
+    self.selectedPoint = nil
     self.drawing = true
     self.statusMsg = nil
     InstanceRoute:SetSelectedKey(instanceID, route.key)
@@ -2341,6 +2899,7 @@ function RouteDebug:DeleteSelectedRoute()
         end
     end
     self.drawing = false
+    self.selectedPoint = nil
     self.selectedRoute = list[1]
     self:Notify()
 end
@@ -2348,6 +2907,7 @@ end
 function RouteDebug:ClearSelectedRoute()
     if self.selectedRoute == nil then return end
     wipe(self.selectedRoute.points)
+    self.selectedPoint = nil
     self.statusMsg = nil
     self:Notify()
 end
@@ -2361,6 +2921,7 @@ function RouteDebug:UndoPoint()
         tremove(route.points)
         if self.host ~= nil and self.host.switchFloor ~= nil then self.host.switchFloor(prev[1]) end
     end
+    if self.selectedPoint ~= nil and self.selectedPoint > #route.points then self.selectedPoint = nil end
     self.statusMsg = nil
     self:Notify()
 end
@@ -2373,36 +2934,145 @@ function RouteDebug:RemovePoint(index)
         return
     end
     tremove(route.points, index)
+    if self.selectedPoint == index then
+        self.selectedPoint = nil
+    elseif self.selectedPoint ~= nil and self.selectedPoint > index then
+        self.selectedPoint = self.selectedPoint - 1
+    end
     self.statusMsg = nil
     self:Notify()
+end
+
+function RouteDebug:SelectPoint(index)
+    local route = self.selectedRoute
+    if route == nil or type(index) ~= "number" or index < 1 or index > #route.points then
+        self.selectedPoint = nil
+    elseif self.selectedPoint == index then
+        self.selectedPoint = nil
+    else
+        self.selectedPoint = index
+    end
+    self.statusMsg = nil
+    self:RefreshUI()
+    if self.host ~= nil and self.host.onChanged ~= nil then self.host.onChanged() end
 end
 
 function RouteDebug:GetDotClickHandler()
     if self._dotClickHandler == nil then
         self._dotClickHandler = function(index, button)
-            if button == "RightButton" then RouteDebug:RemovePoint(index) end
+            if button == "RightButton" then
+                RouteDebug:RemovePoint(index)
+            elseif button == "LeftButton" then
+                RouteDebug:SelectPoint(index)
+            end
         end
     end
     return self._dotClickHandler
 end
 
-function RouteDebug:HandleCanvasClick(artID, u, v, button)
-    if not self:IsDrawing() or button ~= "LeftButton" or artID == nil then return false end
+function RouteDebug:InsertPoint(pt)
     local route = self.selectedRoute
+    if route == nil or pt == nil then return end
+    if pt.side == nil and (self.drawSide == 1 or self.drawSide == 2) then pt.side = self.drawSide end
+    local idx = self.selectedPoint
+    if idx ~= nil and idx >= 1 and idx <= #route.points then
+        tinsert(route.points, idx + 1, pt)
+        self.selectedPoint = idx + 1
+    else
+        tinsert(route.points, pt)
+    end
+end
+
+function RouteDebug:DragMovePoint(index, u, v, commit)
+    local route = self.selectedRoute
+    if route == nil or type(index) ~= "number" or route.points[index] == nil then return end
+    local pt = route.points[index]
+    local rx, ry = Round3(u), Round3(v)
+    local changed = pt[2] ~= rx or pt[3] ~= ry
+    pt[2] = rx
+    pt[3] = ry
+    self.selectedPoint = index
+    if commit then
+        self.statusMsg = nil
+        self:Notify()
+    elseif changed and self.host ~= nil and self.host.onChanged ~= nil then
+        self.host.onChanged()
+    end
+end
+
+function RouteDebug:InsertPointBetween(seg)
+    local route = self.selectedRoute
+    if route == nil or type(seg) ~= "table" or seg.idxA == nil or seg.idxB == nil or seg.artID == nil then return nil end
+    local side = seg.status == "alliance" and 1 or seg.status == "horde" and 2 or nil
+    local insertPos = seg.aSide == side and (seg.idxA + 1) or seg.idxB
+    if insertPos < 1 then insertPos = 1 end
+    if insertPos > #route.points + 1 then insertPos = #route.points + 1 end
+    local mx = Round3(((seg.x1 or 0) + (seg.x2 or 0)) * 0.5)
+    local my = Round3(((seg.y1 or 0) + (seg.y2 or 0)) * 0.5)
+    local pt = {seg.artID, mx, my}
+    if side == 1 or side == 2 then pt.side = side end
+    tinsert(route.points, insertPos, pt)
+    self.selectedPoint = insertPos
+    self.statusMsg = nil
+    self:Notify()
+    return insertPos
+end
+
+function RouteDebug:HandleCanvasClick(artID, u, v, button)
+    if not self:CanHandleClick() or button ~= "LeftButton" or artID == nil then return false end
+    local route = self.selectedRoute
+    local shift = IsShiftKeyDown ~= nil and IsShiftKeyDown() == true
+    if shift and self.selectedPoint ~= nil and route.points[self.selectedPoint] ~= nil then
+        local pt = route.points[self.selectedPoint]
+        pt[1] = artID
+        pt[2] = Round3(u)
+        pt[3] = Round3(v)
+        self.statusMsg = nil
+        self:Notify()
+        return true
+    end
+    if not self:IsDrawing() then return false end
     if #route.points == 0 then
         self.statusMsg = "|cffffcc40Click an Entrance pin first to start!|r"
         self:RefreshUI()
         return true
     end
-    tinsert(route.points, {artID, Round3(u), Round3(v)})
+    self:InsertPoint({artID, Round3(u), Round3(v)})
     self.statusMsg = nil
     self:Notify()
     return true
 end
 
 function RouteDebug:HandlePinClick(kind, artID, x, y, arg, button, cursorU, cursorV, label)
-    if not self:IsDrawing() or button ~= "LeftButton" or artID == nil then return false end
+    if not self:CanHandleClick() or button ~= "LeftButton" or artID == nil then return false end
     local route = self.selectedRoute
+    local shift = IsShiftKeyDown ~= nil and IsShiftKeyDown() == true
+    local function BuildPinPoint()
+        if kind == "entrance" then return {artID, Round3(x), Round3(y), kind = "entrance"} end
+        if kind == "boss" and arg ~= nil then return {artID, Round3(x), Round3(y), boss = arg} end
+        if ROUTE_PIN_KINDS[kind] and x ~= nil and y ~= nil then
+            local pt = {artID, Round3(x), Round3(y), kind = kind}
+            if type(arg) == "number" and arg > 0 then pt.id = arg end
+            if type(label) == "string" and label ~= "" then pt.label = label end
+            return pt
+        end
+        local px, py = x or cursorU, y or cursorV
+        if px ~= nil and py ~= nil then return {artID, Round3(px), Round3(py)} end
+        return nil
+    end
+
+    if shift and self.selectedPoint ~= nil and route.points[self.selectedPoint] ~= nil then
+        local pt = kind == "level" and arg ~= nil and {artID, Round3(x), Round3(y), to = arg} or BuildPinPoint()
+        if pt ~= nil then
+            local prevSide = route.points[self.selectedPoint].side
+            if prevSide == 1 or prevSide == 2 then pt.side = prevSide end
+            route.points[self.selectedPoint] = pt
+            self.statusMsg = nil
+            self:Notify()
+            return true
+        end
+    end
+    if not self:IsDrawing() then return false end
     if #route.points == 0 then
         if kind ~= "entrance" then
             self.statusMsg = "|cffffcc40Click an Entrance pin first to start!|r"
@@ -2415,26 +3085,12 @@ function RouteDebug:HandlePinClick(kind, artID, x, y, arg, button, cursorU, curs
         return true
     end
 
-    if kind == "entrance" then
-        tinsert(route.points, {artID, Round3(x), Round3(y), kind = "entrance"})
-        self.statusMsg = nil
-        self:Notify()
-        return true
-    end
-
-    if kind == "boss" and arg ~= nil then
-        tinsert(route.points, {artID, Round3(x), Round3(y), boss = arg})
-        self.statusMsg = nil
-        self:Notify()
-        return true
-    end
-
     if kind == "level" and arg ~= nil then
         local destArt = arg
-        tinsert(route.points, {artID, Round3(x), Round3(y), to = destArt})
+        self:InsertPoint({artID, Round3(x), Round3(y), to = destArt})
         local rx, ry = D4:FindMatchingInstanceLevelPin(artID, destArt, x, y, label)
         if rx ~= nil and ry ~= nil then
-            tinsert(route.points, {destArt, Round3(rx), Round3(ry), from = artID})
+            self:InsertPoint({destArt, Round3(rx), Round3(ry), from = artID})
         end
         self.statusMsg = nil
         if self.host ~= nil and self.host.switchFloor ~= nil then self.host.switchFloor(destArt) end
@@ -2442,19 +3098,9 @@ function RouteDebug:HandlePinClick(kind, artID, x, y, arg, button, cursorU, curs
         return true
     end
 
-    if ROUTE_PIN_KINDS[kind] and x ~= nil and y ~= nil then
-        local pt = {artID, Round3(x), Round3(y), kind = kind}
-        if type(arg) == "number" and arg > 0 then pt.id = arg end
-        if type(label) == "string" and label ~= "" then pt.label = label end
-        tinsert(route.points, pt)
-        self.statusMsg = nil
-        self:Notify()
-        return true
-    end
-
-    local px, py = x or cursorU, y or cursorV
-    if px ~= nil and py ~= nil then
-        tinsert(route.points, {artID, Round3(px), Round3(py)})
+    local pt = BuildPinPoint()
+    if pt ~= nil then
+        self:InsertPoint(pt)
         self.statusMsg = nil
         self:Notify()
     end
@@ -2462,7 +3108,14 @@ function RouteDebug:HandlePinClick(kind, artID, x, y, arg, button, cursorU, curs
 end
 
 function RouteDebug:GetCursorHint(artID)
-    if not self:IsDrawing() or self.selectedRoute == nil then return nil end
+    if self.selectedRoute == nil or self.window == nil or not self.window:IsShown() then return nil end
+    if self.selectedPoint ~= nil then
+        if self.drawing then
+            return format("\n|cff40ff70[ROUTE Pt #%d]|r Click: insert after | Shift+Click: move", self.selectedPoint)
+        end
+        return format("\n|cffffffff[ROUTE Pt #%d]|r Shift+Click map/pin: move", self.selectedPoint)
+    end
+    if not self:IsDrawing() then return nil end
     if #self.selectedRoute.points == 0 then
         return "\n|cff40ff70[ROUTE]|r Click an Entrance pin to start"
     end
@@ -2482,7 +3135,13 @@ function RouteDebug:FormatExportLines(getBossName)
         for _, route in ipairs(routes) do
             local keyStr = tostring(route.key or "full"):gsub("\\", "\\\\"):gsub("\"", "\\\"")
             local nameStr = tostring(route.name or "Full Run"):gsub("\\", "\\\\"):gsub("\"", "\\\"")
-            tinsert(lines, format("        {key = \"%s\", name = \"%s\", points = {", keyStr, nameStr))
+            local bossesPart = ""
+            if type(route.bosses) == "table" and #route.bosses > 0 and #(route.points or {}) == 0 then
+                local bIds = {}
+                for _, npcID in ipairs(route.bosses) do tinsert(bIds, tostring(npcID)) end
+                bossesPart = format(", bosses = {%s}", table.concat(bIds, ", "))
+            end
+            tinsert(lines, format("        {key = \"%s\", name = \"%s\"%s, points = {", keyStr, nameStr, bossesPart))
             for _, pt in ipairs(route.points or {}) do
                 local extra = ""
                 local comment = ""
@@ -2506,6 +3165,7 @@ function RouteDebug:FormatExportLines(getBossName)
                     local sName = ResolveRoutePinStopName(pt.kind, pt.id, pt.label)
                     if sName ~= nil and sName ~= "" then comment = " -- " .. sName end
                 end
+                if pt.side == 1 or pt.side == 2 then extra = extra .. format(", side = %d", pt.side) end
                 tinsert(lines, format("            {%d, %.3f, %.3f%s},%s", pt[1], pt[2], pt[3], extra, comment))
             end
             tinsert(lines, "        }},")
@@ -2546,7 +3206,7 @@ end
 function RouteDebug:EnsureWindow()
     if self.window ~= nil then return self.window end
     local win = CreateFrame("Frame", "D4InstanceRouteEditor", UIParent)
-    win:SetSize(320, 266)
+    win:SetSize(320, 294)
     win:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -24, -140)
     win:SetFrameStrata("DIALOG")
     win:SetFrameLevel(125)
@@ -2595,6 +3255,7 @@ function RouteDebug:EnsureWindow()
                 checked = function() return RouteDebug.selectedRoute == r end,
                 func = function()
                     RouteDebug.selectedRoute = r
+                    RouteDebug.selectedPoint = nil
                     InstanceRoute:SetSelectedKey(RouteDebug.selectedInst, r.key)
                     RouteDebug:RefreshUI()
                     if RouteDebug.host ~= nil and RouteDebug.host.onChanged ~= nil then RouteDebug.host.onChanged() end
@@ -2610,31 +3271,13 @@ function RouteDebug:EnsureWindow()
     end)
     win.newBtn:SetPoint("LEFT", win.routePick, "RIGHT", 6, 0)
 
-    win.runPick = MakeBtn("Run: Full Run", 146, function(sel)
-        if RouteDebug.selectedInst == nil or RouteDebug.selectedRoute == nil then return end
-        local items = {}
-        for _, preset in ipairs(InstanceRoute:GetRunPresets(RouteDebug.selectedInst)) do
-            tinsert(items, {
-                text = preset.name,
-                checked = function() return RouteDebug.selectedRoute ~= nil and RouteDebug.selectedRoute.key == preset.key end,
-                func = function()
-                    RouteDebug.selectedRoute.key = preset.key
-                    RouteDebug.selectedRoute.name = preset.name
-                    InstanceRoute:SetSelectedKey(RouteDebug.selectedInst, preset.key)
-                    RouteDebug:Notify()
-                end,
-            })
-        end
-        CreateRouteMenu(sel, items)
-    end)
-    win.runPick:SetPoint("TOPLEFT", win, "TOPLEFT", 10, -54)
+    win.nameLabel = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    win.nameLabel:SetSize(44, 18)
+    win.nameLabel:SetPoint("TOPLEFT", win, "TOPLEFT", 10, -55)
+    win.nameLabel:SetJustifyH("LEFT")
+    win.nameLabel:SetText("Name:")
 
-    win.nameBox = CreateFrame("EditBox", nil, win, "InputBoxTemplate")
-    win.nameBox:SetSize(142, 18)
-    win.nameBox:SetPoint("LEFT", win.runPick, "RIGHT", 10, 0)
-    win.nameBox:SetAutoFocus(false)
-    win.nameBox:SetScript("OnEnterPressed", function(sel)
-        sel:ClearFocus()
+    local function CommitRouteName(sel)
         local route = RouteDebug.selectedRoute
         if route == nil then return end
         local txt = strtrim(sel:GetText() or "")
@@ -2642,17 +3285,24 @@ function RouteDebug:EnsureWindow()
             RouteDebug:RefreshUI()
             return
         end
+        if txt == route.name then return end
+        local list = RouteDebug.selectedInst ~= nil and RouteDebug:EnsureInstanceEdits(RouteDebug.selectedInst) or nil
         route.name = txt
-        local matched = nil
-        for _, p in ipairs(InstanceRoute:GetRunPresets(RouteDebug.selectedInst)) do
-            if strlower(p.name) == strlower(txt) or strlower(p.key) == strlower(txt) then
-                matched = p.key
-                break
-            end
-        end
-        route.key = matched or SlugifyRouteKey(txt)
+        route.key = RouteDebug:MakeUniqueKey(list, txt, route)
         InstanceRoute:SetSelectedKey(RouteDebug.selectedInst, route.key)
         RouteDebug:Notify()
+    end
+
+    win.nameBox = CreateFrame("EditBox", nil, win, "InputBoxTemplate")
+    win.nameBox:SetSize(248, 18)
+    win.nameBox:SetPoint("LEFT", win.nameLabel, "RIGHT", 6, 0)
+    win.nameBox:SetAutoFocus(false)
+    win.nameBox:SetScript("OnEnterPressed", function(sel)
+        sel:ClearFocus()
+        CommitRouteName(sel)
+    end)
+    win.nameBox:SetScript("OnEditFocusLost", function(sel)
+        CommitRouteName(sel)
     end)
     win.nameBox:SetScript("OnEscapePressed", function(sel)
         sel:ClearFocus()
@@ -2677,14 +3327,23 @@ function RouteDebug:EnsureWindow()
     win.delBtn = MakeBtn("Delete", 60, function() RouteDebug:DeleteSelectedRoute() end)
     win.delBtn:SetPoint("LEFT", win.clearBtn, "RIGHT", 6, 0)
 
+    win.sideBoth = MakeBtn("Both", 70, function() RouteDebug:SetDrawSide(nil) end)
+    win.sideBoth:SetPoint("TOPLEFT", win, "TOPLEFT", 10, -106)
+    win.sideAlliance = MakeBtn("Alliance", 74, function() RouteDebug:SetDrawSide(1) end)
+    win.sideAlliance:SetPoint("LEFT", win.sideBoth, "RIGHT", 6, 0)
+    win.sideHorde = MakeBtn("Horde", 70, function() RouteDebug:SetDrawSide(2) end)
+    win.sideHorde:SetPoint("LEFT", win.sideAlliance, "RIGHT", 6, 0)
+    win.tagPtBtn = MakeBtn("Pt: Both", 68, function() RouteDebug:CycleSelectedPointSide() end)
+    win.tagPtBtn:SetPoint("LEFT", win.sideHorde, "RIGHT", 6, 0)
+
     win.status = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    win.status:SetPoint("TOPLEFT", win, "TOPLEFT", 10, -106)
-    win.status:SetPoint("TOPRIGHT", win, "TOPRIGHT", -10, -106)
+    win.status:SetPoint("TOPLEFT", win, "TOPLEFT", 10, -132)
+    win.status:SetPoint("TOPRIGHT", win, "TOPRIGHT", -10, -132)
     win.status:SetJustifyH("LEFT")
     win.status:SetWordWrap(true)
 
     win.stepsScroll = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate")
-    win.stepsScroll:SetPoint("TOPLEFT", win, "TOPLEFT", 10, -134)
+    win.stepsScroll:SetPoint("TOPLEFT", win, "TOPLEFT", 10, -160)
     win.stepsScroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -28, 10)
     win.stepsChild = CreateFrame("Frame", nil, win.stepsScroll)
     win.stepsChild:SetSize(270, 10)
@@ -2711,53 +3370,66 @@ function RouteDebug:RefreshUI()
     if route ~= nil then
         local pts = #(route.points or {})
         win.routePick:SetText(format("Route (%d/%d): %s", self:GetRouteIndex(list, route), #list, InstanceRoute:GetDisplayName(route, instID)))
-        win.runPick:SetText("Run: " .. InstanceRoute:GetDisplayName(route, instID))
         if not win.nameBox:HasFocus() then win.nameBox:SetText(route.name or "") end
+        if win.nameBox.SetEnabled ~= nil then win.nameBox:SetEnabled(true) end
         win.drawBtn:SetText(self.drawing and "|cff40ff70Finish Route|r" or "Draw Route")
         win.drawBtn:SetEnabled(true)
         win.undoBtn:SetEnabled(pts > 0)
         win.clearBtn:SetEnabled(pts > 0)
         win.delBtn:SetEnabled(true)
-        win.runPick:SetEnabled(true)
+        win.sideBoth:SetText(self.drawSide == nil and "|cff40ff70[Both]|r" or "Both")
+        win.sideAlliance:SetText(self.drawSide == 1 and "|cff4da6ff[Alliance]|r" or "|cff4da6ffAlliance|r")
+        win.sideHorde:SetText(self.drawSide == 2 and "|cffff5050[Horde]|r" or "|cffff5050Horde|r")
+        local selPtObj = self.selectedPoint ~= nil and route.points[self.selectedPoint] or nil
+        win.tagPtBtn:SetEnabled(selPtObj ~= nil)
+        win.tagPtBtn:SetText(selPtObj == nil and "Pt: -" or (selPtObj.side == 1 and "|cff4da6ffPt: A|r" or selPtObj.side == 2 and "|cffff5050Pt: H|r" or "Pt: Both"))
+        local stepLabels = InstanceRoute:ComputeStepLabels(route.points)
         local bossCount = 0
         local summary = {}
         local getBossName = self.host ~= nil and self.host.getBossName or nil
         local getLevelName = self.host ~= nil and self.host.getLevelName or nil
-        for _, pt in ipairs(route.points or {}) do
+        for i, pt in ipairs(route.points or {}) do
+            local sTag = stepLabels[i] or tostring(i)
+            local sPrefix = pt.side == 1 and format("|cff4da6ff[%s A]|r ", sTag) or pt.side == 2 and format("|cffff5050[%s H]|r ", sTag) or ""
             if pt.kind == "entrance" then
-                tinsert(summary, "|cff40ff70Entrance|r")
+                tinsert(summary, sPrefix .. "|cff40ff70Entrance|r")
             elseif pt.boss ~= nil then
                 bossCount = bossCount + 1
                 local bName = getBossName ~= nil and getBossName(pt.boss) or tostring(pt.boss)
-                tinsert(summary, format("|cffffd100%d. %s|r", bossCount, bName))
+                tinsert(summary, format("%s|cffffd100%d. %s|r", sPrefix, bossCount, bName))
             elseif pt.to ~= nil then
                 local lName = getLevelName ~= nil and getLevelName(pt.to) or tostring(pt.to)
-                tinsert(summary, format("|cffd870ff-> %s|r", lName))
+                tinsert(summary, format("%s|cffd870ff-> %s|r", sPrefix, lName))
             elseif pt.kind ~= nil and ROUTE_PIN_KINDS[pt.kind] then
-                tinsert(summary, format("|cff80e5ff- %s|r", FormatRoutePinStopTitle(pt.kind, pt.id, pt.label)))
+                tinsert(summary, format("%s|cff80e5ff- %s|r", sPrefix, FormatRoutePinStopTitle(pt.kind, pt.id, pt.label)))
             end
         end
         if self.statusMsg ~= nil then
             win.status:SetText(self.statusMsg)
+        elseif self.selectedPoint ~= nil then
+            if self.drawing then
+                win.status:SetText(format("|cffffffff[Pt #%d]|r Drag/Shift+Click: move | Click: insert", self.selectedPoint))
+            else
+                win.status:SetText(format("|cffffffff[Pt #%d]|r Drag/Shift+Click: move | +: insert | R-Click: del", self.selectedPoint))
+            end
         elseif self.drawing and pts == 0 then
             win.status:SetText("|cff40ff70[DRAW]|r Click an Entrance pin to start the route")
         elseif self.drawing then
             win.status:SetText(format("|cff40ff70[DRAW]|r %d pts | %d bosses - Click map, Boss, Pin, or Floor", pts, bossCount))
         else
-            win.status:SetText(format("%d pts | %d bosses - Right-click dot to remove", pts, bossCount))
+            win.status:SetText(format("%d pts | %d bosses - Drag dot: move | +: insert | R-Click: del", pts, bossCount))
         end
         win.stepsText:SetText(#summary > 0 and table.concat(summary, "\n") or "|cff888888No steps yet. Click an Entrance pin first.|r")
         win.stepsChild:SetHeight(math.max(10, win.stepsText:GetStringHeight() or 10))
     else
         win.routePick:SetText("No routes yet")
-        win.runPick:SetText("Run: Full Run")
         if not win.nameBox:HasFocus() then win.nameBox:SetText("") end
+        if win.nameBox.SetEnabled ~= nil then win.nameBox:SetEnabled(false) end
         win.drawBtn:SetText("Draw Route")
         win.drawBtn:SetEnabled(false)
         win.undoBtn:SetEnabled(false)
         win.clearBtn:SetEnabled(false)
         win.delBtn:SetEnabled(false)
-        win.runPick:SetEnabled(false)
         win.status:SetText("Click '+ New' to add a route")
         win.stepsText:SetText("")
     end
@@ -2781,11 +3453,21 @@ function RouteDebug:Open(host, addNew)
     win:Show()
     local list = self:EnsureInstanceEdits(instID)
     self.selectedInst = instID
-    if addNew or #list == 0 then
-        self:CreateNewRoute(instID)
+    self.selectedPoint = nil
+    if addNew then
+        if #list == 1 and list[1].key == "full" and #(list[1].points or {}) == 0 then
+            self.selectedRoute = list[1]
+            self.drawing = true
+            self.statusMsg = nil
+            InstanceRoute:SetSelectedKey(instID, list[1].key)
+            self:RefreshUI()
+            if host.onChanged ~= nil then host.onChanged() end
+        else
+            self:CreateNewRoute(instID)
+        end
     else
         self.selectedRoute = InstanceRoute:GetActiveRoute(instID) or list[1]
-        self.drawing = true
+        self.drawing = false
         self.statusMsg = nil
         self:RefreshUI()
         if host.onChanged ~= nil then host.onChanged() end

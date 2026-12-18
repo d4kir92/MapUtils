@@ -749,9 +749,11 @@ function D4:CreateInstanceMap(provider)
             local enabled = provider.isPlayerPosEnabled == nil or provider.isPlayerPosEnabled()
             if enabled then
                 if posArrow == nil then posArrow = D4:CreateInstancePosArrow(overlay, overlay:GetFrameLevel() + OVERLAY_ARROW_OFFSET) end
-                D4:UpdateInstancePosArrow(posArrow, overlay.art, info.file, "D4InstanceMap", true)
+                local shown, pu, pv = D4:UpdateInstancePosArrow(posArrow, overlay.art, info.file, "D4InstanceMap", true)
+                if mapPinSet ~= nil and mapPinSet.UpdateRouteProgress ~= nil then mapPinSet:UpdateRouteProgress(shown and pu or nil, shown and pv or nil) end
             else
                 D4:HideInstancePosArrow(posArrow, "D4InstanceMap")
+                if mapPinSet ~= nil and mapPinSet.UpdateRouteProgress ~= nil then mapPinSet:UpdateRouteProgress(nil, nil) end
             end
         end
 
