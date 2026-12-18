@@ -220,6 +220,7 @@ end
 local function EnsureOverlayFrame(canvas)
 	if overlayFrame == nil then
 		overlayFrame = CreateFrame("Frame", nil, canvas)
+		if MapUtils.RegisterOwnCanvasFrame ~= nil then MapUtils:RegisterOwnCanvasFrame(overlayFrame) end
 		overlayFrame:EnableMouse(false)
 		overlayFrame:SetAllPoints(canvas)
 		overlayFrame:Hide()

@@ -1,5 +1,11 @@
 local _, MapUtils = ...
 MapUtils:SetAddonOutput()
+MapUtils.ownCanvasFrames = MapUtils.ownCanvasFrames or setmetatable({}, {__mode = "k"})
+function MapUtils:RegisterOwnCanvasFrame(obj)
+	if obj ~= nil then MapUtils.ownCanvasFrames[obj] = true end
+
+	return obj
+end
 local instanceData = MapUtils.INSTANCEDATA or {["dungeonMaps"] = {}, ["raidMaps"] = {}, ["instanceToMap"] = {}, ["art"] = {}}
 local dungeonMaps = instanceData.dungeonMaps
 local raidMaps = instanceData.raidMaps

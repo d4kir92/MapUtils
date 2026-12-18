@@ -472,6 +472,7 @@ function Transport.AcquirePin(list, index, parent)
 	local pin = list[index]
 	if pin == nil then
 		pin = CreateFrame("FRAME", nil, parent)
+		if MapUtils.RegisterOwnCanvasFrame ~= nil then MapUtils:RegisterOwnCanvasFrame(pin) end
 		pin.texture = pin:CreateTexture(nil, "OVERLAY")
 		pin.texture:SetAllPoints(pin)
 		pin.outline = {}

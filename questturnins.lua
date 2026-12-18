@@ -1196,6 +1196,7 @@ end
 
 local function CreatePin(canvas)
 	local pin = CreateFrame("Button", nil, canvas)
+	if MapUtils.RegisterOwnCanvasFrame ~= nil then MapUtils:RegisterOwnCanvasFrame(pin) end
 	pin:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	pin.normal = pin:CreateTexture(nil, "ARTWORK")
 	pin.pushed = pin:CreateTexture(nil, "ARTWORK")

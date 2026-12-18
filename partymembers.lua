@@ -339,6 +339,7 @@ end
 function MapUtils:CreatePartyPin(parent, size)
 	local sz = size or DOT_SIZE
 	local pin = CreateFrame("Frame", nil, parent)
+	if MapUtils.RegisterOwnCanvasFrame ~= nil then MapUtils:RegisterOwnCanvasFrame(pin) end
 	pin:SetSize(sz, sz)
 	pin.ring = pin:CreateTexture(nil, "BACKGROUND", nil, 1)
 	pin.ring:SetTexture(MASK_TEX)

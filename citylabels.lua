@@ -233,6 +233,7 @@ end
 function CityLabels.EnsureOverlay(canvas, level)
 	if CityLabels.overlay == nil then
 		local overlay = CreateFrame("Frame", nil, canvas)
+		if MapUtils.RegisterOwnCanvasFrame ~= nil then MapUtils:RegisterOwnCanvasFrame(overlay) end
 		overlay:EnableMouse(false)
 		overlay:SetAllPoints(canvas)
 		overlay:Hide()

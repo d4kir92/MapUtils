@@ -176,6 +176,7 @@ end
 
 function CM.CreatePin(canvas)
 	local pin = CreateFrame("Button", nil, canvas)
+	if MapUtils.RegisterOwnCanvasFrame ~= nil then MapUtils:RegisterOwnCanvasFrame(pin) end
 	pin:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
 	CM.CreateRoundIcon(pin)
 	pin.highlight = pin:CreateTexture(nil, "HIGHLIGHT")

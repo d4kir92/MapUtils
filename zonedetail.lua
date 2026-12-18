@@ -1076,6 +1076,7 @@ end
 function preload.Start(parent)
 	preload.done = true
 	preload.frame = CreateFrame("FRAME", nil, parent)
+	if MapUtils.RegisterOwnCanvasFrame ~= nil then MapUtils:RegisterOwnCanvasFrame(preload.frame) end
 	preload.frame:SetSize(1, 1)
 	preload.frame:SetPoint("TOPLEFT")
 	preload.frame:EnableMouse(false)
@@ -3045,6 +3046,7 @@ function MinimapLayer.ShowCityDetail(mapID, detail, host, width, height, level)
 	local frame = detail.frame
 	if frame == nil then
 		frame = CreateFrame("FRAME", nil, child)
+		if MapUtils.RegisterOwnCanvasFrame ~= nil then MapUtils:RegisterOwnCanvasFrame(frame) end
 		frame:EnableMouse(false)
 		frame.texture = frame:CreateTexture(nil, "ARTWORK")
 		frame.texture:SetTexture("Interface\\AddOns\\MapUtils\\media\\" .. detail[1], nil, nil, "TRILINEAR")
@@ -3752,6 +3754,7 @@ local function Install()
 	hooked = true
 	local child = WorldMapFrame.ScrollContainer.Child
 	container = CreateFrame("FRAME", nil, child)
+	if MapUtils.RegisterOwnCanvasFrame ~= nil then MapUtils:RegisterOwnCanvasFrame(container) end
 	container:EnableMouse(false)
 	container:Hide()
 	local function Refresh()
