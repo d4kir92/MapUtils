@@ -216,7 +216,7 @@ MapUtils:SetTownData("mists", {
 	[97] = {
 		{0.3374, 0.4471, "A", "c", "The Exodar", 3557, 1785},
 		{0.4917, 0.5105, "A", "t", "Azure Watch", 3576, 1784},
-		{0.3970, 0.7995, "A", "e", "Odesyus' Landing", 3573, 0},
+		{0.4705, 0.7015, "A", "e", "Odesyus' Landing", 3573, 0},
 	},
 	[100] = {
 		{0.2476, 0.6333, "H", "t", "Falcon Watch", 3554, 1720},

@@ -178,8 +178,8 @@ MapUtils:SetTownData("wrath", {
 		{0.3611, 0.5080, "A", "t", "Astranaar", 415, 42},
 		{0.7395, 0.6209, "H", "t", "Splintertree Post", 431, 1471},
 		{0.8501, 0.4352, "A", "e", "Forest Song", 2358, 0},
-		{0.2429, 0.2953, "A", "e", "Maestra's Post", 413, 0},
-		{0.3645, 0.6309, "H", "e", "Silverwind Refuge", 420, 0},
+		{0.2665, 0.3700, "A", "e", "Maestra's Post", 413, 0},
+		{0.5012, 0.6615, "A", "e", "Silverwind Refuge", 420, 0},
 		{0.1219, 0.3377, "H", "e", "Zoram'gar Outpost", 2897, 0},
 	},
 	[1441] = {
@@ -193,7 +193,7 @@ MapUtils:SetTownData("wrath", {
 	[1443] = {
 		{0.6506, 0.0832, "A", "t", "Nijel's Point", 608, 799},
 		{0.2525, 0.7038, "H", "t", "Shadowprey Village", 2408, 795},
-		{0.5241, 0.1968, "H", "e", "Ghost Walker Post", 597, 0},
+		{0.5500, 0.5500, "H", "e", "Ghost Walker Post", 597, 0},
 	},
 	[1444] = {
 		{0.7520, 0.4378, "H", "t", "Camp Mojache", 1099, 790},
@@ -241,7 +241,7 @@ MapUtils:SetTownData("wrath", {
 	[1943] = {
 		{0.3374, 0.4471, "A", "c", "The Exodar", 3557, 1785},
 		{0.4917, 0.5105, "A", "t", "Azure Watch", 3576, 1784},
-		{0.3970, 0.7995, "A", "e", "Odesyus' Landing", 3573, 0},
+		{0.4705, 0.7015, "A", "e", "Odesyus' Landing", 3573, 0},
 	},
 	[1944] = {
 		{0.2476, 0.6333, "H", "t", "Falcon Watch", 3554, 1720},

@@ -102,8 +102,8 @@ MapUtils:SetTownData("forever", {
 	[1440] = {
 		{0.3611, 0.5080, "A", "t", "Astranaar", 415, 42},
 		{0.7395, 0.6209, "H", "t", "Splintertree Post", 431, 1471},
-		{0.2429, 0.2953, "A", "e", "Maestra's Post", 413, 0},
-		{0.3645, 0.6309, "H", "e", "Silverwind Refuge", 420, 0},
+		{0.2665, 0.3700, "A", "e", "Maestra's Post", 413, 0},
+		{0.5012, 0.6615, "A", "e", "Silverwind Refuge", 420, 0},
 		{0.1219, 0.3377, "H", "e", "Zoram'gar Outpost", 2897, 0},
 	},
 	[1441] = {
@@ -117,7 +117,7 @@ MapUtils:SetTownData("forever", {
 	[1443] = {
 		{0.6506, 0.0832, "A", "t", "Nijel's Point", 608, 799},
 		{0.2525, 0.7038, "H", "t", "Shadowprey Village", 2408, 795},
-		{0.5241, 0.1968, "H", "e", "Ghost Walker Post", 597, 0},
+		{0.5500, 0.5500, "H", "e", "Ghost Walker Post", 597, 0},
 	},
 	[1444] = {
 		{0.7520, 0.4378, "H", "t", "Camp Mojache", 1099, 790},
