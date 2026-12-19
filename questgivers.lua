@@ -1245,6 +1245,7 @@ function QG.AddQuestLines(quests)
 	local details = IsShiftKeyDown()
 	for index, questID in ipairs(quests) do
 		local quest = INFO[questID]
+		if not QG.liveMetadataSeen[questID] then MapUtils:OnQuestMetadataLoaded(questID) end
 		if details and index > 1 then GameTooltip:AddLine(" ") end
 		local line, r, g, b = QG.FormatQuestLine(questID, quest, QG.INDENT)
 		GameTooltip:AddLine(line, r, g, b, true)
@@ -2021,6 +2022,8 @@ C_Timer.After(10, function() QG.ScheduleWarm() end)
 if MapUtils.CanvasPinUpdaters ~= nil then tinsert(MapUtils.CanvasPinUpdaters, QG.Update) end
 function MapUtils:RefreshQuestGivers()
 	dirty = true
+	QG.stale = true
+	QG.staleBy = "refresh"
 	QG.logDirty = true
 	QG.skillsDirty = true
 	QG.collectSignature = nil
@@ -2028,6 +2031,52 @@ function MapUtils:RefreshQuestGivers()
 	QG.minimapCacheKey = nil
 	lastCollect = 0
 	QG.HidePins()
+end
+
+QG.liveMetadataSeen = {}
+QG.metadataRefreshPending = false
+function QG.HasLiveMetadataChange(questID)
+	local quest = INFO[questID]
+	if quest == nil then return false end
+	local staticFlags = quest[23] or 0
+	if math.floor(staticFlags / 2) % 2 == 0 and MapUtils.IsPvPQuest ~= nil and MapUtils:IsPvPQuest(questID, quest, true) then return true end
+	local staticInst = quest[22]
+	if staticInst ~= 1 and staticInst ~= 2 and MapUtils.GetQuestInstanceKind ~= nil and MapUtils:GetQuestInstanceKind(questID, quest, true) ~= nil then return true end
+	if quest[5] ~= 1 and MapUtils.IsEventQuest ~= nil and MapUtils:IsEventQuest(questID, quest, true) then return true end
+	if quest[5] ~= 2 and quest[5] ~= 3 and not QG.HasBit(staticFlags, 1) and C_QuestLog and C_QuestLog.IsRepeatableQuest and C_QuestLog.IsRepeatableQuest(questID) == true then return true end
+
+	return false
+end
+
+function MapUtils:OnQuestMetadataLoaded(questID)
+	if type(questID) ~= "number" or questID <= 0 or QG.liveMetadataSeen[questID] then return false end
+	if not QG.HasLiveMetadataChange(questID) then return false end
+	QG.liveMetadataSeen[questID] = true
+	dirty = true
+	QG.stale = true
+	QG.staleBy = "QUEST_DATA_LOAD_RESULT"
+	QG.collectSignature = nil
+	QG.sourceGiversKey = nil
+	QG.minimapCacheKey = nil
+	layoutKey = nil
+	lastCollect = 0
+	if WorldMapFrame ~= nil and WorldMapFrame:IsShown() and not QG.metadataRefreshPending then
+		QG.metadataRefreshPending = true
+		if C_Timer and C_Timer.After then
+			C_Timer.After(
+				0.1,
+				function()
+					QG.metadataRefreshPending = false
+					if WorldMapFrame ~= nil and WorldMapFrame:IsShown() then QG.Update() end
+				end
+			)
+		else
+			QG.metadataRefreshPending = false
+			QG.Update()
+		end
+	end
+
+	return true
 end
 
 updater:RegisterEvent("QUEST_LOG_UPDATE")

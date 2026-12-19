@@ -792,6 +792,8 @@ function QTL.OnQuestDataLoadResult(questID, success)
 		return
 	end
 
+	if MapUtils.OnQuestMetadataLoaded ~= nil then MapUtils:OnQuestMetadataLoaded(questID) end
+
 	local matched = false
 	for _, entry in pairs(QTL.tooltips) do
 		if entry.quests ~= nil and entry.quests[questID] then

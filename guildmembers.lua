@@ -31,7 +31,15 @@ local Guild = MapUtils:CreateGuildMap({
 	attach = function(guild)
 		if MapUtils.CanvasPinLists ~= nil then tinsert(MapUtils.CanvasPinLists, guild.pins) end
 		if MapUtils.RegisterRenderLayer ~= nil then MapUtils:RegisterRenderLayer("Guild pins", function() return guild.pins end) end
-		if MapUtils.CanvasPinUpdaters ~= nil then tinsert(MapUtils.CanvasPinUpdaters, function() guild.UpdatePins() end) end
+		if MapUtils.CanvasPinUpdaters ~= nil then
+			tinsert(MapUtils.CanvasPinUpdaters, function()
+				if guild.IsActive == nil or guild.IsActive() then
+					guild.UpdatePins()
+				else
+					guild.HidePins()
+				end
+			end)
+		end
 	end
 })
 
