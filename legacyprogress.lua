@@ -162,6 +162,66 @@ function Legacy.GetExploreProgress(zoneID)
 	return progress
 end
 
+function Legacy.IsContinent(mapID)
+	if mapID == nil or C_Map == nil or C_Map.GetMapInfo == nil then return false end
+	local info = C_Map.GetMapInfo(mapID)
+	local continentType = Enum and Enum.UIMapType and Enum.UIMapType.Continent or 2
+
+	return info ~= nil and info.mapType == continentType
+end
+
+function Legacy.GetContinentID(mapID)
+	if mapID == nil or C_Map == nil or C_Map.GetMapInfo == nil then return nil end
+	local continentType = Enum and Enum.UIMapType and Enum.UIMapType.Continent or 2
+	local current = mapID
+	for _ = 1, 8 do
+		local info = C_Map.GetMapInfo(current)
+		if info == nil then return nil end
+		if info.mapType == continentType then return info.mapID end
+		if info.parentMapID == nil or info.parentMapID == 0 or info.parentMapID == current then return nil end
+		current = info.parentMapID
+	end
+
+	return nil
+end
+
+function Legacy.GetContinentExploreProgress(continentID)
+	if C_Map == nil or C_Map.GetMapChildrenInfo == nil then return nil end
+	local zoneType = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
+	local children = C_Map.GetMapChildrenInfo(continentID, zoneType, false)
+	if type(children) ~= "table" or #children == 0 then return nil end
+	local progress = {done = 0, total = 0, icon = Legacy.exploreIcon, items = {}}
+	local seenZones = {}
+	local seenAchievements = {}
+	for _, child in ipairs(children) do
+		local childID = child and child.mapID
+		if childID ~= nil and not seenZones[childID] then
+			seenZones[childID] = true
+			local achievementID = Legacy.GetExploreAchievement(childID)
+			if achievementID ~= nil and not seenAchievements[achievementID] then
+				local zoneProgress = Legacy.GetExploreProgress(childID)
+				if zoneProgress ~= nil and zoneProgress.total > 0 then
+					seenAchievements[achievementID] = true
+					local zoneDone = zoneProgress.done >= zoneProgress.total
+					progress.total = progress.total + 1
+					if zoneDone then progress.done = progress.done + 1 end
+					local zoneName = child.name
+					if zoneName == nil or zoneName == "" then
+						local zoneInfo = C_Map.GetMapInfo ~= nil and C_Map.GetMapInfo(childID) or nil
+						zoneName = zoneInfo and zoneInfo.name or tostring(childID)
+					end
+
+					tinsert(progress.items, {name = zoneName, done = zoneDone, doneCount = zoneProgress.done, totalCount = zoneProgress.total})
+				end
+			end
+		end
+	end
+
+	if progress.total == 0 then return nil end
+
+	return progress
+end
+
 function Legacy.MatchDungeon(criteriaID, assetID)
 	for _, dungeon in ipairs(Legacy.dungeons) do
 		if assetID ~= nil and assetID ~= 0 and dungeon.asset == assetID then return dungeon end
@@ -198,12 +258,12 @@ function Legacy.ScanDungeons()
 	return state
 end
 
-function Legacy.GetDungeonProgress(zoneID)
+function Legacy.GetDungeonProgress(zoneID, isContinent)
 	local state = Legacy.ScanDungeons()
 	local progress = {done = 0, total = 0, icon = state.icon, items = {}}
 	for _, dungeon in ipairs(state.order) do
 		for _, id in ipairs(dungeon.zones) do
-			if id == zoneID then
+			if id == zoneID or (isContinent and Legacy.GetContinentID(id) == zoneID) then
 				local itemDone = state.done[dungeon] == true
 				progress.total = progress.total + 1
 				if itemDone then progress.done = progress.done + 1 end
@@ -231,14 +291,15 @@ end
 
 function Legacy.Build(zoneID)
 	local data = {lines = {}, sections = {}}
-	local explore = Legacy.GetExploreProgress(zoneID)
+	local isContinent = Legacy.IsContinent(zoneID)
+	local explore = isContinent and Legacy.GetContinentExploreProgress(zoneID) or Legacy.GetExploreProgress(zoneID)
 	if explore ~= nil then
-		explore.key = "LID_LEGACYEXPLORED"
+		explore.key = isContinent and "LID_LEGACYZONESEXPLORED" or "LID_LEGACYEXPLORED"
 		explore.icon = explore.icon or Legacy.exploreIcon
 		tinsert(data.sections, explore)
 	end
 
-	local dungeons = Legacy.GetDungeonProgress(zoneID)
+	local dungeons = Legacy.GetDungeonProgress(zoneID, isContinent)
 	if dungeons ~= nil then
 		dungeons.key = "LID_LEGACYDUNGEONS"
 		dungeons.atlas = Legacy.DungeonAtlas()
@@ -307,6 +368,8 @@ function MapUtils:AddLegacyProgressTooltip(tooltip, zoneID)
 		for _, item in ipairs(Legacy.SortItems(section.items)) do
 			if item.done then
 				tooltip:AddLine(Legacy.StatusIcon(true) .. item.name, 0.5, 0.5, 0.5)
+			elseif item.totalCount ~= nil then
+				tooltip:AddLine(format("%s%s |cffaaaaaa(%d/%d)|r", Legacy.StatusIcon(false), item.name, item.doneCount or 0, item.totalCount), 1, 1, 1)
 			else
 				tooltip:AddLine(Legacy.StatusIcon(false) .. item.name, 1, 1, 1)
 			end
