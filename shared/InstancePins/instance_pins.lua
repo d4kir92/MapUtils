@@ -2139,8 +2139,11 @@ function InstanceRoute:BuildViewState(route, artID, isBossKilled, showFull, isDe
             if state.activeBoss == nil then state.activeBoss = leg.boss end
             if not leg.optional then
                 state.activeBoss = leg.boss
-                hitRequired = true
-                break
+                local nextLeg = legs[idx + 1]
+                if nextLeg == nil or nextLeg.boss ~= leg.boss then
+                    hitRequired = true
+                    break
+                end
             end
         end
     end
