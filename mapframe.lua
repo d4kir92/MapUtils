@@ -2888,9 +2888,12 @@ function SmoothZoom.BlizzardOnCanvasScaleChanged(container)
 end
 
 function SmoothZoom.BlizzardSetMapID(map, mapID)
-	if map == WorldMapFrame and MapUtils:IsForever() and C_Map.OpenWorldMap ~= nil and map:IsShown() then
-		C_Map.OpenWorldMap(mapID)
-		if map:GetMapID() == mapID or InCombatLockdown() then return end
+	if map == WorldMapFrame and MapUtils:IsForever() then
+		if InCombatLockdown() then return end
+		if C_Map.OpenWorldMap ~= nil and map:IsShown() then
+			C_Map.OpenWorldMap(mapID)
+			if map:GetMapID() == mapID then return end
+		end
 	end
 
 	map:SetMapID(mapID)
