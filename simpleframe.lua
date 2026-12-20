@@ -20,6 +20,7 @@ local saved = {}
 local hidden = {}
 local sizes = {}
 local hitInsets = {}
+local navHiddenHooked = setmetatable({}, {__mode = "k"})
 local active = false
 local bar, back, questCount
 local originalScrollTop
@@ -201,8 +202,8 @@ local function ShrinkNavBar()
 			if region:IsObjectType("Texture") then
 				HideObject(region)
 				region:SetAlpha(0)
-				if not region.mapUtilsNavHidden then
-					region.mapUtilsNavHidden = true
+				if not navHiddenHooked[region] then
+					navHiddenHooked[region] = true
 					hooksecurefunc(
 						region,
 						"SetAlpha",

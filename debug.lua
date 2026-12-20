@@ -1622,6 +1622,16 @@ function MapUtils:PrintTaintReport()
 	if map ~= nil then
 		Check("WorldMapFrame", map)
 		Check("WorldMapFrame.ScrollContainer", map.ScrollContainer)
+		if map.ScrollContainer ~= nil then
+			Check("WorldMapFrame.ScrollContainer.mouseButtonInfo", map.ScrollContainer.mouseButtonInfo)
+			if type(map.ScrollContainer.mouseButtonInfo) == "table" then
+				Check("WorldMapFrame.ScrollContainer.mouseButtonInfo.LeftButton", map.ScrollContainer.mouseButtonInfo.LeftButton)
+				Check("WorldMapFrame.ScrollContainer.mouseButtonInfo.RightButton", map.ScrollContainer.mouseButtonInfo.RightButton)
+			end
+
+			Check("WorldMapFrame.ScrollContainer.zoomLevels", map.ScrollContainer.zoomLevels)
+		end
+
 		Check("WorldMapFrame.ScrollContainer.Child", map.ScrollContainer and map.ScrollContainer.Child)
 		Check("WorldMapFrame.BorderFrame", map.BorderFrame)
 		Check("WorldMapFrame.CloseButton", map.CloseButton)
