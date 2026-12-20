@@ -26,6 +26,12 @@ local ui = {
     copyWin = nil,
     userTab = nil,
     devTab = nil,
+    lastUserMM = nil,
+    lastUserComp = nil,
+    lastUserCount = nil,
+    lastDevMM = nil,
+    lastDevComp = nil,
+    lastDevBadge = nil,
 }
 
 local function T(key, ...)
@@ -823,19 +829,28 @@ RefreshButtons = function()
     local _, totalLocal = reg.GetLocalAddonCounts()
     local uBtn = EnsureUserMinimapButton()
     if uBtn then
-        if totalLocal > 0 and reg.GetSetting("D4ERRORS_MMBTN") then
-            if d4.ShowMMBtn then d4:ShowMMBtn("D4Bugs") end
-        else
-            if d4.HideMMBtn then d4:HideMMBtn("D4Bugs") end
+        local showUserMM = totalLocal > 0 and reg.GetSetting("D4ERRORS_MMBTN")
+        if ui.lastUserMM ~= showUserMM then
+            ui.lastUserMM = showUserMM
+            if showUserMM then
+                if d4.ShowMMBtn then d4:ShowMMBtn("D4Bugs") end
+            else
+                if d4.HideMMBtn then d4:HideMMBtn("D4Bugs") end
+            end
         end
 
-        if uBtn.d4ErrBadge then uBtn.d4ErrBadge:SetCount(totalLocal) end
-        if uBtn.d4CompartmentEntry then
-            uBtn.d4CompartmentEntry.text = totalLocal > 0 and ("D4Bugs (" .. totalLocal .. ")") or "D4Bugs"
+        if ui.lastUserCount ~= totalLocal then
+            ui.lastUserCount = totalLocal
+            if uBtn.d4ErrBadge then uBtn.d4ErrBadge:SetCount(totalLocal) end
+            if uBtn.d4CompartmentEntry then
+                uBtn.d4CompartmentEntry.text = totalLocal > 0 and ("D4Bugs (" .. totalLocal .. ")") or "D4Bugs"
+            end
         end
 
-        if d4.SetAddonCompartmentEnabled then
-            d4:SetAddonCompartmentEnabled("D4Bugs", reg.GetSetting("D4ERRORS_COMP"))
+        local userComp = reg.GetSetting("D4ERRORS_COMP")
+        if ui.lastUserComp ~= userComp then
+            ui.lastUserComp = userComp
+            if d4.SetAddonCompartmentEnabled then d4:SetAddonCompartmentEnabled("D4Bugs", userComp) end
         end
     end
 
@@ -843,20 +858,29 @@ RefreshButtons = function()
         local _, totalDev, unreadDev = reg.GetDevAddonCounts()
         local dBtn = EnsureDevMinimapButton()
         if dBtn then
-            if reg.GetSetting("D4ERRORS_DEV_MMBTN") then
-                if d4.ShowMMBtn then d4:ShowMMBtn("D4BugsDev") end
-            else
-                if d4.HideMMBtn then d4:HideMMBtn("D4BugsDev") end
+            local showDevMM = reg.GetSetting("D4ERRORS_DEV_MMBTN")
+            if ui.lastDevMM ~= showDevMM then
+                ui.lastDevMM = showDevMM
+                if showDevMM then
+                    if d4.ShowMMBtn then d4:ShowMMBtn("D4BugsDev") end
+                else
+                    if d4.HideMMBtn then d4:HideMMBtn("D4BugsDev") end
+                end
             end
 
             local badgeCount = unreadDev > 0 and unreadDev or totalDev
-            if dBtn.d4ErrBadge then dBtn.d4ErrBadge:SetCount(badgeCount) end
-            if dBtn.d4CompartmentEntry then
-                dBtn.d4CompartmentEntry.text = badgeCount > 0 and ("D4BugsDev (" .. badgeCount .. ")") or "D4BugsDev"
+            if ui.lastDevBadge ~= badgeCount then
+                ui.lastDevBadge = badgeCount
+                if dBtn.d4ErrBadge then dBtn.d4ErrBadge:SetCount(badgeCount) end
+                if dBtn.d4CompartmentEntry then
+                    dBtn.d4CompartmentEntry.text = badgeCount > 0 and ("D4BugsDev (" .. badgeCount .. ")") or "D4BugsDev"
+                end
             end
 
-            if d4.SetAddonCompartmentEnabled then
-                d4:SetAddonCompartmentEnabled("D4BugsDev", reg.GetSetting("D4ERRORS_DEV_COMP"))
+            local devComp = reg.GetSetting("D4ERRORS_DEV_COMP")
+            if ui.lastDevComp ~= devComp then
+                ui.lastDevComp = devComp
+                if d4.SetAddonCompartmentEnabled then d4:SetAddonCompartmentEnabled("D4BugsDev", devComp) end
             end
         end
     end
