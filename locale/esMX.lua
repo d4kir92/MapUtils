@@ -366,6 +366,7 @@ MapUtils:AddTrans("esMX", "LID_QUESTNPCTOOLTIPDESC", "Muestra las misiones dispo
 MapUtils:AddTrans("esMX", "LID_QUESTPREQUESTDUNGEON", "Misión previa de calabozo")
 MapUtils:AddTrans("esMX", "LID_QUESTPREQUESTRAID", "Misión previa de banda")
 MapUtils:AddTrans("esMX", "LID_QUESTREPUTATION", "Reputación")
+MapUtils:AddTrans("esMX", "LID_QUESTREQREPUTATION", "Requiere: %s - %s")
 MapUtils:AddTrans("esMX", "LID_QUESTREWARD", "Recompensa")
 MapUtils:AddTrans("esMX", "LID_QUESTS", "Misiones")
 MapUtils:AddTrans("esMX", "LID_QUESTTAGDAILY", "Diaria")

@@ -366,6 +366,7 @@ MapUtils:AddTrans("frFR", "LID_QUESTNPCTOOLTIPDESC", "Affiche les quêtes dispon
 MapUtils:AddTrans("frFR", "LID_QUESTPREQUESTDUNGEON", "Pré-quête de donjon")
 MapUtils:AddTrans("frFR", "LID_QUESTPREQUESTRAID", "Pré-quête de raid")
 MapUtils:AddTrans("frFR", "LID_QUESTREPUTATION", "Réputation")
+MapUtils:AddTrans("frFR", "LID_QUESTREQREPUTATION", "Requis : %s - %s")
 MapUtils:AddTrans("frFR", "LID_QUESTREWARD", "Récompense")
 MapUtils:AddTrans("frFR", "LID_QUESTS", "Quêtes")
 MapUtils:AddTrans("frFR", "LID_QUESTTAGDAILY", "Journalière")

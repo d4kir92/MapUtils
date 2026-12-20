@@ -173,20 +173,66 @@ function QG.KnowsSpell(spellID)
 	return false
 end
 
+QG.STANDING_LABELS = {"Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted"}
+
 function QG.GetStanding(factionID)
 	if C_Reputation and C_Reputation.GetFactionDataByID then
 		local data = C_Reputation.GetFactionDataByID(factionID)
-		if data and data.name then return data.currentStanding end
+		if data and data.name and type(data.currentStanding) == "number" and not MapUtils:IsSecret(data.currentStanding) then return data.currentStanding end
 
 		return nil
 	end
 
 	if GetFactionInfoByID then
 		local name, _, _, _, _, barValue = GetFactionInfoByID(factionID)
-		if name then return barValue end
+		if name and type(barValue) == "number" and not MapUtils:IsSecret(barValue) then return barValue end
 	end
 
 	return nil
+end
+
+function QG.GetStandingID(value)
+	if type(value) ~= "number" then return 4 end
+	if value >= 42000 then return 8 end
+	if value >= 21000 then return 7 end
+	if value >= 9000 then return 6 end
+	if value >= 3000 then return 5 end
+	if value >= 0 then return 4 end
+	if value >= -3000 then return 3 end
+	if value >= -6000 then return 2 end
+
+	return 1
+end
+
+function QG.GetStandingLabel(value)
+	local id = QG.GetStandingID(value)
+	if UnitSex and UnitSex("player") == 3 then
+		local female = _G["FACTION_STANDING_LABEL" .. id .. "_FEMALE"]
+		if type(female) == "string" and female ~= "" then return female end
+	end
+
+	local label = _G["FACTION_STANDING_LABEL" .. id]
+	if type(label) == "string" and label ~= "" then return label end
+
+	return QG.STANDING_LABELS[id] or QG.STANDING_LABELS[4]
+end
+
+function QG.MeetsMinRep(quest)
+	if quest == nil or quest[14] == nil then return true end
+	local standing = QG.GetStanding(quest[14][1])
+
+	return standing ~= nil and standing >= quest[14][2]
+end
+
+function QG.MeetsMaxRep(quest)
+	if quest == nil or quest[15] == nil then return true end
+	local standing = QG.GetStanding(quest[15][1])
+
+	return (standing or -math.huge) < quest[15][2]
+end
+
+function QG.IsInstanceOrPreQuest(questID, quest)
+	return MapUtils:GetQuestInstanceKind(questID, quest, true) ~= nil or QG.GetChainInstanceKind(questID, quest) > 0
 end
 
 QG.logByTitle = QG.logByTitle or {}
@@ -430,8 +476,8 @@ function QG.IsAvailable(questID, quest, giverSide)
 	if quest[11] and QG.AnyTaken(quest[11]) then return false end
 	if quest[12] and (inLog[quest[12]] or QG.IsDone(quest[12])) then return false end
 	if quest[13] and (skills[quest[13][1]] or -1) < quest[13][2] then return false end
-	if quest[14] and (QG.GetStanding(quest[14][1]) or -math.huge) < quest[14][2] then return false end
-	if quest[15] and (QG.GetStanding(quest[15][1]) or -math.huge) >= quest[15][2] then return false end
+	if quest[14] and not QG.MeetsMinRep(quest) and not QG.IsInstanceOrPreQuest(questID, quest) then return false end
+	if quest[15] and not QG.MeetsMaxRep(quest) then return false end
 	if quest[16] and QG.KnowsSpell(math.abs(quest[16])) ~= (quest[16] > 0) then return false end
 	if quest[17] and not inLog[quest[17]] then return false end
 
@@ -555,6 +601,7 @@ function QG.GetAvailableCache()
 
 		QG.available = {}
 		QG.availableKey = key
+		QG.availableGen = (QG.availableGen or 0) + 1
 		QG.availableTime = now
 		QG.stale = false
 	end
@@ -582,6 +629,9 @@ function QG.AreMutuallyExclusiveVariants(idA, qA, idB, qB)
 end
 
 function QG.PreferQuestVariant(idA, qA, idB, qB)
+	local repA = QG.MeetsMinRep(qA)
+	local repB = QG.MeetsMinRep(qB)
+	if repA ~= repB then return repA end
 	local scoreA = (qA[9] ~= nil or qA[10] ~= nil) and 2 or 0
 	local scoreB = (qB[9] ~= nil or qB[10] ~= nil) and 2 or 0
 	if qA[14] ~= nil or qA[15] ~= nil then scoreA = scoreA + 1 end
@@ -736,7 +786,7 @@ function QG.Collect(mapID)
 		if nativeQuests.current[questID] then nativeCount, nativeSum = nativeCount + 1, nativeSum + questID end
 	end
 
-	local cacheKey = format("%s|%s|%s|%d|%d", QG.availableKey or "", QG.showStarts and "1" or "0", QG.showEnds and "1" or "0", nativeCount, nativeSum)
+	local cacheKey = format("%s|%d|%s|%s|%d|%d", QG.availableKey or "", QG.availableGen or 0, QG.showStarts and "1" or "0", QG.showEnds and "1" or "0", nativeCount, nativeSum)
 	if QG.sourceGiversKey ~= cacheKey then
 		wipe(QG.sourceGivers)
 		QG.sourceGiversKey = cacheKey
@@ -1023,15 +1073,31 @@ end
 function QG.GetFactionName(factionID)
 	if C_Reputation and C_Reputation.GetFactionDataByID then
 		local data = C_Reputation.GetFactionDataByID(factionID)
-		if data and data.name then return data.name end
+		if data and type(data.name) == "string" and data.name ~= "" and not MapUtils:IsSecret(data.name) then return data.name end
 	end
 
 	if GetFactionInfoByID then
 		local name = GetFactionInfoByID(factionID)
-		if name then return name end
+		if type(name) == "string" and name ~= "" and not MapUtils:IsSecret(name) then return name end
 	end
 
 	return nil
+end
+
+function QG.GetQuestReputationLine(questID, quest, indent)
+	if quest == nil or quest[14] == nil or not QG.IsInstanceOrPreQuest(questID, quest) then return nil end
+	local factionID, reqValue = quest[14][1], quest[14][2]
+	local factionName = QG.GetFactionName(factionID) or ("#" .. tostring(factionID))
+	local standingLabel = QG.GetStandingLabel(reqValue)
+	local text = format("%s%s", indent or QG.CHAIN_INDENT, format(MapUtils:Trans("LID_QUESTREQREPUTATION"), factionName, standingLabel))
+	if QG.MeetsMinRep(quest) then return text, 0.25, 1, 0.25 end
+
+	return text, 1, 0.3, 0.3
+end
+
+function QG.AddQuestReputationLine(tooltip, questID, quest, indent)
+	local line, r, g, b = QG.GetQuestReputationLine(questID, quest, indent)
+	if line ~= nil then tooltip:AddLine(line, r, g, b, true) end
 end
 
 function QG.VisibleLength(text)
@@ -1249,6 +1315,7 @@ function QG.AddQuestLines(quests)
 		if details and index > 1 then GameTooltip:AddLine(" ") end
 		local line, r, g, b = QG.FormatQuestLine(questID, quest, QG.INDENT)
 		GameTooltip:AddLine(line, r, g, b, true)
+		QG.AddQuestReputationLine(GameTooltip, questID, quest, QG.INDENT .. QG.INDENT)
 		if details then QG.AddQuestDetails(questID, quest) end
 	end
 
@@ -2113,10 +2180,16 @@ updater:SetScript(
 			dirty = true
 			QG.stale = true
 			QG.staleBy = event
+			QG.collectSignature = nil
+			QG.sourceGiversKey = nil
 			QG.minimapCacheKey = nil
 			if event == "QUEST_TURNED_IN" then QG.logDirty = true end
 			if event == "SKILL_LINES_CHANGED" or event == "LEARNED_SPELL_IN_SKILL_LINE" or event == "LEARNED_SPELL_IN_TAB" or event == "PLAYER_LEVEL_UP" then QG.skillsDirty = true end
 			QG.ScheduleWarm()
+			if event == "UPDATE_FACTION" then
+				local hoveredPin = QG.hovered
+				if hoveredPin and hoveredPin:IsShown() and GameTooltip:IsOwned(hoveredPin) then QG.OnEnter(hoveredPin) end
+			end
 
 			return
 		end
@@ -2211,7 +2284,7 @@ function QG.GetMinimapGiverLookup()
 	QG.ReadPlayer()
 	local available = QG.GetAvailableCache()
 	local maps = QG.GetMinimapSearchMaps()
-	local key = (QG.availableKey or "") .. ":" .. table.concat(maps, ",")
+	local key = (QG.availableKey or "") .. ":" .. (QG.availableGen or 0) .. ":" .. table.concat(maps, ",")
 	local now = GetTime()
 	if QG.minimapCache ~= nil and QG.minimapCacheKey == key and (not QG.minimapHasUnresolved or now - (QG.minimapCacheTime or 0) < 2) then return QG.minimapCache end
 	local cache = {}
@@ -2403,6 +2476,8 @@ function QG.EnhanceSecretMinimapTooltip(tooltip, prefix, numLines, skipShow)
 					local qid, questData = questID, quest
 					MapUtils:WatchQuestTitleLine(tooltip, qid, lineIndex, function() return (QG.FormatQuestLine(qid, questData, QG.INDENT)) end)
 				end
+
+				QG.AddQuestReputationLine(tooltip, questID, quest, QG.INDENT .. QG.INDENT)
 			end
 		end
 
@@ -2463,6 +2538,31 @@ end
 
 function QG.MakeQuestLineWatch(questID, quest, indent)
 	return function() return (QG.FormatQuestLine(questID, quest, indent)) end
+end
+
+function QG.AppendMinimapGiverQuests(outLines, added, giverQuests)
+	local changed = false
+	for _, questID in ipairs(giverQuests) do
+		local quest = INFO[questID]
+		if quest ~= nil then
+			local qLine, qr, qg, qb, loaded = QG.FormatQuestLine(questID, quest, QG.INDENT)
+			local watchQid = not loaded and questID or nil
+			local watchBuild = watchQid and QG.MakeQuestLineWatch(questID, quest, QG.INDENT) or nil
+			local entry = {["text"] = qLine, ["r"] = qr, ["g"] = qg, ["b"] = qb, ["wrap"] = true, ["watchQuestID"] = watchQid, ["watchBuild"] = watchBuild}
+			tinsert(outLines, entry)
+			tinsert(added, entry)
+			local repLine, rr, rg, rb = QG.GetQuestReputationLine(questID, quest, QG.INDENT .. QG.INDENT)
+			if repLine ~= nil then
+				local repEntry = {["text"] = repLine, ["r"] = rr, ["g"] = rg, ["b"] = rb, ["wrap"] = true}
+				tinsert(outLines, repEntry)
+				tinsert(added, repEntry)
+			end
+
+			changed = true
+		end
+	end
+
+	return changed
 end
 
 function QG.EnhanceMinimapTooltip(tooltip, skipShow)
@@ -2535,19 +2635,7 @@ function QG.EnhanceMinimapTooltip(tooltip, skipShow)
 			elseif giverQuests ~= nil and #giverQuests > 0 then
 				tinsert(outLines, {["text"] = item.text, ["r"] = item.r, ["g"] = item.g, ["b"] = item.b, ["wrap"] = false, ["lineIndex"] = item.lineIndex})
 				local added = {}
-				for _, questID in ipairs(giverQuests) do
-					local quest = INFO[questID]
-					if quest ~= nil then
-						local qLine, qr, qg, qb, loaded = QG.FormatQuestLine(questID, quest, QG.INDENT)
-						local watchQid = not loaded and questID or nil
-						local watchBuild = watchQid and QG.MakeQuestLineWatch(questID, quest, QG.INDENT) or nil
-						local entry = {["text"] = qLine, ["r"] = qr, ["g"] = qg, ["b"] = qb, ["wrap"] = true, ["watchQuestID"] = watchQid, ["watchBuild"] = watchBuild}
-						tinsert(outLines, entry)
-						tinsert(added, entry)
-						changed = true
-					end
-				end
-
+				if QG.AppendMinimapGiverQuests(outLines, added, giverQuests) then changed = true end
 				if #added > 0 then
 					if index < #rawItems then
 						insertedMid = true
@@ -2727,8 +2815,8 @@ function QG.IsNpcQuestAvailable(questID, quest, giverSide)
 	if quest[11] and QG.AnyTaken(quest[11]) then return false end
 	if quest[12] and (inLog[quest[12]] or QG.IsDone(quest[12])) then return false end
 	if quest[13] and (skills[quest[13][1]] or -1) < quest[13][2] then return false end
-	if quest[14] and (QG.GetStanding(quest[14][1]) or -math.huge) < quest[14][2] then return false end
-	if quest[15] and (QG.GetStanding(quest[15][1]) or -math.huge) >= quest[15][2] then return false end
+	if quest[14] and not QG.MeetsMinRep(quest) and not QG.IsInstanceOrPreQuest(questID, quest) then return false end
+	if quest[15] and not QG.MeetsMaxRep(quest) then return false end
 	if quest[16] and QG.KnowsSpell(math.abs(quest[16])) ~= (quest[16] > 0) then return false end
 	if quest[17] and not inLog[quest[17]] then return false end
 
@@ -2860,6 +2948,8 @@ function QG.OnTooltipSetUnit(tooltip, data)
 			if not loaded and MapUtils.WatchQuestTitleLine ~= nil then
 				MapUtils:WatchQuestTitleLine(tooltip, questID, tooltip:NumLines(), QG.MakeQuestLineWatch(questID, quest, iconPrefix))
 			end
+
+			QG.AddQuestReputationLine(tooltip, questID, quest, QG.CHAIN_INDENT)
 		else
 			overflow = overflow + 1
 		end

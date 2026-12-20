@@ -366,6 +366,7 @@ MapUtils:AddTrans("koKR", "LID_QUESTNPCTOOLTIPDESC", "월드에서 퀘스트 제
 MapUtils:AddTrans("koKR", "LID_QUESTPREQUESTDUNGEON", "던전 선행 퀘스트")
 MapUtils:AddTrans("koKR", "LID_QUESTPREQUESTRAID", "공격대 선행 퀘스트")
 MapUtils:AddTrans("koKR", "LID_QUESTREPUTATION", "평판")
+MapUtils:AddTrans("koKR", "LID_QUESTREQREPUTATION", "필요: %s - %s")
 MapUtils:AddTrans("koKR", "LID_QUESTREWARD", "보상")
 MapUtils:AddTrans("koKR", "LID_QUESTS", "퀘스트")
 MapUtils:AddTrans("koKR", "LID_QUESTTAGDAILY", "일일")

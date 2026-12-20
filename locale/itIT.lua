@@ -366,6 +366,7 @@ MapUtils:AddTrans("itIT", "LID_QUESTNPCTOOLTIPDESC", "Mostra le missioni disponi
 MapUtils:AddTrans("itIT", "LID_QUESTPREQUESTDUNGEON", "Missione preliminare spedizione")
 MapUtils:AddTrans("itIT", "LID_QUESTPREQUESTRAID", "Missione preliminare incursione")
 MapUtils:AddTrans("itIT", "LID_QUESTREPUTATION", "Reputazione")
+MapUtils:AddTrans("itIT", "LID_QUESTREQREPUTATION", "Richiede: %s - %s")
 MapUtils:AddTrans("itIT", "LID_QUESTREWARD", "Ricompensa")
 MapUtils:AddTrans("itIT", "LID_QUESTS", "Missioni")
 MapUtils:AddTrans("itIT", "LID_QUESTTAGDAILY", "Giornaliera")

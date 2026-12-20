@@ -366,6 +366,7 @@ MapUtils:AddTrans("ptBR", "LID_QUESTNPCTOOLTIPDESC", "Mostra missões disponíve
 MapUtils:AddTrans("ptBR", "LID_QUESTPREQUESTDUNGEON", "Pré-missão de masmorra")
 MapUtils:AddTrans("ptBR", "LID_QUESTPREQUESTRAID", "Pré-missão de raide")
 MapUtils:AddTrans("ptBR", "LID_QUESTREPUTATION", "Reputação")
+MapUtils:AddTrans("ptBR", "LID_QUESTREQREPUTATION", "Requer: %s - %s")
 MapUtils:AddTrans("ptBR", "LID_QUESTREWARD", "Recompensa")
 MapUtils:AddTrans("ptBR", "LID_QUESTS", "Missões")
 MapUtils:AddTrans("ptBR", "LID_QUESTTAGDAILY", "Diária")

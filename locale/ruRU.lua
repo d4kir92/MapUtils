@@ -366,6 +366,7 @@ MapUtils:AddTrans("ruRU", "LID_QUESTNPCTOOLTIPDESC", "Показывает до�
 MapUtils:AddTrans("ruRU", "LID_QUESTPREQUESTDUNGEON", "Пре-квест подземелья")
 MapUtils:AddTrans("ruRU", "LID_QUESTPREQUESTRAID", "Пре-квест рейда")
 MapUtils:AddTrans("ruRU", "LID_QUESTREPUTATION", "Репутация")
+MapUtils:AddTrans("ruRU", "LID_QUESTREQREPUTATION", "Требуется: %s - %s")
 MapUtils:AddTrans("ruRU", "LID_QUESTREWARD", "Награда")
 MapUtils:AddTrans("ruRU", "LID_QUESTS", "Задания")
 MapUtils:AddTrans("ruRU", "LID_QUESTTAGDAILY", "Ежедневное")

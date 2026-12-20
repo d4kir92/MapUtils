@@ -137,6 +137,22 @@ function QI.GetItemIcon(itemID)
 	return nil
 end
 
+function QI.GetStanding(factionID)
+	if C_Reputation and C_Reputation.GetFactionDataByID then
+		local data = C_Reputation.GetFactionDataByID(factionID)
+		if data and data.name and type(data.currentStanding) == "number" and not QI.IsSecret(data.currentStanding) then return data.currentStanding end
+
+		return nil
+	end
+
+	if GetFactionInfoByID then
+		local name, _, _, _, _, barValue = GetFactionInfoByID(factionID)
+		if name and type(barValue) == "number" and not QI.IsSecret(barValue) then return barValue end
+	end
+
+	return nil
+end
+
 function QI.CanStartQuest(questID, quest, playerSide, playerRace, playerClass, playerLevel)
 	if QI.active[questID] ~= nil or QI.IsQuestDone(questID) then return false end
 	if quest == nil then return true end
@@ -148,6 +164,13 @@ function QI.CanStartQuest(questID, quest, playerSide, playerRace, playerClass, p
 	if quest[10] and not QI.AnyDone(quest[10]) then return false end
 	if quest[11] and QI.AnyTaken(quest[11]) then return false end
 	if quest[12] and (QI.active[quest[12]] ~= nil or QI.IsQuestDone(quest[12])) then return false end
+	if quest[14] then
+		local standing = QI.GetStanding(quest[14][1])
+		local isInst = MapUtils.GetQuestInstanceKind ~= nil and MapUtils:GetQuestInstanceKind(questID, quest, true) ~= nil
+		if not isInst and (standing == nil or standing < quest[14][2]) then return false end
+	end
+
+	if quest[15] and (QI.GetStanding(quest[15][1]) or -math.huge) >= quest[15][2] then return false end
 	if quest[16] and QI.KnowsSpell(math.abs(quest[16])) ~= (quest[16] > 0) then return false end
 	if quest[17] and QI.active[quest[17]] == nil then return false end
 

@@ -366,6 +366,7 @@ MapUtils:AddTrans("zhCN", "LID_QUESTNPCTOOLTIPDESC", "在世界中将鼠标悬�
 MapUtils:AddTrans("zhCN", "LID_QUESTPREQUESTDUNGEON", "地下城前置任务")
 MapUtils:AddTrans("zhCN", "LID_QUESTPREQUESTRAID", "团队副本前置任务")
 MapUtils:AddTrans("zhCN", "LID_QUESTREPUTATION", "声望")
+MapUtils:AddTrans("zhCN", "LID_QUESTREQREPUTATION", "需要：%s - %s")
 MapUtils:AddTrans("zhCN", "LID_QUESTREWARD", "奖励")
 MapUtils:AddTrans("zhCN", "LID_QUESTS", "任务")
 MapUtils:AddTrans("zhCN", "LID_QUESTTAGDAILY", "日常")

@@ -366,6 +366,7 @@ MapUtils:AddTrans("enUS", "LID_QUESTNPCTOOLTIPDESC", "Shows available quests and
 MapUtils:AddTrans("enUS", "LID_QUESTPREQUESTDUNGEON", "Dungeon pre-quest")
 MapUtils:AddTrans("enUS", "LID_QUESTPREQUESTRAID", "Raid pre-quest")
 MapUtils:AddTrans("enUS", "LID_QUESTREPUTATION", "Reputation")
+MapUtils:AddTrans("enUS", "LID_QUESTREQREPUTATION", "Requires: %s - %s")
 MapUtils:AddTrans("enUS", "LID_QUESTREWARD", "Reward")
 MapUtils:AddTrans("enUS", "LID_QUESTS", "Quests")
 MapUtils:AddTrans("enUS", "LID_QUESTTAGDAILY", "Daily")

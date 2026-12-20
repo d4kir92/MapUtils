@@ -366,6 +366,7 @@ MapUtils:AddTrans("deDE", "LID_QUESTNPCTOOLTIPDESC", "Zeigt verfügbare Quests u
 MapUtils:AddTrans("deDE", "LID_QUESTPREQUESTDUNGEON", "Dungeon-Vorquest")
 MapUtils:AddTrans("deDE", "LID_QUESTPREQUESTRAID", "Schlachtzug-Vorquest")
 MapUtils:AddTrans("deDE", "LID_QUESTREPUTATION", "Ruf")
+MapUtils:AddTrans("deDE", "LID_QUESTREQREPUTATION", "Benötigt: %s - %s")
 MapUtils:AddTrans("deDE", "LID_QUESTREWARD", "Belohnung")
 MapUtils:AddTrans("deDE", "LID_QUESTS", "Quests")
 MapUtils:AddTrans("deDE", "LID_QUESTTAGDAILY", "Täglich")

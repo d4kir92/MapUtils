@@ -366,6 +366,7 @@ MapUtils:AddTrans("zhTW", "LID_QUESTNPCTOOLTIPDESC", "在世界中將滑鼠懸�
 MapUtils:AddTrans("zhTW", "LID_QUESTPREQUESTDUNGEON", "地城前置任務")
 MapUtils:AddTrans("zhTW", "LID_QUESTPREQUESTRAID", "團隊副本前置任務")
 MapUtils:AddTrans("zhTW", "LID_QUESTREPUTATION", "聲望")
+MapUtils:AddTrans("zhTW", "LID_QUESTREQREPUTATION", "需要：%s - %s")
 MapUtils:AddTrans("zhTW", "LID_QUESTREWARD", "獎勵")
 MapUtils:AddTrans("zhTW", "LID_QUESTS", "任務")
 MapUtils:AddTrans("zhTW", "LID_QUESTTAGDAILY", "每日")
