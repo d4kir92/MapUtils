@@ -164,7 +164,7 @@ function QI.CanStartQuest(questID, quest, playerSide, playerRace, playerClass, p
 	if quest[10] and not QI.AnyDone(quest[10]) then return false end
 	if quest[11] and QI.AnyTaken(quest[11]) then return false end
 	if quest[12] and (QI.active[quest[12]] ~= nil or QI.IsQuestDone(quest[12])) then return false end
-	if quest[14] then
+	if quest[14] and MapUtils:GetConfig("QUESTGIVERHIDEREPUTATION", true) == true then
 		local standing = QI.GetStanding(quest[14][1])
 		local isInst = MapUtils.GetQuestInstanceKind ~= nil and MapUtils:GetQuestInstanceKind(questID, quest, true) ~= nil
 		if not isInst and (standing == nil or standing < quest[14][2]) then return false end

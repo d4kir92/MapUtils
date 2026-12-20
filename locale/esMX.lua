@@ -298,6 +298,8 @@ MapUtils:AddTrans("esMX", "LID_QUESTGIVERCLOTH", "Mostrar misiones de donación 
 MapUtils:AddTrans("esMX", "LID_QUESTGIVERDAILY", "Mostrar también misiones diarias")
 MapUtils:AddTrans("esMX", "LID_QUESTGIVERDUNGEON", "Mostrar misiones de calabozo")
 MapUtils:AddTrans("esMX", "LID_QUESTGIVEREVENT", "Mostrar también misiones de eventos")
+MapUtils:AddTrans("esMX", "LID_QUESTGIVERHIDEREPUTATION", "Ocultar misiones sin reputación suficiente")
+MapUtils:AddTrans("esMX", "LID_QUESTGIVERHIDEREPUTATIONDESC", "Oculta las misiones normales cuya reputación requerida aún no se ha alcanzado. Las misiones de calabozo y banda, así como sus misiones previas, siguen visibles con su requisito en el tooltip.")
 MapUtils:AddTrans("esMX", "LID_QUESTGIVERNORMAL", "Mostrar misiones normales")
 MapUtils:AddTrans("esMX", "LID_QUESTGIVERPVP", "Mostrar misiones JcJ")
 MapUtils:AddTrans("esMX", "LID_QUESTGIVERRAID", "Mostrar misiones de banda")

@@ -1670,6 +1670,13 @@ function MapUtils:InitSetting()
 			local unexplored = AddCheckbox("QUESTGIVERSHOWUNEXPLORED", true, function() MapUtils:RefreshQuestGivers() end, "LID_SHOWUNEXPLORED", "2026-12-07")
 			Requires(unexplored, "QUESTGIVERWORLDMAPPINS_ENABLED")
 			AddTooltip(unexplored, "LID_SHOWUNEXPLORED", "LID_QUESTGIVERSHOWUNEXPLOREDDESC")
+			local hideRep = AddCheckbox("QUESTGIVERHIDEREPUTATION", true, function()
+				MapUtils:RefreshQuestGivers()
+				if MapUtils.RefreshQuestNameplates ~= nil then MapUtils:RefreshQuestNameplates() end
+			end, nil, "2026-12-20")
+			Requires(hideRep, "QUESTGIVERWORLDMAPPINS_ENABLED")
+			AddTooltip(hideRep, "LID_QUESTGIVERHIDEREPUTATION", "LID_QUESTGIVERHIDEREPUTATIONDESC")
+			if hideRep.uiElement ~= nil and hideRep.uiElement.setting ~= nil then hideRep.uiElement.setting.tooltip = "LID_QUESTGIVERHIDEREPUTATIONDESC" end
 			if MapUtils:GetQuestTurnInDefault() then AddTooltip(AddCheckbox("QUESTGIVERTURNIN", true, function() MapUtils:RefreshQuestGivers() end, nil, ADDED_1104, "Interface\\GossipFrame\\ActiveQuestIcon"), "LID_QUESTGIVERTURNIN", "LID_QUESTGIVERTURNINDESC") end
 		end
 

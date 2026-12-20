@@ -298,6 +298,8 @@ MapUtils:AddTrans("frFR", "LID_QUESTGIVERCLOTH", "Afficher les quêtes de don de
 MapUtils:AddTrans("frFR", "LID_QUESTGIVERDAILY", "Afficher aussi les quêtes journalières")
 MapUtils:AddTrans("frFR", "LID_QUESTGIVERDUNGEON", "Afficher les quêtes de donjon")
 MapUtils:AddTrans("frFR", "LID_QUESTGIVEREVENT", "Afficher aussi les quêtes d'événement")
+MapUtils:AddTrans("frFR", "LID_QUESTGIVERHIDEREPUTATION", "Masquer les quêtes sans la réputation requise")
+MapUtils:AddTrans("frFR", "LID_QUESTGIVERHIDEREPUTATIONDESC", "Masque les quêtes normales dont la réputation requise n'est pas encore atteinte. Les quêtes de donjon et de raid ainsi que leurs quêtes préalables restent visibles avec leur condition dans l'infobulle.")
 MapUtils:AddTrans("frFR", "LID_QUESTGIVERNORMAL", "Afficher les quêtes normales")
 MapUtils:AddTrans("frFR", "LID_QUESTGIVERPVP", "Afficher les quêtes JcJ")
 MapUtils:AddTrans("frFR", "LID_QUESTGIVERRAID", "Afficher les quêtes de raid")

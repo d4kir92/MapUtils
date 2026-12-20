@@ -298,6 +298,8 @@ MapUtils:AddTrans("ruRU", "LID_QUESTGIVERCLOTH", "Показывать зада�
 MapUtils:AddTrans("ruRU", "LID_QUESTGIVERDAILY", "Показывать также ежедневные задания")
 MapUtils:AddTrans("ruRU", "LID_QUESTGIVERDUNGEON", "Показывать задания подземелий")
 MapUtils:AddTrans("ruRU", "LID_QUESTGIVEREVENT", "Показывать также задания событий")
+MapUtils:AddTrans("ruRU", "LID_QUESTGIVERHIDEREPUTATION", "Скрывать задания с недостаточной репутацией")
+MapUtils:AddTrans("ruRU", "LID_QUESTGIVERHIDEREPUTATIONDESC", "Скрывает обычные задания, для которых ещё не достигнута требуемая репутация. Задания подземелий и рейдов, а также их предзадания остаются видимыми с указанием требования в подсказке.")
 MapUtils:AddTrans("ruRU", "LID_QUESTGIVERNORMAL", "Показывать обычные задания")
 MapUtils:AddTrans("ruRU", "LID_QUESTGIVERPVP", "Показывать PvP-задания")
 MapUtils:AddTrans("ruRU", "LID_QUESTGIVERRAID", "Показывать рейдовые задания")

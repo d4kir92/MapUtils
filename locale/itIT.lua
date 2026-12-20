@@ -298,6 +298,8 @@ MapUtils:AddTrans("itIT", "LID_QUESTGIVERCLOTH", "Mostra le missioni di donazion
 MapUtils:AddTrans("itIT", "LID_QUESTGIVERDAILY", "Mostra anche le missioni giornaliere")
 MapUtils:AddTrans("itIT", "LID_QUESTGIVERDUNGEON", "Mostra missioni delle spedizioni")
 MapUtils:AddTrans("itIT", "LID_QUESTGIVEREVENT", "Mostra anche le missioni degli eventi")
+MapUtils:AddTrans("itIT", "LID_QUESTGIVERHIDEREPUTATION", "Nascondi missioni senza reputazione richiesta")
+MapUtils:AddTrans("itIT", "LID_QUESTGIVERHIDEREPUTATIONDESC", "Nasconde le missioni normali la cui reputazione richiesta non è ancora stata raggiunta. Le missioni di spedizione e incursione e le relative pre-missioni restano visibili con il requisito nel tooltip.")
 MapUtils:AddTrans("itIT", "LID_QUESTGIVERNORMAL", "Mostra missioni normali")
 MapUtils:AddTrans("itIT", "LID_QUESTGIVERPVP", "Mostra le missioni PvP")
 MapUtils:AddTrans("itIT", "LID_QUESTGIVERRAID", "Mostra missioni delle incursioni")

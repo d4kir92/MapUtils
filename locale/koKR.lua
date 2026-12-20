@@ -298,6 +298,8 @@ MapUtils:AddTrans("koKR", "LID_QUESTGIVERCLOTH", "옷감 기부 퀘스트 표시
 MapUtils:AddTrans("koKR", "LID_QUESTGIVERDAILY", "일일 퀘스트도 표시")
 MapUtils:AddTrans("koKR", "LID_QUESTGIVERDUNGEON", "던전 퀘스트 표시")
 MapUtils:AddTrans("koKR", "LID_QUESTGIVEREVENT", "이벤트 퀘스트도 표시")
+MapUtils:AddTrans("koKR", "LID_QUESTGIVERHIDEREPUTATION", "평판 조건 미달 퀘스트 숨기기")
+MapUtils:AddTrans("koKR", "LID_QUESTGIVERHIDEREPUTATIONDESC", "필요한 평판을 아직 충족하지 못한 일반 퀘스트를 숨깁니다. 던전 및 공격대 퀘스트와 선행 퀘스트는 툴팁에 요구 조건이 표시된 상태로 유지됩니다.")
 MapUtils:AddTrans("koKR", "LID_QUESTGIVERNORMAL", "일반 퀘스트 표시")
 MapUtils:AddTrans("koKR", "LID_QUESTGIVERPVP", "PvP 퀘스트 표시")
 MapUtils:AddTrans("koKR", "LID_QUESTGIVERRAID", "공격대 퀘스트 표시")

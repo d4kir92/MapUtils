@@ -298,6 +298,8 @@ MapUtils:AddTrans("ptBR", "LID_QUESTGIVERCLOTH", "Mostrar missões de doação d
 MapUtils:AddTrans("ptBR", "LID_QUESTGIVERDAILY", "Mostrar também missões diárias")
 MapUtils:AddTrans("ptBR", "LID_QUESTGIVERDUNGEON", "Mostrar missões de masmorra")
 MapUtils:AddTrans("ptBR", "LID_QUESTGIVEREVENT", "Mostrar também missões de evento")
+MapUtils:AddTrans("ptBR", "LID_QUESTGIVERHIDEREPUTATION", "Ocultar missões sem reputação suficiente")
+MapUtils:AddTrans("ptBR", "LID_QUESTGIVERHIDEREPUTATIONDESC", "Oculta missões normais cuja reputação necessária ainda não foi atingida. Missões de masmorra e raide, assim como suas pré-missões, permanecem visíveis com o requisito na dica.")
 MapUtils:AddTrans("ptBR", "LID_QUESTGIVERNORMAL", "Mostrar missões normais")
 MapUtils:AddTrans("ptBR", "LID_QUESTGIVERPVP", "Mostrar missões JxJ")
 MapUtils:AddTrans("ptBR", "LID_QUESTGIVERRAID", "Mostrar missões de raide")

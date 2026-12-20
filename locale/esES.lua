@@ -298,6 +298,8 @@ MapUtils:AddTrans("esES", "LID_QUESTGIVERCLOTH", "Mostrar misiones de donación 
 MapUtils:AddTrans("esES", "LID_QUESTGIVERDAILY", "Mostrar también misiones diarias")
 MapUtils:AddTrans("esES", "LID_QUESTGIVERDUNGEON", "Mostrar misiones de mazmorra")
 MapUtils:AddTrans("esES", "LID_QUESTGIVEREVENT", "Mostrar también misiones de eventos")
+MapUtils:AddTrans("esES", "LID_QUESTGIVERHIDEREPUTATION", "Ocultar misiones sin reputación suficiente")
+MapUtils:AddTrans("esES", "LID_QUESTGIVERHIDEREPUTATIONDESC", "Oculta las misiones normales cuya reputación requerida aún no se ha alcanzado. Las misiones de mazmorra y banda, así como sus misiones previas, siguen visibles con su requisito en el tooltip.")
 MapUtils:AddTrans("esES", "LID_QUESTGIVERNORMAL", "Mostrar misiones normales")
 MapUtils:AddTrans("esES", "LID_QUESTGIVERPVP", "Mostrar misiones JcJ")
 MapUtils:AddTrans("esES", "LID_QUESTGIVERRAID", "Mostrar misiones de banda")

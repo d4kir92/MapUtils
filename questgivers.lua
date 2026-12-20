@@ -384,6 +384,7 @@ function QG.ReadPlayer()
 	QG.showNormal = MapUtils:GetConfig("QUESTGIVERNORMAL", true) == true
 	QG.showDungeon = MapUtils:GetConfig("QUESTGIVERDUNGEON", true) == true
 	QG.showRaid = MapUtils:GetConfig("QUESTGIVERRAID", true) == true
+	QG.hideReputation = MapUtils:GetConfig("QUESTGIVERHIDEREPUTATION", true) == true
 	QG.questieProfile = QG.GetQuestieProfile()
 	QG.questieMask = QG.GetQuestieMask(QG.questieProfile)
 end
@@ -476,7 +477,7 @@ function QG.IsAvailable(questID, quest, giverSide)
 	if quest[11] and QG.AnyTaken(quest[11]) then return false end
 	if quest[12] and (inLog[quest[12]] or QG.IsDone(quest[12])) then return false end
 	if quest[13] and (skills[quest[13][1]] or -1) < quest[13][2] then return false end
-	if quest[14] and not QG.MeetsMinRep(quest) and not QG.IsInstanceOrPreQuest(questID, quest) then return false end
+	if QG.hideReputation ~= false and quest[14] and not QG.MeetsMinRep(quest) and not QG.IsInstanceOrPreQuest(questID, quest) then return false end
 	if quest[15] and not QG.MeetsMaxRep(quest) then return false end
 	if quest[16] and QG.KnowsSpell(math.abs(quest[16])) ~= (quest[16] > 0) then return false end
 	if quest[17] and not inLog[quest[17]] then return false end
@@ -586,7 +587,7 @@ function QG.GetAvailableCache()
 		key = key .. (enabledCategories[index] and "1" or "0")
 	end
 
-	key = key .. (QG.showPvP and "1" or "0") .. (QG.showCloth and "1" or "0") .. (QG.showNormal and "1" or "0") .. (QG.showDungeon and "1" or "0") .. (QG.showRaid and "1" or "0") .. (player.showLowLevel and "1" or "0") .. ":" .. (QG.questieMask or -1)
+	key = key .. (QG.showPvP and "1" or "0") .. (QG.showCloth and "1" or "0") .. (QG.showNormal and "1" or "0") .. (QG.showDungeon and "1" or "0") .. (QG.showRaid and "1" or "0") .. (QG.hideReputation and "1" or "0") .. (player.showLowLevel and "1" or "0") .. ":" .. (QG.questieMask or -1)
 	local now = GetTime()
 	if QG.available == nil or QG.stale or QG.availableKey ~= key or now - (QG.availableTime or 0) > QG.availableMaxAge then
 		if QG.available == nil then
@@ -1085,7 +1086,7 @@ function QG.GetFactionName(factionID)
 end
 
 function QG.GetQuestReputationLine(questID, quest, indent)
-	if quest == nil or quest[14] == nil or not QG.IsInstanceOrPreQuest(questID, quest) then return nil end
+	if quest == nil or quest[14] == nil or (QG.MeetsMinRep(quest) and not QG.IsInstanceOrPreQuest(questID, quest)) then return nil end
 	local factionID, reqValue = quest[14][1], quest[14][2]
 	local factionName = QG.GetFactionName(factionID) or ("#" .. tostring(factionID))
 	local standingLabel = QG.GetStandingLabel(reqValue)
@@ -2815,7 +2816,7 @@ function QG.IsNpcQuestAvailable(questID, quest, giverSide)
 	if quest[11] and QG.AnyTaken(quest[11]) then return false end
 	if quest[12] and (inLog[quest[12]] or QG.IsDone(quest[12])) then return false end
 	if quest[13] and (skills[quest[13][1]] or -1) < quest[13][2] then return false end
-	if quest[14] and not QG.MeetsMinRep(quest) and not QG.IsInstanceOrPreQuest(questID, quest) then return false end
+	if QG.hideReputation ~= false and quest[14] and not QG.MeetsMinRep(quest) and not QG.IsInstanceOrPreQuest(questID, quest) then return false end
 	if quest[15] and not QG.MeetsMaxRep(quest) then return false end
 	if quest[16] and QG.KnowsSpell(math.abs(quest[16])) ~= (quest[16] > 0) then return false end
 	if quest[17] and not inLog[quest[17]] then return false end
