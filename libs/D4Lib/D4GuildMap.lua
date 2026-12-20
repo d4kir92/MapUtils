@@ -135,6 +135,7 @@ function D4:CreateGuildMap(options)
         selfNames = {},
         selfSenderCache = {},
         selfSenderCacheSize = 0,
+        projVisited = {},
         kinship = {},
         elapsed = 0,
         sincePrune = 0,
@@ -436,21 +437,34 @@ function D4:CreateGuildMap(options)
 
     function Guild.RefreshTicker()
         local isActive = Guild.IsActive()
+        local inGuild = IsInGuild and IsInGuild() or false
+        if Guild.updater ~= nil then Guild.updater:SetShown(isActive) end
         if Guild.frame ~= nil then
-            if isActive and not Guild.addonRegistered then
+            local wantAddon = isActive and inGuild
+            if wantAddon and not Guild.addonRegistered then
                 Guild.addonRegistered = true
                 Guild.frame:RegisterEvent("CHAT_MSG_ADDON")
-            elseif not isActive and Guild.addonRegistered then
+            elseif not wantAddon and Guild.addonRegistered then
                 Guild.addonRegistered = false
                 Guild.frame:UnregisterEvent("CHAT_MSG_ADDON")
             end
         end
 
-        local active = isActive and Guild.IsSharing() and IsInGuild()
+        local active = isActive and Guild.IsSharing() and inGuild
         if active and Guild.ticker == nil then
-            Guild.lastSent.time = nil
+            local now = GetTime and GetTime() or 0
+            if Guild.lastSent.time ~= nil and now - Guild.lastSent.time >= Guild.sendInterval then
+                Guild.lastSent.time = nil
+            end
+
             Guild.ticker = C_Timer.NewTicker(Guild.sendInterval, Guild.Broadcast)
-            C_Timer.After(1, Guild.Broadcast)
+            if not Guild.initialBroadcastPending then
+                Guild.initialBroadcastPending = true
+                C_Timer.After(1, function()
+                    Guild.initialBroadcastPending = false
+                    Guild.Broadcast()
+                end)
+            end
         elseif not active and Guild.ticker ~= nil then
             Guild.ticker:Cancel()
             Guild.ticker = nil
@@ -712,7 +726,7 @@ function D4:CreateGuildMap(options)
     end
 
     function Guild.Project(sourceID, targetID, x, y)
-        local visited = {}
+        local visited = wipe(Guild.projVisited)
         while sourceID ~= targetID do
             if visited[sourceID] then return nil end
             visited[sourceID] = true
@@ -1655,6 +1669,7 @@ function D4:CreateGuildMap(options)
     Guild.frame:SetScript("OnEvent", D4.ProfileEvent ~= nil and D4.ProfileEvent("guildmap OnEvent", Guild.OnEvent) or Guild.OnEvent)
     Guild.updater = CreateFrame("Frame", nil, WorldMapFrame)
     Guild.updater:SetScript("OnUpdate", D4.Profile ~= nil and D4.Profile("guildmap OnUpdate", Guild.OnUpdate) or Guild.OnUpdate)
+    Guild.updater:SetShown(Guild.IsActive())
     WorldMapFrame:HookScript("OnShow", function()
         if not Guild.IsActive() then return end
         Guild.dirty = true
@@ -1678,6 +1693,12 @@ function D4:CreateGuildMap(options)
     end
 
     _G[GUILDMAP_MAPS][owner] = Guild
+    for _, other in pairs(_G[GUILDMAP_MAPS]) do
+        if other ~= Guild then
+            other.RefreshTicker()
+            if not other.IsActive() then other.HidePins() end
+        end
+    end
     D4:AttachGuildMapHooks()
 
     return Guild

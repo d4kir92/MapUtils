@@ -3,7 +3,6 @@ local REGISTRY_KEY = "D4VersionsRegistry"
 local pre = AddonName .. "D4PREFIX"
 if #pre > 16 then pre = "D4VERSION" end
 D4.VersionTab = D4.VersionTab or {}
-if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(pre) end
 
 local reg = _G[REGISTRY_KEY]
 if type(reg) ~= "table" then
@@ -11,12 +10,21 @@ if type(reg) ~= "table" then
         entries = {},
         byLower = {},
         prefixes = {},
+        registeredPrefixes = {},
+        heardChannel = {},
         broadcastQueue = {},
         broadcastStarted = false,
         chatRegistered = false,
     }
 
     _G[REGISTRY_KEY] = reg
+end
+
+reg.registeredPrefixes = reg.registeredPrefixes or {}
+reg.heardChannel = reg.heardChannel or {}
+if not reg.registeredPrefixes[pre] and C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
+    reg.registeredPrefixes[pre] = true
+    C_ChatInfo.RegisterAddonMessagePrefix(pre)
 end
 
 local VERSION_CHANNELS = {
@@ -124,6 +132,7 @@ function D4:CheckVersion(name, ver)
     local key = string.lower(name)
     local entry = D4.VersionTab[key] or reg.byLower[key]
     if entry == nil or entry.foundHigher then return false end
+    if ver == entry.version then return false end
     local ov1, ov2, ov3 = string.split(".", ver)
     local cv1, cv2, cv3 = string.split(".", entry.version or "0.0.0")
     local higher = D4:IsHigherVersion(ov1, ov2, ov3, cv1, cv2, cv3)
@@ -135,6 +144,28 @@ function D4:CheckVersion(name, ver)
 end
 
 if reg.frame ~= nil then return end
+
+local function IsSelfSender(sender)
+    if type(sender) ~= "string" or sender == "" then return false end
+    if D4.GetPlayerCharacterKey then
+        local key, ownName = D4:GetPlayerCharacterKey()
+        if key and (sender == key or sender == ownName) then return true end
+        if ownName and ownName ~= "" then
+            local short = strsplit and strsplit("-", sender) or string.match(sender, "^([^%-]+)")
+            if short == ownName then return true end
+        end
+    end
+
+    if UnitName then
+        local own = UnitName("player")
+        if own and not (D4.AnySecret and D4:AnySecret(own)) then
+            local short = strsplit and strsplit("-", sender) or string.match(sender, "^([^%-]+)")
+            if sender == own or short == own then return true end
+        end
+    end
+
+    return false
+end
 
 local function GetBroadcastChannel()
     if IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
@@ -167,8 +198,19 @@ PumpBroadcast = function()
         return
     end
 
-    local entry = tremove(reg.broadcastQueue, 1)
-    if entry and entry.version and entry.prefix then
+    local entry = nil
+    while #reg.broadcastQueue > 0 do
+        local candidate = tremove(reg.broadcastQueue, 1)
+        if candidate and candidate.version and candidate.prefix and not candidate.foundHigher then
+            local heardKey = chatType .. ":" .. string.lower(candidate.name)
+            if not reg.heardChannel[heardKey] then
+                entry = candidate
+                break
+            end
+        end
+    end
+
+    if entry ~= nil then
         pcall(C_ChatInfo.SendAddonMessage, entry.prefix, string.format("A;%s;V;%s", entry.name, entry.version), chatType)
     end
 
@@ -197,14 +239,23 @@ D4:OnEvent(f, function(_, event, ...)
     elseif event == "PLAYER_REGEN_DISABLED" then
         SetChatListening(false)
     elseif event == "CHAT_MSG_ADDON" then
-        local pref, msg, channel = ...
-        if D4.AnySecret and D4:AnySecret(pref, msg, channel) then return end
+        local pref, msg, channel, sender = ...
+        if D4.AnySecret and D4:AnySecret(pref, msg, channel, sender) then return end
         if not reg.prefixes[pref] or type(msg) ~= "string" or not VERSION_CHANNELS[channel] then return end
+        if IsSelfSender(sender) then return end
         local a, name, v, ver, extra = string.split(";", msg)
         if a == "A" and v == "V" and extra == nil and name and ver then
-            local entry = reg.byLower[string.lower(name)]
-            if entry and entry.prefix == pref and not entry.foundHigher then
-                (entry.d4 or D4):CheckVersion(name, ver)
+            local key = string.lower(name)
+            local entry = reg.byLower[key]
+            if entry and entry.prefix == pref and IsPlainVersion(ver) then
+                if ver == entry.version then
+                    reg.heardChannel[channel .. ":" .. key] = true
+                elseif not entry.foundHigher then
+                    (entry.d4 or D4):CheckVersion(name, ver)
+                    if entry.foundHigher then reg.heardChannel[channel .. ":" .. key] = true end
+                else
+                    reg.heardChannel[channel .. ":" .. key] = true
+                end
             end
         end
     elseif event == "PLAYER_ENTERING_WORLD" then

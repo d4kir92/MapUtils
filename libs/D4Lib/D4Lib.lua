@@ -201,26 +201,44 @@ if _G["C_Timer"] == nil then
     D4.oldWow = true
 end
 
-local eaf = CreateFrame("Frame")
-eaf.tab = {}
-eaf:Hide()
-eaf:SetScript("OnUpdate", function(self, elapsed)
-    local currentTime = GetTime()
-    for i = #self.tab, 1, -1 do
-        local data = self.tab[i]
-        if data[1] <= currentTime then
-            local func = data[2]
-            table.remove(self.tab, i)
-            func()
+local afterState = _G["D4AfterState"]
+if type(afterState) ~= "table" then
+    local eaf = CreateFrame("Frame")
+    eaf.tab = {}
+    eaf:Hide()
+    eaf:SetScript("OnUpdate", function(self)
+        local currentTime = GetTime()
+        for i = #self.tab, 1, -1 do
+            local data = self.tab[i]
+            if data[1] <= currentTime then
+                local func = data[2]
+                table.remove(self.tab, i)
+                func()
+            end
         end
-    end
 
-    if #self.tab == 0 then self:Hide() end
-end)
+        if #self.tab == 0 then self:Hide() end
+    end)
+
+    local test = CreateFrame("frame")
+    afterState = {
+        ready = false,
+        eaf = eaf,
+        test = test,
+    }
+
+    test:RegisterEvent("PLAYER_ENTERING_WORLD")
+    test:SetScript("OnEvent", function()
+        afterState.ready = true
+        test:UnregisterEvent("PLAYER_ENTERING_WORLD")
+    end)
+
+    _G["D4AfterState"] = afterState
+end
 
 function D4:ExtraAfter(duration, callback, from)
-    table.insert(eaf.tab, {GetTime() + duration, callback, from})
-    eaf:Show()
+    table.insert(afterState.eaf.tab, {GetTime() + duration, callback, from})
+    afterState.eaf:Show()
 end
 
 if _G["C_Widget"] == nil then
@@ -238,14 +256,6 @@ function D4:SetDebug(bo)
     debug = bo
 end
 
-local ready = false
-local test = CreateFrame("frame")
-test:RegisterEvent("PLAYER_ENTERING_WORLD")
-test:SetScript("OnEvent", function(...)
-    ready = true
-    test:UnregisterEvent("PLAYER_ENTERING_WORLD")
-end)
-
 function D4:After(time, callback, from)
     if from == nil then
         D4:INFO("[AFTER] MISSING FROM", time)
@@ -262,7 +272,7 @@ function D4:After(time, callback, from)
         countAfter[from] = countAfter[from] + 1
     end
 
-    if not ready then
+    if not afterState.ready then
         D4:ExtraAfter(time, callback, from)
         return
     end
@@ -387,19 +397,35 @@ function D4:ForeachRegions(frame, callback, from)
     return ForeachVarArgs(callback, frame:GetRegions())
 end
 
--- QOL 
-local callbacks = {}
-local fSecure = CreateFrame("Frame")
-D4:RegisterEvent(fSecure, "PLAYER_REGEN_ENABLED")
-D4:OnEvent(fSecure, function()
-    xpcall(function(calls)
-        for i, func in pairs(calls) do
-            func()
-        end
+local safeExecState = _G["D4SafeExecState"]
+if type(safeExecState) ~= "table" then
+    local fSecure = CreateFrame("Frame")
+    safeExecState = {
+        callbacks = {},
+        frame = fSecure,
+        registered = false,
+    }
 
-        callbacks = {}
-    end, function(err) end, callbacks)
-end, "fSecure")
+    D4:OnEvent(fSecure, function()
+        safeExecState.registered = false
+        D4:UnregisterEvent(fSecure, "PLAYER_REGEN_ENABLED")
+        local pending = safeExecState.callbacks
+        safeExecState.callbacks = {}
+        for _, func in pairs(pending) do
+            pcall(func)
+        end
+    end, "fSecure")
+
+    _G["D4SafeExecState"] = safeExecState
+end
+
+local function QueueSafeExec(from, func)
+    safeExecState.callbacks[from] = func
+    if not safeExecState.registered then
+        safeExecState.registered = true
+        D4:RegisterEvent(safeExecState.frame, "PLAYER_REGEN_ENABLED")
+    end
+end
 
 function D4:SafeExec(sel, func, from)
     if sel == nil then
@@ -413,12 +439,12 @@ function D4:SafeExec(sel, func, from)
     end
 
     if InCombatLockdown() and sel:IsProtected() then
-        callbacks[from] = func
+        QueueSafeExec(from, func)
         return
     end
 
-    local ok = xpcall(function(fun) func() end, function(err) end, func)
-    if not ok then callbacks[from] = func end
+    local ok = pcall(func)
+    if not ok then QueueSafeExec(from, func) end
 end
 
 function D4:GetCVar(name)
@@ -582,54 +608,64 @@ function D4:AtlasExists(atlas)
     return false
 end
 
-local ICON_TAG_LIST_EN = {
-    ["star"] = 1,
-    ["yellow"] = 1,
-    ["cirlce"] = 2,
-    ["orange"] = 2,
-    ["diamond"] = 3,
-    ["triangle"] = 4,
-    ["moon"] = 5,
-    ["square"] = 6,
-    ["blue"] = 6,
-    ["cross"] = 7,
-    ["red"] = 7,
-    ["skull"] = 8,
-}
+local function InstallFixIconChat()
+    if _G["D4FixIconChatInstalled"] then return end
+    _G["D4FixIconChatInstalled"] = true
+    local ICON_TAG_LIST_EN = {
+        ["star"] = 1,
+        ["yellow"] = 1,
+        ["cirlce"] = 2,
+        ["orange"] = 2,
+        ["diamond"] = 3,
+        ["triangle"] = 4,
+        ["moon"] = 5,
+        ["square"] = 6,
+        ["blue"] = 6,
+        ["cross"] = 7,
+        ["red"] = 7,
+        ["skull"] = 8,
+    }
 
-local function FixIconChat(sel, event, message, author, ...)
-    if ICON_LIST then
-        for tag in string.gmatch(message, "%b{}") do
-            local term = strlower(string.gsub(tag, "[{}]", ""))
-            if ICON_TAG_LIST_EN[term] and ICON_LIST[ICON_TAG_LIST_EN[term]] then message = string.gsub(message, tag, ICON_LIST[ICON_TAG_LIST_EN[term]] .. "0|t") end
-        end
-    end
-    return false, message, author, ...
-end
-
-D4:After(2, function()
-    local chatChannels = {}
-    if type(ChatTypeGroup) == "table" then
-        for _, events in pairs(ChatTypeGroup) do
-            if type(events) == "table" then
-                for _, event in pairs(events) do
-                    if type(event) == "string" and string.find(event, "CHAT_MSG_", 1, true) == 1 then chatChannels[event] = true end
-                end
+    local function FixIconChat(sel, event, message, author, ...)
+        if ICON_LIST and type(message) == "string" and D4:CanAccessValue(message) and string.find(message, "{", 1, true) then
+            for tag in string.gmatch(message, "%b{}") do
+                local term = strlower(string.gsub(tag, "[{}]", ""))
+                if ICON_TAG_LIST_EN[term] and ICON_LIST[ICON_TAG_LIST_EN[term]] then message = string.gsub(message, tag, ICON_LIST[ICON_TAG_LIST_EN[term]] .. "0|t") end
             end
         end
-    else
-        for i in pairs(_G) do
-            if type(i) == "string" and string.find(i, "CHAT_MSG_", 1, true) then chatChannels[i] = true end
+        return false, message, author, ...
+    end
+
+    local function AddChatChannelList(chatChannels, events)
+        if type(events) ~= "table" then return end
+        for _, event in pairs(events) do
+            if type(event) == "string" and string.find(event, "CHAT_MSG_", 1, true) == 1 then chatChannels[event] = true end
         end
     end
 
-    chatChannels["CHAT_MSG_CHANNEL"] = true
-    for channelName in pairs(chatChannels) do
-        ChatFrame_AddMessageEventFilter(channelName, FixIconChat)
-    end
-end, "D4 1")
+    D4:After(2, function()
+        local chatChannels = {}
+        if type(ChatTypeGroup) == "table" then
+            for _, events in pairs(ChatTypeGroup) do
+                AddChatChannelList(chatChannels, events)
+            end
+        else
+            for i in pairs(_G) do
+                if type(i) == "string" and string.find(i, "CHAT_MSG_", 1, true) then chatChannels[i] = true end
+            end
+        end
 
-if D4:GetWoWBuild() == "CLASSIC" then
+        chatChannels["CHAT_MSG_CHANNEL"] = true
+        for channelName in pairs(chatChannels) do
+            ChatFrame_AddMessageEventFilter(channelName, FixIconChat)
+        end
+    end, "D4 1")
+end
+
+InstallFixIconChat()
+
+if D4:GetWoWBuild() == "CLASSIC" and not _G["D4ClassicHealthFixScheduled"] then
+    _G["D4ClassicHealthFixScheduled"] = true
     D4:After(2, function()
         -- FIX HEALTH
         TargetFrameTextureFrame.fixedHealth = TargetFrameTextureFrame.fixedHealth or false
@@ -1398,22 +1434,26 @@ function D4:GetFrameByName(name)
     return type(frame) == "table" and frame or nil
 end
 
-local f = CreateFrame("Frame")
-D4:RegisterEvent(f, "PLAYER_LOGIN")
-D4:OnEvent(f, function(self, event, ...)
-    if GetTrackingTexture then
-        local trackingTexture = GetTrackingTexture()
-        if trackingTexture and MiniMapTracking and MiniMapTrackingIcon and not MiniMapTrackingIcon:GetTexture() then
-            MiniMapTrackingIcon:SetTexture(trackingTexture)
-            MiniMapTracking:Show()
+if not _G["D4LoginFixesInstalled"] then
+    _G["D4LoginFixesInstalled"] = true
+    local f = CreateFrame("Frame")
+    D4:RegisterEvent(f, "PLAYER_LOGIN")
+    D4:OnEvent(f, function(self)
+        D4:UnregisterEvent(self, "PLAYER_LOGIN")
+        if GetTrackingTexture then
+            local trackingTexture = GetTrackingTexture()
+            if trackingTexture and MiniMapTracking and MiniMapTrackingIcon and not MiniMapTrackingIcon:GetTexture() then
+                MiniMapTrackingIcon:SetTexture(trackingTexture)
+                MiniMapTracking:Show()
+            end
         end
-    end
 
-    if D4:IsForever() and C_CVar and C_CVar.GetCVar and C_CVar.GetCVar("showKeyring") == "0" then
-        C_CVar.SetCVar("showKeyring", "1")
-        if KeyRingButton and KeyRingButton.OnBagUpdate then KeyRingButton:OnBagUpdate() end
-    end
-end, "MiniMapTracking")
+        if D4:IsForever() and C_CVar and C_CVar.GetCVar and C_CVar.GetCVar("showKeyring") == "0" then
+            C_CVar.SetCVar("showKeyring", "1")
+            if KeyRingButton and KeyRingButton.OnBagUpdate then KeyRingButton:OnBagUpdate() end
+        end
+    end, "MiniMapTracking")
+end
 
 function D4:DrawDebug(name, callback, fontSize, sw, sh, p1, p2, p3, p4, p5)
     sw = sw or 100
@@ -1487,9 +1527,9 @@ function D4:FindInGlobal(name, exact, ...)
     end, "FindInGlobal")
 end
 
-D4:After(1, function()
-    if (D4:GetWoWBuild() == "TBC" or D4:GetWoWBuild() == "RETAIL") and PlayerFrame.RoleFix == nil then
-        PlayerFrame.RoleFix = true
+local function RunRoleFix()
+    if not PlayerFrame or PlayerFrame.RoleFix ~= nil then return end
+    PlayerFrame.RoleFix = true
         D4:AddTrans("enUS", "LID_CHOOSEROLE", "Select Role")
         D4:AddTrans("enUS", "LID_DAMAGER", "Damage")
         D4:AddTrans("enUS", "LID_HEALER", "Healer")
@@ -1628,16 +1668,33 @@ D4:After(1, function()
             roleMenu:CreateRadio(D4:Trans("LID_NOROLE"), function() return IsRole(unit, "NONE") end, function() UnitSetRole(unit, "NONE") end)
         end
 
-        local menuTypes = {"MENU_UNIT_SELF", "MENU_UNIT_TARGET", "MENU_UNIT_FOCUS", "MENU_UNIT_PARTY", "MENU_UNIT_RAID", "MENU_UNIT_PLAYER", "MENU_UNIT_RAID_PLAYER"}
-        for _, menuType in ipairs(menuTypes) do
-            Menu.ModifyMenu(menuType, function(ownerRegion, rootDescription, contextData) SetupRoleMenu(ownerRegion, rootDescription, contextData, "target") end)
-        end
+    local menuTypes = {"MENU_UNIT_SELF", "MENU_UNIT_TARGET", "MENU_UNIT_FOCUS", "MENU_UNIT_PARTY", "MENU_UNIT_RAID", "MENU_UNIT_PLAYER", "MENU_UNIT_RAID_PLAYER"}
+    for _, menuType in ipairs(menuTypes) do
+        Menu.ModifyMenu(menuType, function(ownerRegion, rootDescription, contextData) SetupRoleMenu(ownerRegion, rootDescription, contextData, "target") end)
     end
-end, "SetRole FIX")
+end
 
-local inspectCache = {}
-local itemLevelCache = {}
+if (D4:GetWoWBuild() == "TBC" or D4:GetWoWBuild() == "RETAIL") and not _G["D4RoleFixScheduled"] then
+    _G["D4RoleFixScheduled"] = true
+    D4:After(1, RunRoleFix, "SetRole FIX")
+end
+
+local inspectReg = _G["D4InspectCacheRegistry"]
+if type(inspectReg) ~= "table" then
+    inspectReg = {
+        inspect = {},
+        itemLevel = {},
+        inspectCount = 0,
+        itemLevelCount = 0,
+    }
+
+    _G["D4InspectCacheRegistry"] = inspectReg
+end
+
+local inspectCache = inspectReg.inspect
+local itemLevelCache = inspectReg.itemLevel
 local CACHE_DURATION = 3600
+local INSPECT_CACHE_MAX = 500
 function D4:GetInspectILvl(unit)
     local totalLevel = 0
     local itemCount = 0
@@ -1664,12 +1721,22 @@ function D4:GetInspectCache(guid)
             return data
         else
             inspectCache[guid] = nil
+            inspectReg.inspectCount = math.max(0, inspectReg.inspectCount - 1)
         end
     end
     return nil
 end
 
 function D4:SaveToInspectCache(guid)
+    if inspectCache[guid] == nil then
+        if inspectReg.inspectCount >= INSPECT_CACHE_MAX then
+            wipe(inspectCache)
+            inspectReg.inspectCount = 0
+        end
+
+        inspectReg.inspectCount = inspectReg.inspectCount + 1
+    end
+
     inspectCache[guid] = GetTime() + 4
 end
 
@@ -1680,12 +1747,22 @@ function D4:GetCachedItemLevel(guid)
             return data.ilevel
         else
             itemLevelCache[guid] = nil
+            inspectReg.itemLevelCount = math.max(0, inspectReg.itemLevelCount - 1)
         end
     end
     return nil
 end
 
 function D4:SaveToItemLevelCache(guid, ilevel)
+    if itemLevelCache[guid] == nil then
+        if inspectReg.itemLevelCount >= INSPECT_CACHE_MAX then
+            wipe(itemLevelCache)
+            inspectReg.itemLevelCount = 0
+        end
+
+        inspectReg.itemLevelCount = inspectReg.itemLevelCount + 1
+    end
+
     itemLevelCache[guid] = {
         ilevel = ilevel,
         expires = GetTime() + CACHE_DURATION

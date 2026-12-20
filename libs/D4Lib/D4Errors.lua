@@ -27,6 +27,7 @@ local SETTING_KEYS = {
 local LIMITS = {
     maxPerSecond = 5,
     maxLocalUnique = 40,
+    maxRawToEntry = 200,
     maxIgnoredRaw = 200,
     maxSentStored = 100,
     maxIgnoredHashes = 200,
@@ -62,6 +63,7 @@ if type(reg) ~= "table" then
         addonsLower = {},
         addonList = {},
         rawToEntry = {},
+        rawToEntryCount = 0,
         ignoredRaw = {},
         ignoredRawCount = 0,
         byHash = {},
@@ -916,6 +918,20 @@ local function CountTable(tbl)
     return n
 end
 
+local function DropQueuedForHash(hash)
+    if type(hash) ~= "string" or hash == "" then return end
+    reg.uploading[hash] = nil
+    local hPrefix = "H;" .. hash .. ";"
+    local dPrefix = "D;" .. hash .. ";"
+    for i = #reg.sendQueue, 1, -1 do
+        local payload = reg.sendQueue[i]
+        if type(payload) == "string" and (string.sub(payload, 1, #hPrefix) == hPrefix or string.sub(payload, 1, #dPrefix) == dPrefix) then
+            tremove(reg.sendQueue, i)
+            reg.sendQueueSet[payload] = nil
+        end
+    end
+end
+
 local function SendAck(hash)
     local now = GetTime and GetTime() or 0
     if reg.lastAckAt[hash] and now - reg.lastAckAt[hash] < LIMITS.ackCooldown then return end
@@ -941,6 +957,7 @@ local function HandlePullRequest(sender, knownCsv)
             if known[hash] then
                 entry.sent = true
                 reg.sentHashes[hash] = time()
+                DropQueuedForHash(hash)
                 markedAny = true
             elseif not IsAddonOutdated(entry.addon) then
                 tinsert(toReport, entry)
@@ -1080,6 +1097,11 @@ local function HandleNeedPacket(sender, hash, targetShort)
         local chunk = chunks[idx]
         local delay = (idx - 1) * 0.35
         local function SendChunk()
+            if entry.sent or reg.sentHashes[hash] ~= nil or reg.byHash[hash] == nil then
+                reg.uploading[hash] = nil
+                return
+            end
+
             SendChannelPacket(string.format("D;%s;%d;%d;%s", hash, idx, total, chunk))
             if idx == total then reg.uploading[hash] = nil end
         end
@@ -1182,15 +1204,16 @@ local function HandleAckPacket(sender, hash)
     reg.sentHashes[hash] = time()
     local entry = reg.byHash[hash]
     if entry then entry.sent = true end
+    DropQueuedForHash(hash)
     reg.ScheduleSaveDB()
     reg.NotifyUI()
     reg.UpdateChannelMembership()
 end
 
 function reg.OnAddonMessage(prefix, msg, channel, sender)
-    if prefix ~= PREFIX or channel ~= "CHANNEL" then return end
     local d4 = reg.d4
     if d4 and d4.CanAccessValues and not d4:CanAccessValues(prefix, msg, channel, sender) then return end
+    if prefix ~= PREFIX or channel ~= "CHANNEL" then return end
     if type(msg) ~= "string" or type(sender) ~= "string" then return end
     local now = GetTime and GetTime() or 0
     if now - reg.inSecWindow >= 1 then
@@ -1336,16 +1359,24 @@ function reg.ClearLocalErrors(addonName)
         local bucket = reg.byAddon[addonName]
         if bucket then
             for i = 1, #bucket do
-                reg.byHash[bucket[i].hash] = nil
+                local h = bucket[i].hash
+                reg.byHash[h] = nil
+                DropQueuedForHash(h)
             end
 
             reg.byAddon[addonName] = nil
         end
 
+        local rawCount = 0
         for rawKey, entry in pairs(reg.rawToEntry) do
-            if entry.addon == addonName then reg.rawToEntry[rawKey] = nil end
+            if entry.addon == addonName then
+                reg.rawToEntry[rawKey] = nil
+            else
+                rawCount = rawCount + 1
+            end
         end
 
+        reg.rawToEntryCount = rawCount
         local total = 0
         for _ in pairs(reg.byHash) do
             total = total + 1
@@ -1353,9 +1384,14 @@ function reg.ClearLocalErrors(addonName)
 
         reg.totalUnique = total
     else
+        for h in pairs(reg.byHash) do
+            DropQueuedForHash(h)
+        end
+
         reg.byAddon = {}
         reg.byHash = {}
         reg.rawToEntry = {}
+        reg.rawToEntryCount = 0
         reg.totalUnique = 0
     end
 
@@ -1459,7 +1495,11 @@ function reg.CaptureError(rawMsg, preStack, kind, explicitAddon)
         if byHash ~= nil then
             byHash.count = byHash.count + 1
             byHash.lastTime = time()
-            reg.rawToEntry[rawKey] = byHash
+            if reg.rawToEntry[rawKey] == nil and reg.rawToEntryCount < LIMITS.maxRawToEntry then
+                reg.rawToEntry[rawKey] = byHash
+                reg.rawToEntryCount = reg.rawToEntryCount + 1
+            end
+
             return true
         end
 
@@ -1483,7 +1523,10 @@ function reg.CaptureError(rawMsg, preStack, kind, explicitAddon)
         }
 
         reg.byHash[hash] = entry
-        reg.rawToEntry[rawKey] = entry
+        if reg.rawToEntry[rawKey] == nil and reg.rawToEntryCount < LIMITS.maxRawToEntry then
+            reg.rawToEntry[rawKey] = entry
+            reg.rawToEntryCount = reg.rawToEntryCount + 1
+        end
         reg.byAddon[info.name] = reg.byAddon[info.name] or {}
         tinsert(reg.byAddon[info.name], entry)
         reg.NotifyUI()
@@ -1559,6 +1602,7 @@ evFrame:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
     elseif event == "ADDON_LOADED" then
         if a1 == "!BugGrabber" or a1 == "BugGrabber" then HookBugGrabber() end
     elseif event == "PLAYER_LOGIN" then
+        pcall(evFrame.UnregisterEvent, evFrame, "ADDON_LOADED")
         HookBugGrabber()
         InstallChannelNoticeFilter()
         reg.LoadDB()
@@ -1572,6 +1616,7 @@ evFrame:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
     elseif event == "PLAYER_ENTERING_WORLD" then
         if not loginPullScheduled then
             loginPullScheduled = true
+            pcall(evFrame.UnregisterEvent, evFrame, "PLAYER_ENTERING_WORLD")
             if C_Timer and C_Timer.After then C_Timer.After(12, RunLoginSync) end
         end
     elseif event == "PLAYER_LOGOUT" then

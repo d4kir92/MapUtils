@@ -1,4 +1,16 @@
 local _, D4 = ...
+local sharedTrans = _G["D4SharedTranslations"]
+if type(sharedTrans) ~= "table" then
+    sharedTrans = {}
+    _G["D4SharedTranslations"] = sharedTrans
+end
+
+local sharedState = _G["D4SharedTransState"]
+if type(sharedState) ~= "table" then
+    sharedState = {}
+    _G["D4SharedTransState"] = sharedState
+end
+
 local missingTranslationsEn = {}
 local missingTranslations = {}
 local missingLang = {}
@@ -23,11 +35,19 @@ end
 local clientLocale = GetLocale()
 function D4:Trans(key, lang, ...)
     if lang == nil then lang = clientLocale end
-    local trans = D4.trans
-    if trans ~= nil and key ~= nil and select("#", ...) == 0 then
-        local values = trans[lang]
-        local value = values ~= nil and values[key] or nil
-        if value ~= nil then return value end
+    if key ~= nil and select("#", ...) == 0 then
+        local trans = D4.trans
+        if trans ~= nil then
+            local values = trans[lang]
+            local value = values ~= nil and values[key] or nil
+            if value ~= nil then return value end
+        end
+
+        local sharedValues = sharedTrans[lang]
+        if sharedValues ~= nil then
+            local value = sharedValues[key]
+            if value ~= nil then return value end
+        end
     end
 
     D4.trans = D4.trans or {}
@@ -44,7 +64,8 @@ function D4:Trans(key, lang, ...)
     end
 
     D4.trans[lang] = D4.trans[lang] or {}
-    if key and key ~= "" and key ~= "LID_" and D4.trans["enUS"] and D4.trans["enUS"][key] == nil and key and key ~= "" and missingTranslationsEn[key] == nil then
+    local hasEn = (D4.trans["enUS"] and D4.trans["enUS"][key] ~= nil) or (sharedTrans["enUS"] and sharedTrans["enUS"][key] ~= nil)
+    if key and key ~= "" and key ~= "LID_" and (D4.trans["enUS"] or sharedTrans["enUS"]) and not hasEn and missingTranslationsEn[key] == nil then
         missingTranslationsEn[key] = true
         local ver = "MISSING"
         if D4.GetVersion then ver = D4:GetVersion() end
@@ -54,8 +75,12 @@ function D4:Trans(key, lang, ...)
     local result = nil
     if D4.trans[lang][key] ~= nil then
         result = D4.trans[lang][key]
+    elseif sharedTrans[lang] and sharedTrans[lang][key] ~= nil then
+        result = sharedTrans[lang][key]
     elseif D4.trans["enUS"] and D4.trans["enUS"][key] ~= nil then
         result = D4.trans["enUS"][key]
+    elseif sharedTrans["enUS"] and sharedTrans["enUS"][key] ~= nil then
+        result = sharedTrans["enUS"][key]
     else
         if key and key ~= "" and key ~= "LID_" and missingTranslations[key] == nil then
             missingTranslations[key] = true
@@ -102,6 +127,11 @@ function D4:AddTrans(lang, key, value)
     D4.trans[lang] = D4.trans[lang] or {}
     D4.trans[lang][key] = value
 end
+
+if sharedState.coreLoaded then return end
+sharedState.coreLoaded = true
+local prevTrans = D4.trans
+D4.trans = sharedTrans
 
 -- enUS
 D4:AddTrans("enUS", "LID_ALTLEFTCLICK", "Alt + Leftclick")
@@ -620,3 +650,4 @@ D4:AddTrans("zhTW", "LID_RIGHTCLICK", "右鍵點擊")
 D4:AddTrans("zhTW", "LID_SHIFTLEFTCLICK", "Shift + 左鍵點擊")
 D4:AddTrans("zhTW", "LID_SHIFTMIDDLECLICK", "Shift + 中鍵點擊")
 D4:AddTrans("zhTW", "LID_SHIFTRIGHTCLICK", "Shift + 右鍵點擊")
+D4.trans = prevTrans

@@ -287,7 +287,18 @@ local function UpdateButtonBags(btn)
     if not RegisterWithDBIcon(btn) then MoveToButtonBag(btn) end
 end
 
-local pos = {}
+local mmRegistry = _G["D4MinimapRegistry"]
+if type(mmRegistry) ~= "table" then
+    mmRegistry = {
+        pos = {},
+        ltpScheduled = false,
+        bagEvents = nil,
+    }
+
+    _G["D4MinimapRegistry"] = mmRegistry
+end
+
+local pos = mmRegistry.pos
 function D4:UpdatePosition(button, position, parent)
     if parent == nil and GetButtonBag() ~= nil and D4:GetParent(button) == GetButtonBag() then return false end
     if InCombatLockdown() and button:IsProtected() then
@@ -749,13 +760,20 @@ function D4:UpdateLTP()
     end
 end
 
-D4:After(4, function() D4:UpdateLTP() end, "UpdateLTP")
-local bagEvents = CreateFrame("Frame")
-bagEvents:RegisterEvent("PLAYER_LOGIN")
-bagEvents:RegisterEvent("PLAYER_ENTERING_WORLD")
-bagEvents:SetScript("OnEvent", function(sel, event)
-    sel:UnregisterEvent(event)
-    for _, child in ipairs(CollectD4Buttons()) do
-        UpdateButtonBags(child)
-    end
-end)
+if not mmRegistry.ltpScheduled then
+    mmRegistry.ltpScheduled = true
+    D4:After(4, function() D4:UpdateLTP() end, "UpdateLTP")
+end
+
+if mmRegistry.bagEvents == nil then
+    local bagEvents = CreateFrame("Frame")
+    mmRegistry.bagEvents = bagEvents
+    bagEvents:RegisterEvent("PLAYER_LOGIN")
+    bagEvents:RegisterEvent("PLAYER_ENTERING_WORLD")
+    bagEvents:SetScript("OnEvent", function(sel, event)
+        sel:UnregisterEvent(event)
+        for _, child in ipairs(CollectD4Buttons()) do
+            UpdateButtonBags(child)
+        end
+    end)
+end
