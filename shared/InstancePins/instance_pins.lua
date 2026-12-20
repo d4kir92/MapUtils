@@ -1955,7 +1955,8 @@ function InstanceRoute:GetSelectedKey(instanceID)
     local tracker = D4.DungeonTracker
     if tracker ~= nil and tracker.GetRun ~= nil and tracker.GetRunRoute ~= nil then
         local run = tracker:GetRun()
-        if run ~= nil and run.instanceID == instanceID and run.active then
+        local runInstID = run ~= nil and (tracker.GetRouteInstanceID ~= nil and tracker:GetRouteInstanceID(run) or tracker.GetRunInstanceID ~= nil and tracker:GetRunInstanceID(run) or run.instanceID) or nil
+        if run ~= nil and (run.instanceID == instanceID or runInstID == instanceID) and run.active then
             local r = tracker:GetRunRoute(run)
             if r ~= nil and r.key ~= nil then return r.key end
         end

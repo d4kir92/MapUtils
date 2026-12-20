@@ -95,6 +95,19 @@ function Darkmoon.IsSecret(...)
 	return false
 end
 
+function Darkmoon.CanAccessTable(tbl)
+	if type(tbl) ~= "table" or Darkmoon.IsSecret(tbl) then return false end
+	if canaccesstable ~= nil then
+		local ok, accessible = pcall(canaccesstable, tbl)
+		if not ok or accessible ~= true then return false end
+	elseif issecrettable ~= nil then
+		local ok, secret = pcall(issecrettable, tbl)
+		if not ok or secret == true then return false end
+	end
+
+	return true
+end
+
 function Darkmoon.GetFlavor()
 	return MapUtils.GetFlavor ~= nil and MapUtils:GetFlavor() or "era"
 end
@@ -118,9 +131,14 @@ function Darkmoon.GetActiveSiteKeys()
 end
 
 function Darkmoon.GetSpellName(spellID)
-	if spellID == nil then return nil end
-	if C_Spell ~= nil and C_Spell.GetSpellName ~= nil then return C_Spell.GetSpellName(spellID) end
-	if GetSpellInfo ~= nil then return GetSpellInfo(spellID) end
+	if spellID == nil or Darkmoon.IsSecret(spellID) then return nil end
+	local name = nil
+	if C_Spell ~= nil and C_Spell.GetSpellName ~= nil then
+		name = C_Spell.GetSpellName(spellID)
+	elseif GetSpellInfo ~= nil then
+		name = GetSpellInfo(spellID)
+	end
+	if type(name) == "string" and not Darkmoon.IsSecret(name) and name ~= "" then return name end
 
 	return nil
 end
@@ -130,7 +148,7 @@ function Darkmoon.GetZoneName(siteKey)
 	if site == nil then return "" end
 	if C_Map ~= nil and C_Map.GetMapInfo ~= nil then
 		local info = C_Map.GetMapInfo(site.mapID)
-		if info ~= nil and type(info.name) == "string" and info.name ~= "" then return info.name end
+		if Darkmoon.CanAccessTable(info) and not Darkmoon.IsSecret(info.name) and type(info.name) == "string" and info.name ~= "" then return info.name end
 	end
 
 	return site.fallbackName
@@ -158,7 +176,7 @@ end
 function Darkmoon.GetNowUnix()
 	if GetServerTime ~= nil then
 		local st = GetServerTime()
-		if type(st) == "number" and st > 0 then return st end
+		if not Darkmoon.IsSecret(st) and type(st) == "number" and st > 0 then return st end
 	end
 
 	return time()
@@ -167,14 +185,16 @@ end
 function Darkmoon.GetServerNow()
 	if C_DateAndTime ~= nil and C_DateAndTime.GetCurrentCalendarTime ~= nil then
 		local ok, cal = pcall(C_DateAndTime.GetCurrentCalendarTime)
-		if ok and type(cal) == "table" and type(cal.year) == "number" and type(cal.month) == "number" and type(cal.monthDay) == "number" then
+		if ok and Darkmoon.CanAccessTable(cal) and not Darkmoon.IsSecret(cal.year, cal.month, cal.monthDay) and type(cal.year) == "number" and type(cal.month) == "number" and type(cal.monthDay) == "number" then
 			local sec = Darkmoon.GetNowUnix() % 60
+			local hour = not Darkmoon.IsSecret(cal.hour) and type(cal.hour) == "number" and cal.hour or 0
+			local minute = not Darkmoon.IsSecret(cal.minute) and type(cal.minute) == "number" and cal.minute or 0
 			local tbl = {
 				year = cal.year,
 				month = cal.month,
 				day = cal.monthDay,
-				hour = cal.hour or 0,
-				min = cal.minute or 0,
+				hour = hour,
+				min = minute,
 				sec = sec,
 			}
 
@@ -207,23 +227,30 @@ function Darkmoon.MonthIndex(year, month)
 end
 
 function Darkmoon.ReadCalendarEventTime(t, fallbackYear, fallbackMonth, fallbackDay, fallbackHour, fallbackMinute)
-	if type(t) ~= "table" then return Darkmoon.MakeEpoch(fallbackYear, fallbackMonth, fallbackDay, fallbackHour, fallbackMinute, 0) end
-	local y = type(t.year) == "number" and t.year > 0 and t.year or fallbackYear
-	local m = type(t.month) == "number" and t.month > 0 and t.month or fallbackMonth
-	local d = type(t.monthDay) == "number" and t.monthDay > 0 and t.monthDay or fallbackDay
-	local h = type(t.hour) == "number" and t.hour or fallbackHour
-	local min = type(t.minute) == "number" and t.minute or fallbackMinute
+	if not Darkmoon.CanAccessTable(t) then return Darkmoon.MakeEpoch(fallbackYear, fallbackMonth, fallbackDay, fallbackHour, fallbackMinute, 0) end
+	local y = not Darkmoon.IsSecret(t.year) and type(t.year) == "number" and t.year > 0 and t.year or fallbackYear
+	local m = not Darkmoon.IsSecret(t.month) and type(t.month) == "number" and t.month > 0 and t.month or fallbackMonth
+	local d = not Darkmoon.IsSecret(t.monthDay) and type(t.monthDay) == "number" and t.monthDay > 0 and t.monthDay or fallbackDay
+	local h = not Darkmoon.IsSecret(t.hour) and type(t.hour) == "number" and t.hour or fallbackHour
+	local min = not Darkmoon.IsSecret(t.minute) and type(t.minute) == "number" and t.minute or fallbackMinute
 
 	return Darkmoon.MakeEpoch(y, m, d, h, min, 0)
 end
 
 function Darkmoon.CollectCalendarDay(foundByMonth, offset, monthInfo, day)
 	local okNum, numEvents = pcall(C_Calendar.GetNumDayEvents, offset, day)
-	if not okNum or type(numEvents) ~= "number" or numEvents <= 0 then return false end
+	if not okNum or Darkmoon.IsSecret(numEvents) or type(numEvents) ~= "number" or numEvents <= 0 then return false end
 	local found = false
 	for idx = 1, numEvents do
 		local okEv, ev = pcall(C_Calendar.GetDayEvent, offset, day, idx)
-		local siteKey = okEv and type(ev) == "table" and ev.calendarType == "HOLIDAY" and ev.eventID ~= nil and Darkmoon.holidaySites[ev.eventID] or nil
+		local siteKey = nil
+		if okEv and Darkmoon.CanAccessTable(ev) then
+			local calType = ev.calendarType
+			local eventID = ev.eventID
+			if not Darkmoon.IsSecret(calType, eventID) and calType == "HOLIDAY" and eventID ~= nil then
+				siteKey = Darkmoon.holidaySites[eventID]
+			end
+		end
 		if siteKey ~= nil then
 			local startEpoch = Darkmoon.ReadCalendarEventTime(ev.startTime, monthInfo.year, monthInfo.month, day, 0, 1)
 			local endEpoch = Darkmoon.ReadCalendarEventTime(ev.endTime, monthInfo.year, monthInfo.month, day, 23, 59)
@@ -257,12 +284,15 @@ end
 
 function Darkmoon.ScanCalendar()
 	if C_Calendar == nil or C_Calendar.GetNumDayEvents == nil or C_Calendar.GetDayEvent == nil or C_Calendar.GetMonthInfo == nil then return false end
-	if CalendarFrame ~= nil and CalendarFrame.IsShown ~= nil and CalendarFrame:IsShown() then return false end
+	if CalendarFrame ~= nil and CalendarFrame.IsShown ~= nil then
+		local shown = CalendarFrame:IsShown()
+		if Darkmoon.IsSecret(shown) or shown then return false end
+	end
 	local foundAny = false
 	local foundByMonth = {}
 	for _, offset in ipairs({-1, 0, 1}) do
 		local okInfo, monthInfo = pcall(C_Calendar.GetMonthInfo, offset)
-		if okInfo and type(monthInfo) == "table" and type(monthInfo.year) == "number" and type(monthInfo.month) == "number" and type(monthInfo.numDays) == "number" then
+		if okInfo and Darkmoon.CanAccessTable(monthInfo) and not Darkmoon.IsSecret(monthInfo.year, monthInfo.month, monthInfo.numDays) and type(monthInfo.year) == "number" and type(monthInfo.month) == "number" and type(monthInfo.numDays) == "number" then
 			for day = 1, monthInfo.numDays do
 				if Darkmoon.CollectCalendarDay(foundByMonth, offset, monthInfo, day) then foundAny = true end
 			end
@@ -457,7 +487,7 @@ function Darkmoon.GetActivePlayerBuff()
 	local function ReadSpell(spellID)
 		if C_UnitAuras ~= nil and C_UnitAuras.GetPlayerAuraBySpellID ~= nil then
 			local aura = C_UnitAuras.GetPlayerAuraBySpellID(spellID)
-			if aura ~= nil and not Darkmoon.IsSecret(aura.spellId, aura.name, aura.duration, aura.expirationTime) then
+			if Darkmoon.CanAccessTable(aura) and not Darkmoon.IsSecret(aura.spellId, aura.name, aura.duration, aura.expirationTime) then
 				local exp = type(aura.expirationTime) == "number" and aura.expirationTime or 0
 				local dur = type(aura.duration) == "number" and aura.duration or 0
 				local rem = exp > 0 and math.max(0, exp - nowGT) or 0
@@ -727,13 +757,16 @@ end
 function Darkmoon.RequestCalendar()
 	if Darkmoon.calendarRequested then return end
 	if C_Calendar == nil or C_Calendar.OpenCalendar == nil then return end
-	if CalendarFrame ~= nil and CalendarFrame.IsShown ~= nil and CalendarFrame:IsShown() then return end
+	if CalendarFrame ~= nil and CalendarFrame.IsShown ~= nil then
+		local shown = CalendarFrame:IsShown()
+		if Darkmoon.IsSecret(shown) or shown then return end
+	end
 	Darkmoon.calendarRequested = true
 	pcall(C_Calendar.OpenCalendar)
 end
 
 function Darkmoon.OnEvent(_, event, unit)
-	if event == "UNIT_AURA" and unit ~= "player" then return end
+	if event == "UNIT_AURA" and (Darkmoon.IsSecret(unit) or unit ~= "player") then return end
 	if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
 		Darkmoon.ScanPlayerBuff()
 		Darkmoon.RequestCalendar()

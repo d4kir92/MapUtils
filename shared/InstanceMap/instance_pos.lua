@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 31
+local VERSION = 32
 local ENABLED = true
 local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
@@ -3991,6 +3991,108 @@ function D4:FindInstanceFloorForPosition(levels, curIndex, wx, wy, wz, hyst)
 	return bestIdx
 end
 
+local FLOOR_TRANSITION_MIN_RADIUS = 18
+local FLOOR_TRANSITION_MAX_RADIUS = 40
+local FLOOR_TRANSITION_SPAN_RATIO = 0.08
+local FLOOR_TRANSITION_ESCAPE_DIST = 45
+
+local function FloorLevelPinID(level)
+	if type(level) ~= "table" then return nil end
+	local key = ExtractArtKey(level.file or level.key)
+	if key ~= nil then
+		local base, sub = strmatch(key, "^(%d+)_(%d+)$")
+		if base ~= nil then return tonumber(base) * 1000 + tonumber(sub) end
+		local num = tonumber(key)
+		if num ~= nil then return num end
+	end
+	if type(level.id) == "number" then return level.id end
+	if type(level.key) == "number" then return level.key end
+	return nil
+end
+
+local function FloorTransitionRadius(bounds)
+	if type(bounds) ~= "table" then return FLOOR_TRANSITION_MIN_RADIUS end
+	local spanX = math.abs((bounds[3] or 0) - (bounds[2] or 0))
+	local spanY = math.abs((bounds[5] or 0) - (bounds[4] or 0))
+	local span = math.min(spanX, spanY)
+	if span <= 0 then return FLOOR_TRANSITION_MIN_RADIUS end
+	return math.max(FLOOR_TRANSITION_MIN_RADIUS, math.min(FLOOR_TRANSITION_MAX_RADIUS, span * FLOOR_TRANSITION_SPAN_RATIO))
+end
+
+local function IsNearFloorTransition(pins, srcPinID, dstPinID, bounds, wx, wy)
+	local rows = pins[srcPinID]
+	if type(rows) ~= "table" or type(bounds) ~= "table" then return false end
+	local radius = FloorTransitionRadius(bounds)
+	local maxD2 = radius * radius
+	for i = 1, #rows do
+		local row = rows[i]
+		if type(row) == "table" and row[1] == "level" and row[4] == dstPinID and type(row[2]) == "number" and type(row[3]) == "number" then
+			local tx, ty = D4:InstanceArtWorld(bounds, row[2], row[3])
+			if tx ~= nil and ty ~= nil then
+				local dx = wx - tx
+				local dy = wy - ty
+				if dx * dx + dy * dy <= maxD2 then return true end
+			end
+		end
+	end
+	return false
+end
+
+local function FloorHasAnyTransition(pins, levels, pinID)
+	local rows = pins[pinID]
+	if type(rows) == "table" then
+		for i = 1, #rows do
+			local row = rows[i]
+			if type(row) == "table" and row[1] == "level" then return true end
+		end
+	end
+	for i = 1, #levels do
+		local otherID = FloorLevelPinID(levels[i])
+		if otherID ~= nil and otherID ~= pinID then
+			local otherRows = pins[otherID]
+			if type(otherRows) == "table" then
+				for j = 1, #otherRows do
+					local row = otherRows[j]
+					if type(row) == "table" and row[1] == "level" and row[4] == pinID then return true end
+				end
+			end
+		end
+	end
+	return false
+end
+
+function D4:CanAutoSwitchInstanceFloor(levels, fromIndex, toIndex, wx, wy, wz)
+	if type(levels) ~= "table" or fromIndex == nil or toIndex == nil or fromIndex == toIndex then return true end
+	local pins = D4.INSTANCEMAPPINS
+	if type(pins) ~= "table" then return true end
+	local fromLevel = levels[fromIndex]
+	local toLevel = levels[toIndex]
+	local fromPinID = FloorLevelPinID(fromLevel)
+	local toPinID = FloorLevelPinID(toLevel)
+	if fromPinID == nil or toPinID == nil then return true end
+	if not FloorHasAnyTransition(pins, levels, fromPinID) then return true end
+	local getBounds = reg.impl and reg.impl.GetArtBounds
+	if getBounds == nil then return true end
+	local fromBounds = getBounds(fromLevel.file or fromLevel.key)
+	if IsNearFloorTransition(pins, fromPinID, toPinID, fromBounds, wx, wy) then return true end
+	local toBounds = getBounds(toLevel.file or toLevel.key)
+	if IsNearFloorTransition(pins, toPinID, fromPinID, toBounds, wx, wy) then return true end
+	local getBand = reg.impl and reg.impl.GetFloorBand
+	local evalBand = reg.impl and reg.impl.EvalFloorBand
+	if getBand ~= nil and evalBand ~= nil and wz ~= nil then
+		local fromBand = getBand(fromLevel.file or fromLevel.key)
+		local toBand = getBand(toLevel.file or toLevel.key)
+		if fromBand ~= nil and toBand ~= nil then
+			local fromInside, _, fromDist2 = evalBand(fromBand, wx, wy, wz, 0, 0)
+			local toInside = evalBand(toBand, wx, wy, wz, 0, 0)
+			if not fromInside and toInside and fromDist2 >= FLOOR_TRANSITION_ESCAPE_DIST * FLOOR_TRANSITION_ESCAPE_DIST then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function D4:ResetInstanceAutoFloor(state)
 	if type(state) ~= "table" then return end
 	state.instID = nil
@@ -4046,6 +4148,11 @@ function D4:UpdateInstanceAutoFloor(state, levels, curIndex, ownerKey, enabled)
 		state.cand = nil
 		state.candSince = nil
 		if not state.manual and phys ~= curIndex then return phys end
+		return nil
+	end
+	if not D4:CanAutoSwitchInstanceFloor(levels, state.lastAuto, phys, wx, wy, wz) then
+		state.cand = nil
+		state.candSince = nil
 		return nil
 	end
 	if state.cand ~= phys then
