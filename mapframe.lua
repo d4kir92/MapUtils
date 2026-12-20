@@ -394,6 +394,14 @@ function MAP_SIZE.SyncCanvas()
 	end
 
 	MAP_SIZE.canvasPending = false
+	if MapUtils.smoothZoomTaintFree then
+		if MapUtils.SyncCanvasTaintFree ~= nil then MapUtils:SyncCanvasTaintFree(container) end
+		MapUtils:LayoutQuestDetails()
+		if MapUtils.IsSimpleMapFrameActive ~= nil and MapUtils:IsSimpleMapFrameActive() and MapUtils.RefreshSimpleMapFrame ~= nil then MapUtils:RefreshSimpleMapFrame() end
+
+		return
+	end
+
 	frame:OnFrameSizeChanged()
 end
 
@@ -436,6 +444,7 @@ function MAP_SIZE.CheckCanvas()
 	local container = frame.ScrollContainer
 	local base = container and container.baseScale
 	if base ~= nil and not (base > 0 and base < math.huge) then MAP_SIZE.canvasPending = true end
+	if MapUtils.smoothZoomTaintFree and not MAP_SIZE.canvasPending and (MAP_SIZE.custom or MapUtils:IsWorldMapFullscreen()) and MapUtils.NeedsCanvasSyncTaintFree ~= nil and MapUtils:NeedsCanvasSyncTaintFree(container) then MAP_SIZE.canvasPending = true end
 	if MAP_SIZE.canvasPending then MAP_SIZE.SyncCanvas() end
 end
 
@@ -1745,15 +1754,48 @@ function SmoothZoom.GetSpaceFit(container)
 	return SmoothZoom.GetFitOnHost(container, MapUtils:GetZoneDetailSpace(container.mapID))
 end
 
+function SmoothZoom.GetFitScale(container)
+	if container == nil then return nil end
+	local blizzMin = container.GetScaleForMinZoom ~= nil and container:GetScaleForMinZoom() or nil
+	if SmoothZoom.taintFree then
+		local child = container.Child
+		if child ~= nil then
+			local childW, childH = child:GetSize()
+			local viewW, viewH = container:GetSize()
+			if childW ~= nil and childW > 0 and childH ~= nil and childH > 0 and viewW ~= nil and viewW > 0 and viewH ~= nil and viewH > 0 then
+				local base = math.min(viewW / childW, viewH / childH)
+				local blizzBase = container.baseScale
+				if blizzMin ~= nil and blizzMin > 0 and blizzBase ~= nil and blizzBase > 0 and blizzBase < math.huge then return base * (blizzMin / blizzBase) end
+
+				return base
+			end
+		end
+	end
+
+	return blizzMin
+end
+
+function SmoothZoom.GetNativeMaxScale(container)
+	if container == nil then return nil end
+	local blizzMax = container.GetScaleForMaxZoom ~= nil and container:GetScaleForMaxZoom() or nil
+	if SmoothZoom.taintFree and blizzMax ~= nil and blizzMax > 0 then
+		local blizzMin = container.GetScaleForMinZoom ~= nil and container:GetScaleForMinZoom() or nil
+		local fit = SmoothZoom.GetFitScale(container)
+		if blizzMin ~= nil and blizzMin > 0 and fit ~= nil and fit > 0 then return blizzMax * (fit / blizzMin) end
+	end
+
+	return blizzMax
+end
+
 function SmoothZoom.GetCityLeaveScale(container)
-	local minScale = container:GetScaleForMinZoom()
+	local minScale = SmoothZoom.GetFitScale(container)
 	if SmoothZoom.IsSpace(container.mapID) then return minScale * math.sqrt(SmoothZoom.cityLeaveShare) end
 
 	return minScale
 end
 
 function SmoothZoom.GetMinScale(container)
-	local minScale = container:GetScaleForMinZoom()
+	local minScale = SmoothZoom.GetFitScale(container)
 	if MapUtils.GetZoneDetailCityZone ~= nil and MapUtils:GetZoneDetailCityZone(container.mapID) ~= nil then return SmoothZoom.GetCityLeaveScale(container) end
 	if not SmoothZoom.IsSpace(container.mapID) then return minScale end
 	local fit = SmoothZoom.GetSpaceFit(container)
@@ -1803,7 +1845,7 @@ function SmoothZoom.GetDeepestScale(container, x, y)
 end
 
 function SmoothZoom.GetMaxScale(container, x, y)
-	local maxScale = container:GetScaleForMaxZoom()
+	local maxScale = SmoothZoom.GetNativeMaxScale(container)
 	if not MapUtils:IsOneMap() then return maxScale end
 	local mapID = container.mapID
 	if SmoothZoom.IsSpace(mapID) then
@@ -1816,7 +1858,7 @@ function SmoothZoom.GetMaxScale(container, x, y)
 	local zone = info and info.mapType == Enum.UIMapType.Zone
 	if mapID == 1458 or SmoothZoom.IsSpace(mapID) then
 		local zoom = (zone or mapID == 1458) and SmoothZoom.zoneZoom or SmoothZoom.spaceZoom
-		maxScale = math.max(maxScale, container:GetScaleForMinZoom() * zoom)
+		maxScale = math.max(maxScale, SmoothZoom.GetFitScale(container) * zoom)
 	end
 
 	return maxScale
@@ -2730,8 +2772,8 @@ function SmoothZoom.RescaleBlizzardPins(container, scale)
 	if canvas == nil then return end
 	local canvasW, canvasH = canvas:GetSize()
 	if canvasW == nil or canvasW <= 0 or canvasH == nil or canvasH <= 0 then return end
-	local minScale = container.GetScaleForMinZoom and container:GetScaleForMinZoom() or scale
-	local maxScale = container.GetScaleForMaxZoom and container:GetScaleForMaxZoom() or scale
+	local minScale = SmoothZoom.GetFitScale(container) or scale
+	local maxScale = SmoothZoom.GetNativeMaxScale(container) or scale
 	local zoomPercent = maxScale > minScale and Clamp((scale - minScale) / (maxScale - minScale), 0, 1) or 0
 	local globalPinScale = frame.GetGlobalPinScale and frame:GetGlobalPinScale() or 1
 	local inCombat = InCombatLockdown()
@@ -2758,8 +2800,8 @@ function SmoothZoom.RescalePinPool(container, pool, scale)
 	if canvas == nil then return end
 	local canvasW, canvasH = canvas:GetSize()
 	if canvasW == nil or canvasW <= 0 or canvasH == nil or canvasH <= 0 then return end
-	local minScale = container.GetScaleForMinZoom and container:GetScaleForMinZoom() or scale
-	local maxScale = container.GetScaleForMaxZoom and container:GetScaleForMaxZoom() or scale
+	local minScale = SmoothZoom.GetFitScale(container) or scale
+	local maxScale = SmoothZoom.GetNativeMaxScale(container) or scale
 	local zoomPercent = maxScale > minScale and Clamp((scale - minScale) / (maxScale - minScale), 0, 1) or 0
 	local globalPinScale = frame.GetGlobalPinScale and frame:GetGlobalPinScale() or 1
 	local inCombat = InCombatLockdown()
@@ -2791,8 +2833,8 @@ function SmoothZoom.RescaleSingleExternalPin(container, pin, scale)
 	end
 
 	if type(pin.startScale) ~= "number" or type(pin.endScale) ~= "number" or pin.insetIndex ~= nil then return end
-	local minScale = container.GetScaleForMinZoom and container:GetScaleForMinZoom() or scale
-	local maxScale = container.GetScaleForMaxZoom and container:GetScaleForMaxZoom() or scale
+	local minScale = SmoothZoom.GetFitScale(container) or scale
+	local maxScale = SmoothZoom.GetNativeMaxScale(container) or scale
 	local zoomPercent = maxScale > minScale and Clamp((scale - minScale) / (maxScale - minScale), 0, 1) or 0
 	local globalPinScale = frame.GetGlobalPinScale and frame:GetGlobalPinScale() or 1
 	SmoothZoom.RescaleExternalPin(pin, parent, parentW, parentH, scale, zoomPercent, globalPinScale, container)
@@ -2806,8 +2848,8 @@ function SmoothZoom.RescaleSingleBlizzardPin(container, pin, scale)
 	if canvasW == nil or canvasW <= 0 or canvasH == nil or canvasH <= 0 then return end
 	if InCombatLockdown() and pin.IsProtected ~= nil and pin:IsProtected() then return end
 	if pin.startScale == nil or pin.endScale == nil or pin.insetIndex ~= nil then return end
-	local minScale = container.GetScaleForMinZoom and container:GetScaleForMinZoom() or scale
-	local maxScale = container.GetScaleForMaxZoom and container:GetScaleForMaxZoom() or scale
+	local minScale = SmoothZoom.GetFitScale(container) or scale
+	local maxScale = SmoothZoom.GetNativeMaxScale(container) or scale
 	local zoomPercent = maxScale > minScale and Clamp((scale - minScale) / (maxScale - minScale), 0, 1) or 0
 	local globalPinScale = frame.GetGlobalPinScale and frame:GetGlobalPinScale() or 1
 	if SmoothZoom.IsCanvasLayerPin(pin) then
@@ -2821,7 +2863,7 @@ function SmoothZoom.GetActiveView(container)
 	if not SmoothZoom.taintFree or MapUtils.zoneSwitching or container == nil then return nil end
 	local view = SmoothZoom.view
 	if view == nil then return nil end
-	if not MapUtils:IsOneMap() or SmoothZoom.IsGamepad() or container.mapID ~= view.mapID then
+	if (not MapUtils:IsOneMap() and not view.resize) or SmoothZoom.IsGamepad() or container.mapID ~= view.mapID then
 		SmoothZoom.view = nil
 
 		return nil
@@ -2877,6 +2919,63 @@ function SmoothZoom.EnforceView(container)
 	return false
 end
 
+function MapUtils:NeedsCanvasSyncTaintFree(container)
+	if not SmoothZoom.taintFree or container == nil or container.mapID == nil or container.Child == nil then return false end
+	local viewW, viewH = container:GetSize()
+	if viewW == nil or viewW <= 0 or viewH == nil or viewH <= 0 then return false end
+	local view = SmoothZoom.view
+	if view ~= nil and view.mapID == container.mapID and view.width == viewW and view.height == viewH then return false end
+	local fit = SmoothZoom.GetFitScale(container)
+	if fit == nil or fit <= 0 then return false end
+	local cur = container.Child:GetScale()
+
+	return cur == nil or math.abs(cur - fit) > 0.001
+end
+
+function MapUtils:SyncCanvasTaintFree(container)
+	if not SmoothZoom.taintFree or container == nil or container.mapID == nil or container.Child == nil then return end
+	local childW, childH = container.Child:GetSize()
+	local viewW, viewH = container:GetSize()
+	if childW == nil or childW <= 0 or childH == nil or childH <= 0 or viewW == nil or viewW <= 0 or viewH == nil or viewH <= 0 then return end
+	local fitScale = SmoothZoom.GetFitScale(container)
+	if fitScale == nil or fitScale <= 0 then return end
+	local scale, x, y = fitScale, 0.5, 0.5
+	local prev = SmoothZoom.view
+	if prev ~= nil and prev.mapID == container.mapID and prev.width ~= nil and prev.width > 0 and prev.height ~= nil and prev.height > 0 then
+		local prevBase = math.min(prev.width / childW, prev.height / childH)
+		local blizzMin = container.GetScaleForMinZoom ~= nil and container:GetScaleForMinZoom() or nil
+		local blizzBase = container.baseScale
+		local prevFit = (blizzMin ~= nil and blizzMin > 0 and blizzBase ~= nil and blizzBase > 0 and blizzBase < math.huge) and (prevBase * (blizzMin / blizzBase)) or prevBase
+		if prevFit > 0 and prev.scale > prevFit * 1.001 then
+			scale = fitScale * (prev.scale / prevFit)
+			x = prev.x or 0.5
+			y = prev.y or 0.5
+		end
+	end
+
+	SmoothZoom.anim = nil
+	SmoothZoom.center = nil
+	if MapUtils:IsOneMap() then
+		SmoothZoom.SetView(container, scale, x, y, scale, x, y)
+	else
+		local blizzMin = container.GetScaleForMinZoom ~= nil and container:GetScaleForMinZoom() or nil
+		SmoothZoom.ApplyCView(container, scale, x, y, childW, childH, viewW, viewH)
+		if blizzMin ~= nil and math.abs(scale - blizzMin) > 0.0001 then
+			local view = SmoothZoom.viewStore or {}
+			SmoothZoom.viewStore = view
+			view.mapID, view.scale, view.x, view.y, view.width, view.height, view.resize = container.mapID, scale, x, y, viewW, viewH, true
+			SmoothZoom.view = view
+		else
+			SmoothZoom.view = nil
+		end
+	end
+
+	if MapUtils.RescaleCanvasPins ~= nil then MapUtils:RescaleCanvasPins(true) end
+	if MapUtils.UpdateZoneDetailView ~= nil then MapUtils:UpdateZoneDetailView() end
+	if MapUtils.UpdateWorldPinsNow ~= nil then MapUtils:UpdateWorldPinsNow() end
+	if MapUtils.UpdateWorldTransportsNow ~= nil then MapUtils:UpdateWorldTransportsNow() end
+end
+
 function MapUtils:EnforceSmoothZoomView()
 	if WheelZoom.container ~= nil then return SmoothZoom.EnforceView(WheelZoom.container) end
 
@@ -2915,7 +3014,7 @@ function SmoothZoom.SetView(container, scale, x, y, targetScale, targetX, target
 		SmoothZoom.ApplyCView(container, scale, x, y, childW, childH, viewW, viewH)
 		local view = SmoothZoom.viewStore or {}
 		SmoothZoom.viewStore = view
-		view.mapID, view.scale, view.x, view.y, view.width, view.height = container.mapID, scale, x, y, viewW, viewH
+		view.mapID, view.scale, view.x, view.y, view.width, view.height, view.resize = container.mapID, scale, x, y, viewW, viewH, nil
 		SmoothZoom.view = view
 		if MapUtils.RescaleCanvasPins ~= nil then MapUtils:RescaleCanvasPins() end
 		if SmoothZoom.viewMapID ~= container.mapID then
@@ -3412,7 +3511,7 @@ function SmoothZoom.GlideOut(container)
 	if not SmoothZoom.Switch(container, parent, true) then return false end
 	SmoothZoom.userMoved = false
 
-	return SmoothZoom.Glide(container, container:GetScaleForMinZoom(), 0.5, 0.5)
+	return SmoothZoom.Glide(container, SmoothZoom.GetFitScale(container), 0.5, 0.5)
 end
 
 function MapUtils:GlideToMap(mapID, x, y)
@@ -3427,7 +3526,7 @@ function MapUtils:GlideToMap(mapID, x, y)
 	if container.mapID ~= mapID and not SmoothZoom.Switch(container, mapID, true) then return false end
 	SmoothZoom.userMoved = false
 	SmoothZoom.dragMapID = nil
-	local minScale = container:GetScaleForMinZoom()
+	local minScale = SmoothZoom.GetFitScale(container)
 	if x == nil or y == nil then return SmoothZoom.Glide(container, minScale, 0.5, 0.5) end
 
 	return SmoothZoom.Glide(container, math.max(SmoothZoom.GetScale(container), minScale), x, y)
@@ -4270,7 +4369,7 @@ function MapUtils:GetZoomDebugText(container)
 	if container == nil then return nil end
 	local scale = SmoothZoom.GetScale(container)
 	if scale == nil or scale <= 0 then return nil end
-	local minScale = container.zoomLevels ~= nil and SmoothZoom.GetMinScale(container) or (container.GetScaleForMinZoom and container:GetScaleForMinZoom())
+	local minScale = container.zoomLevels ~= nil and SmoothZoom.GetMinScale(container) or SmoothZoom.GetFitScale(container)
 	local zoom = minScale ~= nil and minScale > 0 and (scale / minScale) or 1
 	local text = format("Zoom: %.2fx (scale %.3f)", zoom, scale)
 	local host = container.mapID
@@ -4646,7 +4745,7 @@ function MapUtils:CenterWorldMapOnUnit(unit, follow)
 	local prevZoom
 	if follow and shown ~= nil and shown ~= mapID then
 		local prevScale = SmoothZoom.GetScale(container)
-		local prevMin = container.GetScaleForMinZoom and container:GetScaleForMinZoom()
+		local prevMin = SmoothZoom.GetFitScale(container)
 		if prevScale ~= nil and prevScale > 0 and prevMin ~= nil and prevMin > 0 then prevZoom = prevScale / prevMin end
 	end
 
@@ -4666,7 +4765,7 @@ function MapUtils:CenterWorldMapOnUnit(unit, follow)
 
 	local scale = SmoothZoom.GetScale(container)
 	if follow and not switched and prevZoom ~= nil then
-		local minScale = container.GetScaleForMinZoom and container:GetScaleForMinZoom()
+		local minScale = SmoothZoom.GetFitScale(container)
 		if minScale ~= nil and minScale > 0 then
 			scale = minScale * prevZoom
 			local maxScale = SmoothZoom.GetMaxScale(container, x, y)
@@ -4695,12 +4794,12 @@ function MapUtils:CenterWorldMapOnUnit(unit, follow)
 		center.oneMap = true
 		if switched then
 			center.glide = true
-			if not follow then center.toScale = math.max(scale, container:GetScaleForMinZoom()) end
+			if not follow then center.toScale = math.max(scale, SmoothZoom.GetFitScale(container)) end
 		end
 	else
 		if not SmoothZoom.IsTaintFree() and container.InstantPanAndZoom == nil then return false end
-		local minScale = container.GetScaleForMinZoom and container:GetScaleForMinZoom()
-		local maxScale = container.GetScaleForMaxZoom and container:GetScaleForMaxZoom()
+		local minScale = SmoothZoom.GetFitScale(container)
+		local maxScale = SmoothZoom.GetNativeMaxScale(container)
 		if not follow and minScale ~= nil and maxScale ~= nil and scale <= minScale + SCALE_EPSILON then center.toScale = maxScale end
 	end
 
@@ -4817,7 +4916,7 @@ function MapView.Save(skipIfPending)
 	end
 
 	if mode == "ZOOM" then
-		local minScale = container:GetScaleForMinZoom()
+		local minScale = SmoothZoom.GetFitScale(container)
 		if minScale == nil or minScale <= 0 then
 			MapView.saved = nil
 
@@ -4896,7 +4995,7 @@ function MapView.ApplyZoom(container, saved)
 	end
 
 	local mapID = container.mapID
-	local minScale = mapID and container:GetScaleForMinZoom()
+	local minScale = mapID and SmoothZoom.GetFitScale(container)
 	if minScale == nil or minScale <= 0 then return end
 	local x, y = 0.5, 0.5
 	local scale
@@ -4913,7 +5012,7 @@ function MapView.ApplyZoom(container, saved)
 
 		scale = minScale
 		if hasPlayer and not MapUtils:IsOneMap() then
-			local maxScale = container.GetScaleForMaxZoom and container:GetScaleForMaxZoom()
+			local maxScale = SmoothZoom.GetNativeMaxScale(container)
 			if maxScale ~= nil and maxScale > minScale then scale = maxScale end
 		end
 	else
@@ -5013,7 +5112,7 @@ function MapView.RecordFollowView(container)
 	local scale = SmoothZoom.GetScale(container)
 	local anim = SmoothZoom.anim
 	if anim ~= nil and anim.mapID == container.mapID and anim.target ~= nil and anim.target > 0 then scale = anim.target end
-	local minScale = container.GetScaleForMinZoom and container:GetScaleForMinZoom()
+	local minScale = SmoothZoom.GetFitScale(container)
 	if scale == nil or scale <= 0 or minScale == nil or minScale <= 0 then return end
 	local viewW = container:GetWidth()
 	local snap = MapView.followView
@@ -5061,7 +5160,7 @@ function MapView.OnResetZoom()
 	local px, py
 	if pos ~= nil then px, py = pos:GetXY() end
 	if px == nil or py == nil or MapUtils:IsSecret(px) or MapUtils:IsSecret(py) or px < 0 or px > 1 or py < 0 or py > 1 or (px == 0 and py == 0) then return end
-	local minScale = container.GetScaleForMinZoom and container:GetScaleForMinZoom()
+	local minScale = SmoothZoom.GetFitScale(container)
 	if minScale == nil or minScale <= 0 then return end
 	local scale = minScale * snap.zoom
 	if snap.space ~= nil and snap.spaceView ~= nil and snap.spaceView > 0 then
