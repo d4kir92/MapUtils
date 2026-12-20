@@ -1,7 +1,9 @@
 local AddonName, D4 = ...
 local REGISTRY_KEY = "D4VersionsRegistry"
+local BATCH_PREFIX = "D4VERSION"
+local MAX_BATCH_BYTES = 245
 local pre = AddonName .. "D4PREFIX"
-if #pre > 16 then pre = "D4VERSION" end
+if #pre > 16 then pre = BATCH_PREFIX end
 D4.VersionTab = D4.VersionTab or {}
 
 local reg = _G[REGISTRY_KEY]
@@ -22,9 +24,17 @@ end
 
 reg.registeredPrefixes = reg.registeredPrefixes or {}
 reg.heardChannel = reg.heardChannel or {}
-if not reg.registeredPrefixes[pre] and C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
-    reg.registeredPrefixes[pre] = true
-    C_ChatInfo.RegisterAddonMessagePrefix(pre)
+reg.prefixes[BATCH_PREFIX] = true
+if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
+    if not reg.registeredPrefixes[BATCH_PREFIX] then
+        reg.registeredPrefixes[BATCH_PREFIX] = true
+        C_ChatInfo.RegisterAddonMessagePrefix(BATCH_PREFIX)
+    end
+
+    if not reg.registeredPrefixes[pre] then
+        reg.registeredPrefixes[pre] = true
+        C_ChatInfo.RegisterAddonMessagePrefix(pre)
+    end
 end
 
 local VERSION_CHANNELS = {
@@ -184,6 +194,21 @@ local function CanSendVersion()
     return true
 end
 
+local function HandleIncomingVersion(channel, pref, name, ver, isBatch)
+    local key = string.lower(name)
+    local entry = reg.byLower[key]
+    if entry and (isBatch or entry.prefix == pref) and IsPlainVersion(ver) then
+        if ver == entry.version then
+            reg.heardChannel[channel .. ":" .. key] = true
+        elseif not entry.foundHigher then
+            (entry.d4 or D4):CheckVersion(name, ver)
+            if entry.foundHigher then reg.heardChannel[channel .. ":" .. key] = true end
+        else
+            reg.heardChannel[channel .. ":" .. key] = true
+        end
+    end
+end
+
 local PumpBroadcast
 PumpBroadcast = function()
     if #reg.broadcastQueue == 0 then return end
@@ -198,20 +223,28 @@ PumpBroadcast = function()
         return
     end
 
-    local entry = nil
+    local batchParts = {}
+    local batchLen = 1
     while #reg.broadcastQueue > 0 do
         local candidate = tremove(reg.broadcastQueue, 1)
-        if candidate and candidate.version and candidate.prefix and not candidate.foundHigher then
+        if candidate and candidate.version and candidate.name and not candidate.foundHigher then
             local heardKey = chatType .. ":" .. string.lower(candidate.name)
-            if not reg.heardChannel[heardKey] then
-                entry = candidate
-                break
+            if not reg.heardChannel[heardKey] and not string.find(candidate.name, "[;=]") then
+                local item = candidate.name .. "=" .. candidate.version
+                local addedLen = #item + 1
+                if #batchParts > 0 and batchLen + addedLen > MAX_BATCH_BYTES then
+                    tinsert(reg.broadcastQueue, 1, candidate)
+                    break
+                end
+
+                tinsert(batchParts, item)
+                batchLen = batchLen + addedLen
             end
         end
     end
 
-    if entry ~= nil then
-        pcall(C_ChatInfo.SendAddonMessage, entry.prefix, string.format("A;%s;V;%s", entry.name, entry.version), chatType)
+    if #batchParts > 0 then
+        pcall(C_ChatInfo.SendAddonMessage, BATCH_PREFIX, "B;" .. table.concat(batchParts, ";"), chatType)
     end
 
     if #reg.broadcastQueue > 0 and C_Timer and C_Timer.After then C_Timer.After(1.0, PumpBroadcast) end
@@ -243,19 +276,15 @@ D4:OnEvent(f, function(_, event, ...)
         if D4.AnySecret and D4:AnySecret(pref, msg, channel, sender) then return end
         if not reg.prefixes[pref] or type(msg) ~= "string" or not VERSION_CHANNELS[channel] then return end
         if IsSelfSender(sender) then return end
-        local a, name, v, ver, extra = string.split(";", msg)
-        if a == "A" and v == "V" and extra == nil and name and ver then
-            local key = string.lower(name)
-            local entry = reg.byLower[key]
-            if entry and entry.prefix == pref and IsPlainVersion(ver) then
-                if ver == entry.version then
-                    reg.heardChannel[channel .. ":" .. key] = true
-                elseif not entry.foundHigher then
-                    (entry.d4 or D4):CheckVersion(name, ver)
-                    if entry.foundHigher then reg.heardChannel[channel .. ":" .. key] = true end
-                else
-                    reg.heardChannel[channel .. ":" .. key] = true
-                end
+        if pref == BATCH_PREFIX and string.sub(msg, 1, 2) == "B;" then
+            for pair in string.gmatch(string.sub(msg, 3), "[^;]+") do
+                local name, ver = string.match(pair, "^([^=]+)=([^=]+)$")
+                if name and ver then HandleIncomingVersion(channel, pref, name, ver, true) end
+            end
+        else
+            local a, name, v, ver, extra = string.split(";", msg)
+            if a == "A" and v == "V" and extra == nil and name and ver then
+                HandleIncomingVersion(channel, pref, name, ver, false)
             end
         end
     elseif event == "PLAYER_ENTERING_WORLD" then

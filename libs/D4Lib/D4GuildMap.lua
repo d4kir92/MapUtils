@@ -81,6 +81,7 @@ function D4:CreateGuildMap(options)
         moveEpsilon = 0.005,
         expireOwn = 75,
         checkInterval = 0.1,
+        memberInterval = 0.5,
         settleDelay = 0.25,
         pruneInterval = 2,
         dotSize = 12,
@@ -139,7 +140,9 @@ function D4:CreateGuildMap(options)
         kinship = {},
         elapsed = 0,
         sincePrune = 0,
+        lastPinUpdate = 0,
         dirty = true,
+        memberDirty = false,
         lastSent = {},
         sources = {
             MapUtils = 75,
@@ -497,7 +500,7 @@ function D4:CreateGuildMap(options)
         if type(level) == "number" and level > 0 then member.level = level end
         member.time = now
         member.expire = now + (Guild.sources[source] or Guild.expireOwn)
-        Guild.dirty = true
+        Guild.memberDirty = true
     end
 
     function Guild.Remove(sender, source)
@@ -505,7 +508,7 @@ function D4:CreateGuildMap(options)
         local member = name and Guild.members[name]
         if member ~= nil and member.source == source then
             Guild.members[name] = nil
-            Guild.dirty = true
+            Guild.memberDirty = true
         end
     end
 
@@ -703,7 +706,7 @@ function D4:CreateGuildMap(options)
         for name, member in pairs(Guild.members) do
             if now > member.expire then
                 Guild.members[name] = nil
-                Guild.dirty = true
+                Guild.memberDirty = true
             end
         end
     end
@@ -1066,8 +1069,14 @@ function D4:CreateGuildMap(options)
     Guild.pieColors = {}
     Guild.pieSig = {}
     Guild.zoneOrder = {}
+    Guild.zoneGroups = {}
+    Guild.zoneAdded = {}
+    Guild.zoneGroupPool = {}
     Guild.mergePoints = {}
+    Guild.mergePointPool = {}
     Guild.mergeGroups = {}
+    Guild.mergeGroupPool = {}
+    Guild.mergeMemberPool = {}
 
     function Guild.DrawZonePie(pin, members, size, inset, fontSize)
         local classes = wipe(Guild.pieClasses)
@@ -1177,8 +1186,25 @@ function D4:CreateGuildMap(options)
         Guild.DrawZonePie(pin, members, size, Guild.border / scale, Guild.levelFontSize / scale)
     end
 
+    local function CompareMergePoints(a, b)
+        if a.x == b.x then return a.index < b.index end
+
+        return a.x < b.x
+    end
+
+    local function GetMergeRoot(point)
+        while point.root ~= point do
+            point.root = point.root.root
+            point = point.root
+        end
+
+        return point
+    end
+
     function Guild.MergeOverlappingPins(canvas, count, size, scale)
         local points = wipe(Guild.mergePoints)
+        local pointPool = Guild.mergePointPool
+        local pCount = 0
         local maxSize = size
         for index = 1, count do
             local pin = Guild.pins[index]
@@ -1187,25 +1213,18 @@ function D4:CreateGuildMap(options)
                 local pinSize = pin:GetWidth()
                 if pinSize == nil or pinSize <= 0 then pinSize = size end
                 if pinSize > maxSize then maxSize = pinSize end
-                local point = {pin = pin, x = x, y = y, size = pinSize, index = index}
-                point.root = point
+                pCount = pCount + 1
+                local point = pointPool[pCount]
+                if point == nil then
+                    point = {}
+                    pointPool[pCount] = point
+                end
+
+                point.pin, point.x, point.y, point.size, point.index, point.root = pin, x, y, pinSize, index, point
                 points[#points + 1] = point
             end
         end
-        table.sort(points, function(a, b)
-            if a.x == b.x then return a.index < b.index end
-
-            return a.x < b.x
-        end)
-
-        local function GetRoot(point)
-            while point.root ~= point do
-                point.root = point.root.root
-                point = point.root
-            end
-
-            return point
-        end
+        table.sort(points, CompareMergePoints)
 
         for index, point in ipairs(points) do
             for otherIndex = index + 1, #points do
@@ -1214,24 +1233,44 @@ function D4:CreateGuildMap(options)
                 if dx >= maxSize then break end
                 local limit = (point.size + other.size) * 0.5
                 local dy = other.y - point.y
-                if dx * dx + dy * dy < limit * limit then GetRoot(other).root = GetRoot(point) end
+                if dx * dx + dy * dy < limit * limit then GetMergeRoot(other).root = GetMergeRoot(point) end
             end
         end
 
         local groups = wipe(Guild.mergeGroups)
+        local groupPool = Guild.mergeGroupPool
+        local gCount = 0
         for _, point in ipairs(points) do
-            local root = GetRoot(point)
+            local root = GetMergeRoot(point)
             local group = groups[root]
             if group == nil then
-                group = {}
+                gCount = gCount + 1
+                group = groupPool[gCount]
+                if group == nil then
+                    group = {}
+                    groupPool[gCount] = group
+                else
+                    wipe(group)
+                end
+
                 groups[root] = group
             end
             group[#group + 1] = point
         end
 
+        local memberPool = Guild.mergeMemberPool
+        local mCount = 0
         for _, group in pairs(groups) do
             if #group > 1 then
-                local members = {}
+                mCount = mCount + 1
+                local members = memberPool[mCount]
+                if members == nil then
+                    members = {}
+                    memberPool[mCount] = members
+                else
+                    wipe(members)
+                end
+
                 local x, y, groupSize = 0, 0, 0
                 local pin = group[1].pin
                 for _, point in ipairs(group) do
@@ -1264,8 +1303,26 @@ function D4:CreateGuildMap(options)
         local showCommunityZones = communityZones ~= nil
         if not showGuildZones and not showCommunityZones then return count end
         local now = GetTime()
-        local groups = {}
-        local zoneAdded = {}
+        local groups = wipe(Guild.zoneGroups)
+        local zoneAdded = wipe(Guild.zoneAdded)
+        local groupPool = Guild.zoneGroupPool
+        local gCount = 0
+        local function AcquireZoneGroup(zone)
+            local group = groups[zone]
+            if group ~= nil then return group end
+            gCount = gCount + 1
+            group = groupPool[gCount]
+            if group == nil then
+                group = {}
+                groupPool[gCount] = group
+            else
+                wipe(group)
+            end
+
+            groups[zone] = group
+            return group
+        end
+
         local function IsTracked(name)
             local tracked = Guild.members[name]
             local friend = friends and friends[name]
@@ -1280,11 +1337,7 @@ function D4:CreateGuildMap(options)
                     member.guild = true
                     member.friend = Guild.IsFriend(name) or nil
                     member.community = Guild.IsCommunity(name) or nil
-                    local group = groups[member.zone]
-                    if group == nil then
-                        group = {}
-                        groups[member.zone] = group
-                    end
+                    local group = AcquireZoneGroup(member.zone)
                     group[#group + 1] = member
                     zoneAdded[name] = member
                 end
@@ -1300,11 +1353,7 @@ function D4:CreateGuildMap(options)
                     member.guild = Guild.online[name] ~= nil or nil
                     member.friend = Guild.IsFriend(name) or nil
                     member.community = member.clubName or member.community or true
-                    local group = groups[member.zone]
-                    if group == nil then
-                        group = {}
-                        groups[member.zone] = group
-                    end
+                    local group = AcquireZoneGroup(member.zone)
                     group[#group + 1] = member
                     zoneAdded[name] = member
                 end
@@ -1576,10 +1625,11 @@ function D4:CreateGuildMap(options)
         local width = canvas and canvas:GetWidth()
         local zoneSpace = Guild.GetZoneSpace(mapID)
         Guild.UpdateDebugMember()
-        local onlyScale = not Guild.debug.enabled and not Guild.dirty and mapID == Guild.lastMapID and width == Guild.lastWidth and zoneSpace == Guild.lastZoneSpace
+        local now = GetTime()
+        local memberDue = Guild.memberDirty and (now - Guild.lastPinUpdate >= Guild.memberInterval)
+        local onlyScale = not Guild.debug.enabled and not Guild.dirty and not memberDue and mapID == Guild.lastMapID and width == Guild.lastWidth and zoneSpace == Guild.lastZoneSpace
         if onlyScale and scale == Guild.lastScale then return end
         if onlyScale then
-            local now = GetTime()
             if Guild.settleScale ~= scale then
                 Guild.settleScale, Guild.settleAt = scale, now
 
@@ -1589,6 +1639,8 @@ function D4:CreateGuildMap(options)
             if now - Guild.settleAt < Guild.settleDelay then return end
         end
         Guild.dirty = false
+        Guild.memberDirty = false
+        Guild.lastPinUpdate = now
         Guild.lastMapID, Guild.lastScale, Guild.lastWidth, Guild.lastZoneSpace = mapID, scale, width, zoneSpace
         Guild.UpdatePins()
     end

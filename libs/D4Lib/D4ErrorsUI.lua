@@ -1,4 +1,4 @@
-local _, D4 = ...
+local AddonName, D4 = ...
 local reg = D4.GetErrorsRegistry and D4:GetErrorsRegistry() or _G["D4ErrorsRegistry"]
 if type(reg) ~= "table" then return end
 
@@ -17,6 +17,7 @@ local CIRCLE_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local CHECK_TEX = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local USER_ICON = "Interface\\Icons\\INV_Misc_Note_01"
 local DEV_ICON = 132115
+local CLOSE_TEX = "Interface\\AddOns\\" .. tostring(AddonName or "D4Lib") .. "\\libs\\D4Lib\\media\\close"
 
 local PAL = {
     bg = { 0.07, 0.08, 0.11, 1.0 },
@@ -175,18 +176,19 @@ local function CreateCloseButton(parent, onClick)
     bg:SetAllPoints(btn)
     SetRGBA(bg, 0, 0, 0, 0)
 
-    local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    txt:SetPoint("CENTER", btn, "CENTER", 0, 0)
-    txt:SetText("X")
-    txt:SetTextColor(0.70, 0.74, 0.80)
+    local icon = btn:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(20, 20)
+    icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+    icon:SetTexture(CLOSE_TEX)
+    icon:SetVertexColor(0.62, 0.66, 0.72, 1)
 
     btn:SetScript("OnEnter", function()
-        SetRGBA(bg, 0.75, 0.18, 0.22, 0.9)
-        txt:SetTextColor(1, 1, 1)
+        SetRGBA(bg, 0.17, 0.18, 0.21, 0.9)
+        icon:SetVertexColor(1, 0.4, 0.4, 1)
     end)
     btn:SetScript("OnLeave", function()
         SetRGBA(bg, 0, 0, 0, 0)
-        txt:SetTextColor(0.70, 0.74, 0.80)
+        icon:SetVertexColor(0.62, 0.66, 0.72, 1)
     end)
     btn:SetScript("OnClick", onClick)
 
