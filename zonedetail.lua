@@ -2306,7 +2306,8 @@ function MinimapLayer.GetInteriorShare(spec, tilePixels, host, tileU, spaceWidth
 	local start, finish = MinimapLayer[spec.fadeStartKey], MinimapLayer[spec.fadeEndKey]
 	if container.built == MODE_AREAS or container.cityMode then
 		viewNorm = viewNorm or MinimapLayer.GetViewNorm(scrollContainer)
-		if CITY_MAPS[host] and scrollContainer.GetScaleForMinZoom then
+		local hasZoomLevels = type(scrollContainer.zoomLevels) == "table" and scrollContainer.zoomLevels[1] ~= nil
+		if CITY_MAPS[host] and hasZoomLevels and scrollContainer.GetScaleForMinZoom then
 			local minScale = scrollContainer:GetScaleForMinZoom()
 			if minScale and minScale > 0 then
 				local minTilePixels = tileU * spaceWidth * width * minScale * viewNorm
@@ -2318,7 +2319,7 @@ function MinimapLayer.GetInteriorShare(spec, tilePixels, host, tileU, spaceWidth
 		end
 
 		local hostInfo = C_Map.GetMapInfo(host)
-		if hostInfo and hostInfo.mapType >= Enum.UIMapType.Zone and scrollContainer.GetScaleForMaxZoom then
+		if hostInfo and hostInfo.mapType >= Enum.UIMapType.Zone and hasZoomLevels and scrollContainer.GetScaleForMaxZoom then
 			local maxScale = scrollContainer:GetScaleForMaxZoom()
 			if maxScale and maxScale > 0 then
 				local maxTilePixels = tileU * spaceWidth * width * maxScale * viewNorm
@@ -3617,7 +3618,7 @@ function MapUtils:PrintMinimapTileDebug()
 	end
 
 	local left, right, top, bottom = GetSpaceRect(host)
-	MinimapLayer.DebugLine(format("active textures %d, cave textures %d (alpha %.2f), building textures %d (alpha %.2f), spaceRect %s, maxZoom %s, view %s", active, activeCaves, MinimapLayer.caveAlpha or 0, activeBuildings, MinimapLayer.buildingAlpha or 0, left and format("%.4f %.4f %.4f %.4f", left, right, top, bottom) or "nil", scrollContainer and scrollContainer.GetScaleForMaxZoom and format("%.3f", scrollContainer:GetScaleForMaxZoom()) or "?", scrollContainer and format("%.0fx%.0f", scrollContainer:GetWidth(), scrollContainer:GetHeight()) or "?"))
+	MinimapLayer.DebugLine(format("active textures %d, cave textures %d (alpha %.2f), building textures %d (alpha %.2f), spaceRect %s, maxZoom %s, view %s", active, activeCaves, MinimapLayer.caveAlpha or 0, activeBuildings, MinimapLayer.buildingAlpha or 0, left and format("%.4f %.4f %.4f %.4f", left, right, top, bottom) or "nil", scrollContainer and type(scrollContainer.zoomLevels) == "table" and scrollContainer.zoomLevels[1] ~= nil and scrollContainer.GetScaleForMaxZoom and format("%.3f", scrollContainer:GetScaleForMaxZoom()) or "?", scrollContainer and format("%.0fx%.0f", scrollContainer:GetWidth(), scrollContainer:GetHeight()) or "?"))
 	if type(MAUTTAB) == "table" then MAUTTAB["TILEDEBUG"] = MinimapLayer.debugLines end
 end
 

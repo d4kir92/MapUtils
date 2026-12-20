@@ -60,7 +60,7 @@ function Render.GetStateKey()
 	Render.lastView.mapID, Render.lastView.scale, Render.lastView.x, Render.lastView.y = mapID, scale, x, y
 	local info = mapID and C_Map.GetMapInfo(mapID)
 	local mapType = info and Render.mapTypeNames[info.mapType] or "?"
-	local minScale = scroll.GetScaleForMinZoom and scroll:GetScaleForMinZoom() or 0
+	local minScale = (type(scroll.zoomLevels) == "table" and scroll.zoomLevels[1] ~= nil and scroll.GetScaleForMinZoom) and scroll:GetScaleForMinZoom() or 0
 	local zoom = minScale > 0 and scale / minScale or 1
 	local level = zoom < 1.5 and "out" or zoom < 4 and "mid" or zoom < 12 and "in" or "max"
 

@@ -3713,7 +3713,8 @@ local function GetPoiScale()
 	if oneMap then
 		zoom = oneMap
 	elseif WorldMapFrame.GetCanvasZoomPercent ~= nil then
-		zoom = WorldMapFrame:GetCanvasZoomPercent() or 0
+		local scroll = WorldMapFrame.ScrollContainer
+		if scroll == nil or (type(scroll.zoomLevels) == "table" and scroll.zoomLevels[1] ~= nil) then zoom = WorldMapFrame:GetCanvasZoomPercent() or 0 end
 	end
 	zoom = math.min(math.max(zoom, 0), 1)
 	local scale = POI_START_SCALE + (POI_END_SCALE - POI_START_SCALE) * zoom
