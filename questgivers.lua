@@ -454,6 +454,7 @@ function QG.IsShownKind(questID, quest)
 end
 
 function QG.IsAvailable(questID, quest, giverSide)
+	if QG.IsIgnored(questID) then return false end
 	if inLog[questID] or quest[2] > player.level then return false end
 	local level = QG.GetLevel(quest)
 	if quest[2] <= 1 and level - player.level >= 10 then return false end
@@ -587,7 +588,7 @@ function QG.GetAvailableCache()
 		key = key .. (enabledCategories[index] and "1" or "0")
 	end
 
-	key = key .. (QG.showPvP and "1" or "0") .. (QG.showCloth and "1" or "0") .. (QG.showNormal and "1" or "0") .. (QG.showDungeon and "1" or "0") .. (QG.showRaid and "1" or "0") .. (QG.hideReputation and "1" or "0") .. (player.showLowLevel and "1" or "0") .. ":" .. (QG.questieMask or -1)
+	key = key .. (QG.showPvP and "1" or "0") .. (QG.showCloth and "1" or "0") .. (QG.showNormal and "1" or "0") .. (QG.showDungeon and "1" or "0") .. (QG.showRaid and "1" or "0") .. (QG.hideReputation and "1" or "0") .. (player.showLowLevel and "1" or "0") .. ":" .. (QG.questieMask or -1) .. ":" .. tostring(QG.ignoredGen or 0)
 	local now = GetTime()
 	if QG.available == nil or QG.stale or QG.availableKey ~= key or now - (QG.availableTime or 0) > QG.availableMaxAge then
 		if QG.available == nil then
@@ -1514,15 +1515,17 @@ function QG.OnEnter(pin)
 	end
 
 	local shiftHint = hasQuests and not IsShiftKeyDown()
-	if shiftHint or MapUtils:HasWaypointSupport() then GameTooltip:AddLine(" ") end
+	if shiftHint or hasQuests or MapUtils:HasWaypointSupport() then GameTooltip:AddLine(" ") end
 	if shiftHint then GameTooltip:AddLine(format("|cffffd100%s|r %s", MapUtils:Trans("LID_SHIFT"), MapUtils:Trans("LID_QUESTMOREINFO")), 1, 1, 1) end
 	if MapUtils:HasWaypointSupport() then GameTooltip:AddLine(format("|cffffd100%s|r %s", MapUtils:Trans("LID_LEFTCLICK"), MapUtils:Trans("LID_SETWAYPOINT")), 1, 1, 1) end
+	if hasQuests then GameTooltip:AddLine(format("|cffffd100%s|r %s", MapUtils:Trans("LID_RIGHTCLICK"), MapUtils:Trans("LID_IGNOREQUEST")), 1, 1, 1) end
 	GameTooltip:Show()
 	if MapUtils.EndQuestTitleTooltip ~= nil then MapUtils:EndQuestTitleTooltip(GameTooltip) end
 end
 
 function QG.OnClick(pin, button)
 	if button == "RightButton" then
+		if QG.OpenPinMenu ~= nil and QG.OpenPinMenu(pin) then return end
 		local info = C_Map.GetMapInfo(WorldMapFrame:GetMapID())
 		if info and info.parentMapID and info.parentMapID > 0 then MapUtils:SetWorldMapID(info.parentMapID) end
 
@@ -2884,6 +2887,7 @@ end
 
 function QG.IsNpcQuestAvailable(questID, quest, giverSide)
 	if quest == nil then return false end
+	if QG.IsIgnored(questID) then return false end
 	if inLog[questID] or quest[2] > player.level then return false end
 	local level = QG.GetLevel(quest)
 	if quest[2] <= 1 and level - player.level >= 10 then return false end
@@ -3107,6 +3111,1127 @@ if EventRegistry ~= nil and EventRegistry.RegisterCallback ~= nil then
 		if C_QuestLog == nil or C_QuestLog.ReadyForTurnIn == nil or not C_QuestLog.ReadyForTurnIn(questID) then return end
 		if QG.AddFollowUps(GameTooltip, questID, "", QG.INDENT, true) then GameTooltip:Show() end
 	end), MapUtils)
+end
+
+QG.ignoredGen = 0
+QG.ignoredUI = {
+	["collapsed"] = {},
+	["headerPool"] = {},
+	["rowPool"] = {},
+	["searchText"] = "",
+	["titleRefreshPending"] = false,
+	["maxConfirmPreview"] = 10,
+	["confirmWidth"] = 360,
+	["rowHeight"] = 26,
+	["headerHeight"] = 24,
+	["groupGap"] = 6,
+}
+
+function QG.GetIgnoredStore()
+	if type(MAUTTABPC) ~= "table" then MAUTTABPC = {} end
+	if type(MAUTTABPC.IGNOREDQUESTS) ~= "table" then MAUTTABPC.IGNOREDQUESTS = {} end
+
+	return MAUTTABPC.IGNOREDQUESTS
+end
+
+function QG.IsIgnored(questID)
+	if type(questID) ~= "number" or questID <= 0 then return false end
+	local store = type(MAUTTABPC) == "table" and MAUTTABPC.IGNOREDQUESTS
+	if type(store) ~= "table" then return false end
+
+	return store[questID] ~= nil and store[questID] ~= false
+end
+
+function QG.IndexQuestMetaRow(lookup, mapID, giver)
+	local starts = giver[3]
+	if type(starts) ~= "table" then return end
+	for i = 1, #starts do
+		local qid = starts[i]
+		if lookup[qid] == nil then
+			lookup[qid] = {
+				["mapID"] = mapID,
+				["giverName"] = giver[1],
+				["giverRef"] = giver[11],
+			}
+		end
+	end
+end
+
+function QG.GetQuestMeta(questID)
+	if type(questID) ~= "number" or questID <= 0 then return nil end
+	local lookup = QG.questMetaLookup
+	if lookup == nil then
+		lookup = {}
+		for mapID, rows in pairs(GIVERS) do
+			for _, giver in ipairs(rows) do
+				QG.IndexQuestMetaRow(lookup, mapID, giver)
+			end
+		end
+
+		QG.questMetaLookup = lookup
+	end
+
+	return lookup[questID]
+end
+
+function QG.GetZoneName(mapID)
+	if type(mapID) == "number" and mapID > 0 and C_Map ~= nil and C_Map.GetMapInfo ~= nil then
+		local info = C_Map.GetMapInfo(mapID)
+		if info ~= nil and type(info.name) == "string" and info.name ~= "" and not MapUtils:IsSecret(info.name) then return info.name, false end
+	end
+
+	return MapUtils:Trans("LID_IGNOREDQUESTSZONEUNKNOWN"), true
+end
+
+function QG.SaveIgnoredQuest(store, questID, mapID)
+	if type(questID) ~= "number" or questID <= 0 then return false end
+	local quest = INFO[questID]
+	local meta = mapID == nil and QG.GetQuestMeta(questID) or nil
+	local resolvedMapID = (type(mapID) == "number" and mapID > 0) and mapID or (meta and meta.mapID) or nil
+	local fallbackTitle = quest and type(quest[3]) == "string" and quest[3] ~= "" and quest[3] or nil
+	local title = QG.GetTitle(questID, fallbackTitle or tostring(questID))
+	local level = quest and quest[1] or nil
+	if type(level) ~= "number" or level <= 0 then level = nil end
+	store[questID] = {
+		["mapID"] = resolvedMapID,
+		["title"] = title,
+		["level"] = level,
+	}
+
+	return true
+end
+
+function QG.NotifyIgnoredChanged()
+	QG.ignoredGen = (QG.ignoredGen or 0) + 1
+	MapUtils:RefreshQuestGivers()
+	if WorldMapFrame ~= nil and WorldMapFrame:IsShown() then QG.Update() end
+	if MapUtils.RefreshQuestNameplates ~= nil then MapUtils:RefreshQuestNameplates() end
+	if QG.RefreshIgnoredWindow ~= nil then QG.RefreshIgnoredWindow() end
+end
+
+function MapUtils:GetIgnoredQuests()
+	return QG.GetIgnoredStore()
+end
+
+function MapUtils:IsQuestIgnored(questID)
+	return QG.IsIgnored(questID)
+end
+
+function MapUtils:GetIgnoredQuestCount()
+	local store = type(MAUTTABPC) == "table" and MAUTTABPC.IGNOREDQUESTS
+	if type(store) ~= "table" then return 0 end
+	local count = 0
+	for questID, value in pairs(store) do
+		if type(questID) == "number" and questID > 0 and value ~= nil and value ~= false then count = count + 1 end
+	end
+
+	return count
+end
+
+function MapUtils:IgnoreQuest(questID, mapID)
+	local store = QG.GetIgnoredStore()
+	if not QG.SaveIgnoredQuest(store, questID, mapID) then return false end
+	QG.NotifyIgnoredChanged()
+
+	return true
+end
+
+function MapUtils:IgnoreQuests(list)
+	if type(list) ~= "table" or #list == 0 then return false end
+	local store = QG.GetIgnoredStore()
+	local changed = false
+	for _, item in ipairs(list) do
+		local qid = type(item) == "table" and item.questID or item
+		local mid = type(item) == "table" and item.mapID or nil
+		if QG.SaveIgnoredQuest(store, qid, mid) then changed = true end
+	end
+
+	if changed then QG.NotifyIgnoredChanged() end
+
+	return changed
+end
+
+function MapUtils:UnignoreQuest(questID)
+	if type(questID) ~= "number" or questID <= 0 then return false end
+	local store = QG.GetIgnoredStore()
+	if store[questID] == nil then return false end
+	store[questID] = nil
+	QG.NotifyIgnoredChanged()
+
+	return true
+end
+
+function MapUtils:UnignoreAllQuests()
+	local store = QG.GetIgnoredStore()
+	if next(store) == nil then return false end
+	wipe(store)
+	QG.NotifyIgnoredChanged()
+
+	return true
+end
+
+function QG.GetLevelHex(level)
+	if type(level) ~= "number" or level <= 0 then return "|cffffd100" end
+	local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
+	if color == nil then return "|cffffd100" end
+
+	return format("|cff%02x%02x%02x", math.floor((color.r or 1) * 255 + 0.5), math.floor((color.g or 1) * 255 + 0.5), math.floor((color.b or 1) * 255 + 0.5))
+end
+
+function QG.FormatMenuQuestLabel(questID, quest)
+	local level = quest ~= nil and QG.GetLevel(quest) or 0
+	local title = QG.GetColoredTitle(questID, quest)
+	if level > 0 then return format("%s[%d]|r %s", QG.GetLevelHex(level), level, title) end
+
+	return title
+end
+
+function QG.CollectPinIgnoreGroups(pin)
+	local groups = {}
+	local byName = {}
+	local allQuests = {}
+	local seenAll = {}
+	local cluster = pin and pin.cluster
+	if cluster == nil or type(cluster.spots) ~= "table" then return groups, allQuests end
+	for _, spot in ipairs(cluster.spots) do
+		if type(spot.quests) == "table" and #spot.quests > 0 then
+			local group = byName[spot.name]
+			if group == nil then
+				local title = QG.LocalName(spot.giver and spot.giver[11], spot.name)
+				group = {
+					["title"] = title or spot.name or "",
+					["quests"] = {},
+				}
+				byName[spot.name] = group
+				tinsert(groups, group)
+			end
+
+			for _, questID in ipairs(spot.quests) do
+				if not seenAll[questID] then
+					seenAll[questID] = true
+					local entry = {
+						["questID"] = questID,
+						["mapID"] = spot.mapID,
+					}
+					tinsert(group.quests, entry)
+					tinsert(allQuests, entry)
+				end
+			end
+		end
+	end
+
+	return groups, allQuests
+end
+
+function QG.OpenPinMenu(pin)
+	if pin == nil or pin.cluster == nil or MapUtils.ShowEntryMenu == nil then return false end
+	local groups, allQuests = QG.CollectPinIgnoreGroups(pin)
+	if #allQuests == 0 then return false end
+	if GameTooltip ~= nil and GameTooltip:IsOwned(pin) then GameTooltip:Hide() end
+	local entries = {}
+	if #allQuests == 1 then
+		local item = allQuests[1]
+		tinsert(entries, {
+			["title"] = true,
+			["text"] = QG.FormatMenuQuestLabel(item.questID, INFO[item.questID]),
+		})
+		tinsert(entries, {
+			["text"] = MapUtils:Trans("LID_IGNOREQUEST"),
+			["func"] = function() MapUtils:IgnoreQuest(item.questID, item.mapID) end,
+		})
+	else
+		tinsert(entries, {
+			["title"] = true,
+			["text"] = MapUtils:Trans("LID_IGNOREQUEST"),
+		})
+		for _, group in ipairs(groups) do
+			if #groups > 1 and group.title ~= "" then
+				tinsert(entries, {
+					["title"] = true,
+					["text"] = group.title,
+				})
+			end
+
+			for _, item in ipairs(group.quests) do
+				local qid, mid = item.questID, item.mapID
+				tinsert(entries, {
+					["text"] = QG.FormatMenuQuestLabel(qid, INFO[qid]),
+					["func"] = function() MapUtils:IgnoreQuest(qid, mid) end,
+				})
+			end
+		end
+
+		tinsert(entries, {["divider"] = true})
+		tinsert(entries, {
+			["text"] = format(MapUtils:Trans("LID_IGNOREALLQUESTSHERE"), #allQuests),
+			["func"] = function() MapUtils:IgnoreQuests(allQuests) end,
+		})
+	end
+
+	MapUtils:ShowEntryMenu(pin, entries)
+
+	return true
+end
+
+function QG.GetIgnoredGroupBy()
+	local val = type(MAUTTAB) == "table" and MAUTTAB["IGNOREDQUESTSGROUP"] or "ZONE"
+	if val ~= "ZONE" and val ~= "LEVEL" and val ~= "NONE" then return "ZONE" end
+
+	return val
+end
+
+function QG.SetIgnoredGroupBy(val)
+	if val ~= "ZONE" and val ~= "LEVEL" and val ~= "NONE" then val = "ZONE" end
+	if type(MAUTTAB) ~= "table" then MAUTTAB = {} end
+	MAUTTAB["IGNOREDQUESTSGROUP"] = val
+	QG.RefreshIgnoredWindow()
+end
+
+function QG.GetIgnoredSortBy()
+	local val = type(MAUTTAB) == "table" and MAUTTAB["IGNOREDQUESTSSORT"] or "LEVEL"
+	if val ~= "LEVEL" and val ~= "ZONE" and val ~= "NAME" then return "LEVEL" end
+
+	return val
+end
+
+function QG.SetIgnoredSortBy(val)
+	if val ~= "LEVEL" and val ~= "ZONE" and val ~= "NAME" then val = "LEVEL" end
+	if type(MAUTTAB) ~= "table" then MAUTTAB = {} end
+	MAUTTAB["IGNOREDQUESTSSORT"] = val
+	QG.RefreshIgnoredWindow()
+end
+
+function QG.IsIgnoredSortAsc()
+	if type(MAUTTAB) ~= "table" then return true end
+
+	return MAUTTAB["IGNOREDQUESTSASC"] ~= false
+end
+
+function QG.SetIgnoredSortAsc(asc)
+	if type(MAUTTAB) ~= "table" then MAUTTAB = {} end
+	MAUTTAB["IGNOREDQUESTSASC"] = asc ~= false
+	QG.RefreshIgnoredWindow()
+end
+
+function QG.GetIgnoredGroupLabel(val)
+	if val == "LEVEL" then return MapUtils:Trans("LID_IGNOREDQUESTSGROUPLEVEL") end
+	if val == "NONE" then return MapUtils:Trans("LID_IGNOREDQUESTSGROUPNONE") end
+
+	return MapUtils:Trans("LID_IGNOREDQUESTSGROUPZONE")
+end
+
+function QG.GetIgnoredSortLabel(val)
+	if val == "ZONE" then return MapUtils:Trans("LID_IGNOREDQUESTSGROUPZONE") end
+	if val == "NAME" then return MapUtils:Trans("LID_IGNOREDQUESTSSORTNAME") end
+
+	return MapUtils:Trans("LID_IGNOREDQUESTSGROUPLEVEL")
+end
+
+function QG.CollectIgnoredEntries()
+	local store = type(MAUTTABPC) == "table" and MAUTTABPC.IGNOREDQUESTS
+	local items = {}
+	if type(store) ~= "table" then return items end
+	for questID, saved in pairs(store) do
+		if type(questID) == "number" and questID > 0 and saved ~= nil and saved ~= false then
+			local quest = INFO[questID]
+			local meta = QG.GetQuestMeta(questID)
+			local savedMapID = type(saved) == "table" and saved.mapID or nil
+			local savedTitle = type(saved) == "table" and saved.title or nil
+			local savedLevel = type(saved) == "table" and saved.level or nil
+			local mapID = (type(savedMapID) == "number" and savedMapID > 0) and savedMapID or (meta and meta.mapID) or nil
+			local zoneName, zoneUnknown = QG.GetZoneName(mapID)
+			local fallbackTitle = (quest and type(quest[3]) == "string" and quest[3] ~= "" and quest[3]) or (type(savedTitle) == "string" and savedTitle ~= "" and savedTitle) or tostring(questID)
+			local title = QG.GetTitle(questID, fallbackTitle)
+			if type(title) ~= "string" or title == "" then title = fallbackTitle end
+			local level = (quest and type(quest[1]) == "number" and quest[1] > 0 and quest[1]) or (type(savedLevel) == "number" and savedLevel > 0 and savedLevel) or 0
+			local giverName = ""
+			if meta ~= nil and meta.giverName ~= nil then giverName = QG.LocalName(meta.giverRef, meta.giverName) or meta.giverName end
+			tinsert(items, {
+				["questID"] = questID,
+				["quest"] = quest,
+				["title"] = title,
+				["lowerTitle"] = string.lower(title),
+				["lowerFallback"] = string.lower(fallbackTitle),
+				["level"] = level,
+				["mapID"] = mapID,
+				["zoneName"] = zoneName,
+				["lowerZone"] = string.lower(zoneName),
+				["zoneUnknown"] = zoneUnknown == true,
+				["giverName"] = giverName,
+				["lowerGiver"] = string.lower(giverName),
+			})
+		end
+	end
+
+	return items
+end
+
+function QG.MatchesIgnoredSearch(item, query)
+	if query == nil or query == "" then return true end
+	if string.find(item.lowerTitle, query, 1, true) ~= nil then return true end
+	if item.lowerFallback ~= item.lowerTitle and string.find(item.lowerFallback, query, 1, true) ~= nil then return true end
+	if string.find(item.lowerZone, query, 1, true) ~= nil then return true end
+	if item.lowerGiver ~= "" and string.find(item.lowerGiver, query, 1, true) ~= nil then return true end
+	if string.find(tostring(item.questID), query, 1, true) ~= nil then return true end
+	if item.level > 0 then
+		local lvlStr = tostring(item.level)
+		if string.find(lvlStr, query, 1, true) ~= nil or string.find("[" .. lvlStr .. "]", query, 1, true) ~= nil then return true end
+	end
+
+	return false
+end
+
+function QG.CompareIgnoredItems(a, b, sortBy, asc)
+	if sortBy == "ZONE" then
+		if a.zoneUnknown ~= b.zoneUnknown then return not a.zoneUnknown end
+		if a.lowerZone ~= b.lowerZone then
+			if asc then return a.lowerZone < b.lowerZone end
+
+			return a.lowerZone > b.lowerZone
+		end
+
+		if a.level ~= b.level then
+			if a.level == 0 then return false end
+			if b.level == 0 then return true end
+
+			return a.level < b.level
+		end
+
+		if a.lowerTitle ~= b.lowerTitle then return a.lowerTitle < b.lowerTitle end
+
+		return a.questID < b.questID
+	end
+
+	if sortBy == "NAME" then
+		if a.lowerTitle ~= b.lowerTitle then
+			if asc then return a.lowerTitle < b.lowerTitle end
+
+			return a.lowerTitle > b.lowerTitle
+		end
+
+		if a.level ~= b.level then
+			if a.level == 0 then return false end
+			if b.level == 0 then return true end
+
+			return a.level < b.level
+		end
+
+		if a.lowerZone ~= b.lowerZone then return a.lowerZone < b.lowerZone end
+
+		return a.questID < b.questID
+	end
+
+	if a.level ~= b.level then
+		if a.level == 0 then return false end
+		if b.level == 0 then return true end
+		if asc then return a.level < b.level end
+
+		return a.level > b.level
+	end
+
+	if a.zoneUnknown ~= b.zoneUnknown then return not a.zoneUnknown end
+	if a.lowerZone ~= b.lowerZone then return a.lowerZone < b.lowerZone end
+	if a.lowerTitle ~= b.lowerTitle then return a.lowerTitle < b.lowerTitle end
+
+	return a.questID < b.questID
+end
+
+function QG.BuildIgnoredGroups(items, groupBy, sortBy, asc)
+	if groupBy == "NONE" then
+		table.sort(items, function(a, b) return QG.CompareIgnoredItems(a, b, sortBy, asc) end)
+		if #items == 0 then return {} end
+
+		return {
+			{
+				["key"] = nil,
+				["label"] = nil,
+				["items"] = items,
+			}
+		}
+	end
+
+	local groups = {}
+	local byKey = {}
+	if groupBy == "LEVEL" then
+		for _, item in ipairs(items) do
+			local bracket = item.level > 0 and (math.floor((item.level - 1) / 10) * 10 + 1) or 0
+			local key = "LEVEL:" .. tostring(bracket)
+			local group = byKey[key]
+			if group == nil then
+				local label = bracket > 0 and format(MapUtils:Trans("LID_IGNOREDQUESTSLEVELRANGE"), bracket, bracket + 9) or MapUtils:Trans("LID_IGNOREDQUESTSLEVELUNKNOWN")
+				group = {
+					["key"] = key,
+					["label"] = label,
+					["bracket"] = bracket,
+					["items"] = {},
+				}
+				byKey[key] = group
+				tinsert(groups, group)
+			end
+
+			tinsert(group.items, item)
+		end
+
+		local groupAsc = sortBy == "LEVEL" and asc or true
+		table.sort(groups, function(a, b)
+			if a.bracket == b.bracket then return false end
+			if a.bracket == 0 then return false end
+			if b.bracket == 0 then return true end
+			if groupAsc then return a.bracket < b.bracket end
+
+			return a.bracket > b.bracket
+		end)
+
+		for _, group in ipairs(groups) do
+			table.sort(group.items, function(a, b) return QG.CompareIgnoredItems(a, b, sortBy, asc) end)
+		end
+
+		return groups
+	end
+
+	for _, item in ipairs(items) do
+		local key = "ZONE:" .. (item.zoneUnknown and "__UNKNOWN__" or item.lowerZone)
+		local group = byKey[key]
+		if group == nil then
+			group = {
+				["key"] = key,
+				["label"] = item.zoneName,
+				["lowerZone"] = item.lowerZone,
+				["unknown"] = item.zoneUnknown,
+				["items"] = {},
+			}
+			byKey[key] = group
+			tinsert(groups, group)
+		end
+
+		tinsert(group.items, item)
+	end
+
+	local groupAsc = sortBy == "ZONE" and asc or true
+	local innerSort = sortBy == "ZONE" and "LEVEL" or sortBy
+	table.sort(groups, function(a, b)
+		if a.unknown ~= b.unknown then return not a.unknown end
+		if a.lowerZone ~= b.lowerZone then
+			if groupAsc then return a.lowerZone < b.lowerZone end
+
+			return a.lowerZone > b.lowerZone
+		end
+
+		return false
+	end)
+
+	for _, group in ipairs(groups) do
+		table.sort(group.items, function(a, b) return QG.CompareIgnoredItems(a, b, innerSort, asc) end)
+	end
+
+	return groups
+end
+
+function QG.ShowIgnoredRowTooltip(row)
+	local item = row and row.item
+	if item == nil or GameTooltip == nil then return end
+	local questID = item.questID
+	local quest = item.quest or INFO[questID]
+	GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+	if MapUtils.BeginQuestTitleTooltip ~= nil then
+		MapUtils:BeginQuestTitleTooltip(GameTooltip, function()
+			if row:IsShown() and GameTooltip:IsOwned(row) then QG.ShowIgnoredRowTooltip(row) end
+		end)
+	end
+
+	if quest ~= nil then
+		local line, r, g, b = QG.FormatQuestLine(questID, quest, "")
+		GameTooltip:SetText(line, r, g, b, 1, true)
+		GameTooltip:AddLine(format("|cffffd100%s:|r %s", MapUtils:Trans("LID_IGNOREDQUESTSGROUPZONE"), item.zoneName), 1, 1, 1)
+		if item.giverName ~= "" then GameTooltip:AddLine(item.giverName, 1, 0.82, 0) end
+		QG.AddQuestReputationLine(GameTooltip, questID, quest, "")
+		QG.AddQuestDetails(questID, quest)
+	else
+		local levelTag = item.level > 0 and format("[%d] ", item.level) or ""
+		GameTooltip:SetText(levelTag .. item.title, 1, 0.82, 0, 1, true)
+		GameTooltip:AddLine(format("|cffffd100%s:|r %s", MapUtils:Trans("LID_IGNOREDQUESTSGROUPZONE"), item.zoneName), 1, 1, 1)
+	end
+
+	GameTooltip:AddLine(format("|cff888888ID: %d|r", questID), 0.55, 0.55, 0.55)
+	GameTooltip:Show()
+	if MapUtils.EndQuestTitleTooltip ~= nil then MapUtils:EndQuestTitleTooltip(GameTooltip) end
+end
+
+function QG.AcquireIgnoredHeader(index)
+	local ui = QG.ignoredUI
+	local header = ui.headerPool[index]
+	if header ~= nil then return header end
+	local parent = ui.window.content
+	header = CreateFrame("Button", nil, parent)
+	header:SetHeight(ui.headerHeight)
+	header.Icon = header:CreateTexture(nil, "OVERLAY")
+	header.Icon:SetSize(16, 16)
+	header.Icon:SetPoint("LEFT", header, "LEFT", 0, 0)
+	header.Label = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	header.Label:SetPoint("LEFT", header.Icon, "RIGHT", 4, 0)
+	header.Label:SetPoint("RIGHT", header, "RIGHT", -4, 0)
+	header.Label:SetJustifyH("LEFT")
+	header.Label:SetWordWrap(false)
+	header.Line = header:CreateTexture(nil, "ARTWORK")
+	header.Line:SetHeight(1)
+	header.Line:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
+	header.Line:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 0)
+	if header.Line.SetColorTexture then
+		header.Line:SetColorTexture(1, 0.82, 0, 0.35)
+	else
+		header.Line:SetTexture(1, 0.82, 0, 0.35)
+	end
+
+	local highlight = header:CreateTexture(nil, "HIGHLIGHT")
+	highlight:SetAllPoints(header)
+	if highlight.SetColorTexture then
+		highlight:SetColorTexture(1, 1, 1, 0.1)
+	else
+		highlight:SetTexture(1, 1, 1, 0.1)
+	end
+
+	header:SetScript("OnClick", function(sel)
+		if sel.groupKey == nil then return end
+		ui.collapsed[sel.groupKey] = not ui.collapsed[sel.groupKey]
+		QG.LayoutIgnoredContent()
+	end)
+	ui.headerPool[index] = header
+
+	return header
+end
+
+function QG.AcquireIgnoredRow(index)
+	local ui = QG.ignoredUI
+	local row = ui.rowPool[index]
+	if row ~= nil then return row end
+	local parent = ui.window.content
+	row = CreateFrame("Button", nil, parent)
+	row:SetHeight(ui.rowHeight)
+	row.Background = row:CreateTexture(nil, "BACKGROUND")
+	row.Background:SetAllPoints(row)
+	local highlight = row:CreateTexture(nil, "HIGHLIGHT")
+	highlight:SetAllPoints(row)
+	if highlight.SetColorTexture then
+		highlight:SetColorTexture(1, 1, 1, 0.1)
+	else
+		highlight:SetTexture(1, 1, 1, 0.1)
+	end
+
+	row.Icon = row:CreateTexture(nil, "ARTWORK")
+	row.Icon:SetSize(16, 16)
+	row.Icon:SetPoint("LEFT", row, "LEFT", 4, 0)
+	row.UnignoreBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+	row.UnignoreBtn:SetHeight(20)
+	row.UnignoreBtn:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+	row.UnignoreBtn:SetScript("OnClick", function()
+		if row.item ~= nil then MapUtils:UnignoreQuest(row.item.questID) end
+	end)
+	row.ZoneText = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	row.ZoneText:SetPoint("RIGHT", row.UnignoreBtn, "LEFT", -8, 0)
+	row.ZoneText:SetJustifyH("RIGHT")
+	row.ZoneText:SetWordWrap(false)
+	row.Title = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	row.Title:SetPoint("LEFT", row.Icon, "RIGHT", 6, 0)
+	row.Title:SetJustifyH("LEFT")
+	row.Title:SetWordWrap(false)
+	row:SetScript("OnEnter", function(sel) QG.ShowIgnoredRowTooltip(sel) end)
+	row:SetScript("OnLeave", function(sel) if GameTooltip ~= nil and GameTooltip:IsOwned(sel) then GameTooltip:Hide() end end)
+	row:SetScript("OnHide", function(sel) if GameTooltip ~= nil and GameTooltip:IsOwned(sel) then GameTooltip:Hide() end end)
+	ui.rowPool[index] = row
+
+	return row
+end
+
+function QG.ApplyRowQuestIcon(texture, questID, quest)
+	local path, isAtlas = QG.GetUnitStartIcon(questID, quest)
+	if isAtlas and C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil and C_Texture.GetAtlasInfo(path) ~= nil then
+		texture:SetAtlas(path)
+	else
+		texture:SetTexCoord(0, 1, 0, 1)
+		texture:SetTexture(path)
+	end
+end
+
+function QG.UpdateIgnoredArrow(button, ascending)
+	if button == nil or button.arrow == nil then return end
+	local arrow = button.arrow
+	if arrow.isAtlas then
+		if ascending then
+			arrow:SetTexCoord(0, 1, 1, 0)
+		else
+			arrow:SetTexCoord(0, 1, 0, 1)
+		end
+	elseif ascending then
+		arrow:SetTexCoord(0, 0.5625, 0, 1)
+	else
+		arrow:SetTexCoord(0, 0.5625, 1, 0)
+	end
+end
+
+function QG.SetIgnoredDropdownText(dropdown, text)
+	if dropdown == nil then return end
+	if dropdown.SetDefaultText ~= nil then dropdown:SetDefaultText(text) end
+	if dropdown.Update ~= nil then dropdown:Update() end
+	if dropdown.SetText ~= nil then dropdown:SetText(text) end
+end
+
+function QG.CreateIgnoredDropdown(parent, width, getChoices, getValue, setValue)
+	local modern = not MapUtils:IsGamepadUI() and MapUtils.CheckTemplates ~= nil and MapUtils:CheckTemplates("WowStyle1DropdownTemplate")
+	local dropdown = modern and CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate") or CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+	dropdown:SetSize(width, 22)
+	if modern and dropdown.SetupMenu ~= nil then
+		dropdown:SetupMenu(function(_, root)
+			for _, choice in ipairs(getChoices()) do
+				local val = choice.value
+				root:CreateRadio(choice.label, function() return getValue() == val end, function() setValue(val) end)
+			end
+		end)
+	else
+		dropdown:SetScript("OnClick", function(btn)
+			if MapUtils.ShowEntryMenu == nil then return end
+			local entries = {}
+			for _, choice in ipairs(getChoices()) do
+				local val = choice.value
+				tinsert(entries, {
+					["text"] = choice.label,
+					["radio"] = true,
+					["checked"] = function() return getValue() == val end,
+					["func"] = function() setValue(val) end,
+				})
+			end
+
+			MapUtils:ShowEntryMenu(btn, entries)
+		end)
+	end
+
+	return dropdown
+end
+
+function QG.LayoutIgnoredContent()
+	local ui = QG.ignoredUI
+	local win = ui.window
+	if win == nil or not win:IsShown() then return end
+	local content = win.content
+	local contentWidth = math.max(200, (win.contentWidth or (win:GetWidth() - 56)) - 8)
+	content:SetWidth(contentWidth)
+	local groupBy = QG.GetIgnoredGroupBy()
+	local sortBy = QG.GetIgnoredSortBy()
+	local asc = QG.IsIgnoredSortAsc()
+	local query = string.lower(strtrim(ui.searchText or ""))
+	local searching = query ~= ""
+	local allItems = QG.CollectIgnoredEntries()
+	local filtered = {}
+	for _, item in ipairs(allItems) do
+		if QG.MatchesIgnoredSearch(item, query) then tinsert(filtered, item) end
+	end
+
+	local groups = QG.BuildIgnoredGroups(filtered, groupBy, sortBy, asc)
+	local headerIndex = 0
+	local rowIndex = 0
+	local y = -4
+	local indent = groupBy ~= "NONE" and 10 or 0
+	local showZoneCol = groupBy ~= "ZONE"
+	local unignoreLabel = MapUtils:Trans("LID_STOPIGNORE")
+	for gIdx, group in ipairs(groups) do
+		local isCollapsed = false
+		if group.key ~= nil then
+			headerIndex = headerIndex + 1
+			if gIdx > 1 then y = y - ui.groupGap end
+			isCollapsed = not searching and ui.collapsed[group.key] == true
+			local header = QG.AcquireIgnoredHeader(headerIndex)
+			header.groupKey = group.key
+			header:SetWidth(contentWidth)
+			header:ClearAllPoints()
+			header:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
+			header.Icon:SetTexture(isCollapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
+			header.Label:SetText(format("%s (%d)", group.label, #group.items))
+			header:Show()
+			y = y - ui.headerHeight - 2
+		end
+
+		if not isCollapsed then
+			for itemIdx, item in ipairs(group.items) do
+				rowIndex = rowIndex + 1
+				local row = QG.AcquireIgnoredRow(rowIndex)
+				row.item = item
+				row:SetWidth(math.max(120, contentWidth - indent))
+				row:ClearAllPoints()
+				row:SetPoint("TOPLEFT", content, "TOPLEFT", indent, y)
+				if itemIdx % 2 == 0 then
+					if row.Background.SetColorTexture then
+						row.Background:SetColorTexture(1, 1, 1, 0.04)
+					else
+						row.Background:SetTexture(1, 1, 1, 0.04)
+					end
+				elseif row.Background.SetColorTexture then
+					row.Background:SetColorTexture(0, 0, 0, 0)
+				else
+					row.Background:SetTexture(0, 0, 0, 0)
+				end
+
+				QG.ApplyRowQuestIcon(row.Icon, item.questID, item.quest)
+				row.UnignoreBtn:SetText(unignoreLabel)
+				local fs = row.UnignoreBtn.GetFontString and row.UnignoreBtn:GetFontString()
+				local btnWidth = math.max(92, math.ceil((fs and fs:GetStringWidth() or 80) + 20))
+				row.UnignoreBtn:SetWidth(btnWidth)
+				local titleColor = QG.GetQuestColor(item.questID, item.quest)
+				local displayTitle = titleColor and (titleColor .. item.title .. "|r") or item.title
+				if item.level > 0 then
+					row.Title:SetText(format("%s[%d]|r %s", QG.GetLevelHex(item.level), item.level, displayTitle))
+				else
+					row.Title:SetText(displayTitle)
+				end
+
+				row.Title:ClearAllPoints()
+				row.Title:SetPoint("LEFT", row.Icon, "RIGHT", 6, 0)
+				if showZoneCol then
+					local zoneMaxW = math.min(140, math.max(70, math.floor((contentWidth - indent - btnWidth) * 0.34)))
+					row.ZoneText:SetWidth(zoneMaxW)
+					row.ZoneText:SetText(item.zoneName)
+					row.ZoneText:Show()
+					row.Title:SetPoint("RIGHT", row.ZoneText, "LEFT", -8, 0)
+				else
+					row.ZoneText:Hide()
+					row.Title:SetPoint("RIGHT", row.UnignoreBtn, "LEFT", -8, 0)
+				end
+
+				row:Show()
+				y = y - ui.rowHeight
+			end
+		end
+	end
+
+	for i = headerIndex + 1, #ui.headerPool do
+		ui.headerPool[i].groupKey = nil
+		ui.headerPool[i]:Hide()
+	end
+
+	for i = rowIndex + 1, #ui.rowPool do
+		ui.rowPool[i].item = nil
+		ui.rowPool[i]:Hide()
+	end
+
+	if #filtered == 0 then
+		win.emptyText:SetWidth(math.max(120, contentWidth - 16))
+		if #allItems == 0 then
+			win.emptyText:SetText(MapUtils:Trans("LID_IGNOREDQUESTSEMPTY"))
+		else
+			win.emptyText:SetText(MapUtils:Trans("LID_IGNOREDQUESTSNOMATCH"))
+		end
+
+		win.emptyText:Show()
+		y = -52
+	else
+		win.emptyText:Hide()
+	end
+
+	content:SetHeight(math.max(1, -y + 6))
+	if win.UpdateScroll ~= nil then win:UpdateScroll() end
+	if win.countText ~= nil then
+		if searching then
+			win.countText:SetText(format(MapUtils:Trans("LID_IGNOREDQUESTSCOUNTFILTERED"), #filtered, #allItems))
+		elseif #allItems == 1 then
+			win.countText:SetText(MapUtils:Trans("LID_IGNOREDQUESTSCOUNTONE"))
+		else
+			win.countText:SetText(format(MapUtils:Trans("LID_IGNOREDQUESTSCOUNT"), #allItems))
+		end
+	end
+
+	if win.stopAllBtn ~= nil then
+		win.stopAllBtn:SetText(MapUtils:Trans("LID_STOPIGNOREALL"))
+		local sfs = win.stopAllBtn.GetFontString and win.stopAllBtn:GetFontString()
+		win.stopAllBtn:SetWidth(math.max(130, math.ceil((sfs and sfs:GetStringWidth() or 110) + 24)))
+		win.stopAllBtn:SetEnabled(#allItems > 0)
+	end
+end
+
+function QG.RefreshIgnoredWindow()
+	local ui = QG.ignoredUI
+	local win = ui.window
+	if win == nil or not win:IsShown() then return end
+	if win.titleBar ~= nil and win.titleBar.Title ~= nil then
+		local icon = MapUtils.GetAddonIcon and MapUtils:GetAddonIcon()
+		local prefix = icon and format("|T%s:16:16:0:0|t ", tostring(icon)) or ""
+		win.titleBar.Title:SetText(prefix .. MapUtils:Trans("LID_IGNOREDQUESTS"))
+	end
+
+	if win.searchBox ~= nil and win.searchBox.Hint ~= nil then win.searchBox.Hint:SetText(MapUtils:Trans("LID_SEARCH")) end
+	if win.groupLabel ~= nil then win.groupLabel:SetText(MapUtils:Trans("LID_IGNOREDQUESTSGROUPBY") .. ":") end
+	if win.sortLabel ~= nil then win.sortLabel:SetText(MapUtils:Trans("LID_IGNOREDQUESTSSORTBY") .. ":") end
+	QG.SetIgnoredDropdownText(win.groupDropdown, QG.GetIgnoredGroupLabel(QG.GetIgnoredGroupBy()))
+	QG.SetIgnoredDropdownText(win.sortDropdown, QG.GetIgnoredSortLabel(QG.GetIgnoredSortBy()))
+	QG.UpdateIgnoredArrow(win.dirBtn, QG.IsIgnoredSortAsc())
+	QG.LayoutIgnoredContent()
+end
+
+function QG.CreateUnignoreAllDialog()
+	local ui = QG.ignoredUI
+	if ui.confirmDialog ~= nil then return ui.confirmDialog end
+	local dialog = MapUtils:CreateUIWindowFrame("MapUtilsUnignoreAllDialog", UIParent)
+	dialog:SetSize(ui.confirmWidth, 160)
+	dialog:SetPoint("CENTER")
+	dialog:SetFrameStrata("FULLSCREEN_DIALOG")
+	dialog:SetToplevel(true)
+	dialog:EnableMouse(true)
+	dialog:SetMovable(true)
+	dialog:SetClampedToScreen(true)
+	dialog:RegisterForDrag("LeftButton")
+	dialog:SetScript("OnDragStart", dialog.StartMoving)
+	dialog:SetScript("OnDragStop", dialog.StopMovingOrSizing)
+	dialog.title = dialog.TitleText
+	if dialog.title == nil then
+		dialog.title = dialog:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		dialog.title:SetPoint("TOP", 0, -6)
+	end
+
+	if dialog.CloseButton ~= nil then dialog.CloseButton:SetScript("OnClick", function() dialog:Hide() end) end
+	dialog.message = dialog:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	dialog.message:SetPoint("TOPLEFT", 16, -34)
+	dialog.message:SetPoint("TOPRIGHT", -16, -34)
+	dialog.message:SetJustifyH("LEFT")
+	dialog.message:SetWordWrap(true)
+	dialog.list = dialog:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	dialog.list:SetPoint("TOPLEFT", dialog.message, "BOTTOMLEFT", 0, -10)
+	dialog.list:SetPoint("TOPRIGHT", dialog.message, "BOTTOMRIGHT", 0, -10)
+	dialog.list:SetJustifyH("LEFT")
+	dialog.list:SetWordWrap(true)
+	local buttonWidth = math.floor((ui.confirmWidth - 40) / 2)
+	dialog.confirmButton = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
+	dialog.confirmButton:SetSize(buttonWidth, 22)
+	dialog.confirmButton:SetPoint("BOTTOMLEFT", 16, 12)
+	dialog.confirmButton:SetText(YES or "Yes")
+	dialog.confirmButton:SetScript("OnClick", function()
+		dialog:Hide()
+		MapUtils:UnignoreAllQuests()
+	end)
+	dialog.cancelButton = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
+	dialog.cancelButton:SetSize(buttonWidth, 22)
+	dialog.cancelButton:SetPoint("BOTTOMRIGHT", -16, 12)
+	dialog.cancelButton:SetText(NO or "No")
+	dialog.cancelButton:SetScript("OnClick", function() dialog:Hide() end)
+	dialog:Hide()
+	ui.confirmDialog = dialog
+
+	return dialog
+end
+
+function QG.OpenUnignoreAllConfirm()
+	local items = QG.CollectIgnoredEntries()
+	if #items == 0 then return end
+	table.sort(items, function(a, b) return QG.CompareIgnoredItems(a, b, "ZONE", true) end)
+	local dialog = QG.CreateUnignoreAllDialog()
+	local ui = QG.ignoredUI
+	dialog.title:SetText(MapUtils:Trans("LID_STOPIGNOREALLTITLE"))
+	if #items == 1 then
+		dialog.message:SetText(MapUtils:Trans("LID_STOPIGNOREALLCONFIRMONE"))
+	else
+		dialog.message:SetFormattedText(MapUtils:Trans("LID_STOPIGNOREALLCONFIRM"), #items)
+	end
+
+	local lines = {}
+	local shown = math.min(#items, ui.maxConfirmPreview)
+	for i = 1, shown do
+		local item = items[i]
+		local levelTag = item.level > 0 and format("[%d] ", item.level) or ""
+		tinsert(lines, format("|cffaaaaaa- %s%s|r", levelTag, item.title))
+	end
+
+	if #items > shown then tinsert(lines, format("|cff888888... (+%d)|r", #items - shown)) end
+	dialog.list:SetText(table.concat(lines, "\n"))
+	local textHeight = math.ceil((dialog.message:GetStringHeight() or 28) + (dialog.list:GetStringHeight() or 16))
+	dialog:SetHeight(math.max(132, textHeight + 96))
+	if ui.window ~= nil then dialog:SetFrameLevel(math.max(200, (ui.window:GetFrameLevel() or 1) + 50)) end
+	dialog:Show()
+	dialog:Raise()
+end
+
+function QG.CreateIgnoredWindow()
+	local ui = QG.ignoredUI
+	if ui.window ~= nil then return ui.window end
+	local icon = MapUtils.GetAddonIcon and MapUtils:GetAddonIcon()
+	local prefix = icon and format("|T%s:16:16:0:0|t ", tostring(icon)) or ""
+	local win = MapUtils:CreateUIWindow({
+		["name"] = "MapUtilsIgnoredQuests",
+		["pTab"] = {"CENTER"},
+		["width"] = math.max(460, MapUtils:GetConfig("IGNOREDQUESTSWIDTH", 580)),
+		["height"] = math.max(280, MapUtils:GetConfig("IGNOREDQUESTSHEIGHT", 460)),
+		["minWidth"] = 460,
+		["minHeight"] = 280,
+		["resizable"] = true,
+		["onResize"] = function(width, height)
+			MapUtils:SV(MAUTTAB, "IGNOREDQUESTSWIDTH", width)
+			MapUtils:SV(MAUTTAB, "IGNOREDQUESTSHEIGHT", height)
+		end,
+		["title"] = prefix .. MapUtils:Trans("LID_IGNOREDQUESTS"),
+	})
+
+	win.layoutSuspended = true
+	win:SetFrameStrata("FULLSCREEN_DIALOG")
+	local header = win:AddHeader({["height"] = 58})
+	local searchBox = CreateFrame("EditBox", "MapUtilsIgnoredQuestsSearch", header, "InputBoxTemplate")
+	searchBox:SetPoint("TOPLEFT", header, "TOPLEFT", 9, -2)
+	searchBox:SetPoint("TOPRIGHT", header, "TOPRIGHT", -3, -2)
+	searchBox:SetHeight(24)
+	for _, region in pairs({searchBox:GetRegions()}) do
+		if region:IsObjectType("Texture") then region:SetHeight(24) end
+	end
+
+	searchBox:SetAutoFocus(false)
+	searchBox:SetMaxLetters(60)
+	searchBox.Hint = searchBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	searchBox.Hint:SetPoint("LEFT", searchBox, "LEFT", 4, 0)
+	searchBox.Hint:SetText(MapUtils:Trans("LID_SEARCH"))
+	local clearBtn = CreateFrame("Button", nil, searchBox)
+	clearBtn:SetSize(16, 16)
+	clearBtn:SetPoint("RIGHT", searchBox, "RIGHT", -4, 0)
+	clearBtn.text = clearBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	clearBtn.text:SetPoint("CENTER", 0, 0)
+	clearBtn.text:SetText("x")
+	clearBtn.text:SetTextColor(0.7, 0.7, 0.7)
+	clearBtn:SetScript("OnEnter", function(sel) sel.text:SetTextColor(1, 1, 1) end)
+	clearBtn:SetScript("OnLeave", function(sel) sel.text:SetTextColor(0.7, 0.7, 0.7) end)
+	clearBtn:SetScript("OnClick", function()
+		searchBox:SetText("")
+		searchBox:ClearFocus()
+	end)
+	clearBtn:Hide()
+	searchBox:SetScript("OnTextChanged", function(sel)
+		local text = sel:GetText() or ""
+		ui.searchText = text
+		searchBox.Hint:SetShown(text == "")
+		clearBtn:SetShown(text ~= "")
+		QG.LayoutIgnoredContent()
+	end)
+	searchBox:SetScript("OnEscapePressed", function(sel)
+		sel:SetText("")
+		sel:ClearFocus()
+	end)
+	searchBox:SetScript("OnEnterPressed", function(sel) sel:ClearFocus() end)
+	win.searchBox = searchBox
+
+	local groupLabel = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	groupLabel:SetPoint("TOPLEFT", header, "TOPLEFT", 6, -36)
+	groupLabel:SetText(MapUtils:Trans("LID_IGNOREDQUESTSGROUPBY") .. ":")
+	win.groupLabel = groupLabel
+
+	local groupDropdown = QG.CreateIgnoredDropdown(
+		header,
+		104,
+		function()
+			return {
+				{["value"] = "ZONE", ["label"] = MapUtils:Trans("LID_IGNOREDQUESTSGROUPZONE")},
+				{["value"] = "LEVEL", ["label"] = MapUtils:Trans("LID_IGNOREDQUESTSGROUPLEVEL")},
+				{["value"] = "NONE", ["label"] = MapUtils:Trans("LID_IGNOREDQUESTSGROUPNONE")},
+			}
+		end,
+		QG.GetIgnoredGroupBy,
+		QG.SetIgnoredGroupBy
+	)
+	groupDropdown:SetPoint("LEFT", groupLabel, "RIGHT", 6, 0)
+	win.groupDropdown = groupDropdown
+
+	local sortLabel = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	sortLabel:SetPoint("LEFT", groupDropdown, "RIGHT", 14, 0)
+	sortLabel:SetText(MapUtils:Trans("LID_IGNOREDQUESTSSORTBY") .. ":")
+	win.sortLabel = sortLabel
+
+	local sortDropdown = QG.CreateIgnoredDropdown(
+		header,
+		104,
+		function()
+			return {
+				{["value"] = "LEVEL", ["label"] = MapUtils:Trans("LID_IGNOREDQUESTSGROUPLEVEL")},
+				{["value"] = "ZONE", ["label"] = MapUtils:Trans("LID_IGNOREDQUESTSGROUPZONE")},
+				{["value"] = "NAME", ["label"] = MapUtils:Trans("LID_IGNOREDQUESTSSORTNAME")},
+			}
+		end,
+		QG.GetIgnoredSortBy,
+		QG.SetIgnoredSortBy
+	)
+	sortDropdown:SetPoint("LEFT", sortLabel, "RIGHT", 6, 0)
+	win.sortDropdown = sortDropdown
+
+	local dirBtn = CreateFrame("Button", nil, header, "UIPanelButtonTemplate")
+	dirBtn:SetSize(24, 22)
+	dirBtn:SetPoint("LEFT", sortDropdown, "RIGHT", 4, 0)
+	dirBtn.arrow = dirBtn:CreateTexture(nil, "OVERLAY")
+	if C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil and C_Texture.GetAtlasInfo("auctionhouse-ui-sortarrow") ~= nil then
+		dirBtn.arrow:SetAtlas("auctionhouse-ui-sortarrow", true)
+		dirBtn.arrow.isAtlas = true
+	else
+		dirBtn.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
+		dirBtn.arrow:SetSize(10, 9)
+	end
+
+	dirBtn.arrow:SetPoint("CENTER", dirBtn, "CENTER", 0, 0)
+	dirBtn:SetScript("OnClick", function() QG.SetIgnoredSortAsc(not QG.IsIgnoredSortAsc()) end)
+	win.dirBtn = dirBtn
+
+	local footer = win:AddFooter({["height"] = 28})
+	local countText = footer:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	countText:SetPoint("LEFT", footer, "LEFT", 8, 0)
+	countText:SetTextColor(0.8, 0.8, 0.8)
+	win.countText = countText
+
+	local stopAllBtn = CreateFrame("Button", nil, footer, "UIPanelButtonTemplate")
+	stopAllBtn:SetSize(150, 22)
+	stopAllBtn:SetPoint("RIGHT", footer, "RIGHT", -4, 0)
+	stopAllBtn:SetText(MapUtils:Trans("LID_STOPIGNOREALL"))
+	stopAllBtn:SetScript("OnClick", QG.OpenUnignoreAllConfirm)
+	win.stopAllBtn = stopAllBtn
+
+	local emptyText = win.content:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+	emptyText:SetPoint("TOP", win.content, "TOP", 0, -20)
+	emptyText:SetJustifyH("CENTER")
+	emptyText:SetWordWrap(true)
+	emptyText:Hide()
+	win.emptyText = emptyText
+
+	win:HookScript("OnSizeChanged", function()
+		if win:IsShown() then QG.LayoutIgnoredContent() end
+	end)
+	win:HookScript("OnShow", function() QG.RefreshIgnoredWindow() end)
+	win:HookScript("OnHide", function()
+		if ui.confirmDialog ~= nil and ui.confirmDialog:IsShown() then ui.confirmDialog:Hide() end
+	end)
+
+	ui.window = win
+
+	return win
+end
+
+function MapUtils:OpenIgnoredQuestsWindow()
+	local win = QG.CreateIgnoredWindow()
+	win:Show()
+	win:Raise()
+	QG.RefreshIgnoredWindow()
+end
+
+function MapUtils:ToggleIgnoredQuestsWindow()
+	local win = QG.CreateIgnoredWindow()
+	if win:IsShown() then
+		win:Hide()
+	else
+		win:Show()
+		win:Raise()
+		QG.RefreshIgnoredWindow()
+	end
+end
+
+function MapUtils:OnIgnoredQuestTitleLoaded(questID)
+	local ui = QG.ignoredUI
+	if ui.window == nil or not ui.window:IsShown() or not QG.IsIgnored(questID) then return end
+	if ui.titleRefreshPending then return end
+	ui.titleRefreshPending = true
+	if C_Timer ~= nil and C_Timer.After ~= nil then
+		C_Timer.After(0.05, function()
+			ui.titleRefreshPending = false
+			QG.RefreshIgnoredWindow()
+		end)
+	else
+		ui.titleRefreshPending = false
+		QG.RefreshIgnoredWindow()
+	end
 end
 
 MapUtils.ProfileTable("QG", QG)

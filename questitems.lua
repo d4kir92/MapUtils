@@ -154,6 +154,7 @@ function QI.GetStanding(factionID)
 end
 
 function QI.CanStartQuest(questID, quest, playerSide, playerRace, playerClass, playerLevel)
+	if MapUtils.IsQuestIgnored ~= nil and MapUtils:IsQuestIgnored(questID) then return false end
 	if QI.active[questID] ~= nil or QI.IsQuestDone(questID) then return false end
 	if quest == nil then return true end
 	if quest[6] and playerLevel and playerLevel > quest[6] then return false end

@@ -114,6 +114,15 @@ function MapMenu.GetEntries()
 	}
 
 	if not isInstanceMap then MapMenu.AddDiscoveryAreas(entries) end
+	if MapUtils.ToggleIgnoredQuestsWindow ~= nil then
+		local ignoredCount = MapUtils.GetIgnoredQuestCount ~= nil and MapUtils:GetIgnoredQuestCount() or 0
+		local ignoredText = ignoredCount > 0 and format("%s (%d)", MapUtils:Trans("LID_IGNOREDQUESTS"), ignoredCount) or MapUtils:Trans("LID_IGNOREDQUESTS")
+		tinsert(entries, {
+			["text"] = ignoredText,
+			["func"] = function() MapUtils:ToggleIgnoredQuestsWindow() end,
+		})
+	end
+
 	tinsert(entries, {
 		["text"] = MapUtils:Trans("LID_OPENSETTINGS"),
 		["func"] = function() MapUtils:ToggleSettings() end,
