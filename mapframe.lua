@@ -2672,12 +2672,9 @@ function SmoothZoom.ScanExternalChildren(canvas)
 	end
 end
 
-function SmoothZoom.RescaleContainerPins(parent, scale, zoomPercent, globalPinScale, inCombat, container)
-	local parentW, parentH = parent:GetSize()
-	if parentW == nil or parentW <= 0 or parentH == nil or parentH <= 0 then return end
-	local children = {parent:GetChildren()}
-	for i = 1, #children do
-		local pin = children[i]
+function SmoothZoom.RescaleContainerChildList(parent, parentW, parentH, scale, zoomPercent, globalPinScale, inCombat, container, ...)
+	for i = 1, select("#", ...) do
+		local pin = select(i, ...)
 		if pin ~= nil and pin:IsShown() and not SmoothZoom.IsOwnCanvasFrame(pin) and not (pin.IsForbidden ~= nil and pin:IsForbidden()) and (not inCombat or pin.IsProtected == nil or not pin:IsProtected()) then
 			if type(pin.startScale) == "number" and type(pin.endScale) == "number" and pin.insetIndex == nil then
 				SmoothZoom.RescaleExternalPin(pin, parent, parentW, parentH, scale, zoomPercent, globalPinScale, container)
@@ -2686,6 +2683,12 @@ function SmoothZoom.RescaleContainerPins(parent, scale, zoomPercent, globalPinSc
 			end
 		end
 	end
+end
+
+function SmoothZoom.RescaleContainerPins(parent, scale, zoomPercent, globalPinScale, inCombat, container)
+	local parentW, parentH = parent:GetSize()
+	if parentW == nil or parentW <= 0 or parentH == nil or parentH <= 0 then return end
+	SmoothZoom.RescaleContainerChildList(parent, parentW, parentH, scale, zoomPercent, globalPinScale, inCombat, container, parent:GetChildren())
 end
 
 function SmoothZoom.RescaleExternalPins(canvas, canvasW, canvasH, scale, zoomPercent, globalPinScale, inCombat, container)
@@ -4870,6 +4873,16 @@ function MapView.ResolvePlayerMap()
 	return mapID
 end
 
+function MapView.IsViewAlreadyAt(container, mapID, scale, x, y)
+	if container == nil or container.mapID ~= mapID then return false end
+	local view = SmoothZoom.view
+	local curScale = view ~= nil and view.mapID == mapID and view.scale or SmoothZoom.GetScale(container)
+	local curX = view ~= nil and view.mapID == mapID and view.x or (container.GetNormalizedHorizontalScroll and container:GetNormalizedHorizontalScroll())
+	local curY = view ~= nil and view.mapID == mapID and view.y or (container.GetNormalizedVerticalScroll and container:GetNormalizedVerticalScroll())
+	if curScale == nil or curX == nil or curY == nil then return false end
+	return math.abs(curScale - scale) < 0.0001 and math.abs(curX - x) < 0.0001 and math.abs(curY - y) < 0.0001
+end
+
 function MapView.ApplyZoom(container, saved)
 	local playerMapID = MapView.ResolvePlayerMap()
 	if playerMapID ~= nil and container.mapID ~= playerMapID then
@@ -4928,6 +4941,11 @@ function MapView.ApplyZoom(container, saved)
 		if floorScale ~= nil and floorScale > 0 then scale = math.max(scale, floorScale) end
 	end
 
+	if MapView.IsViewAlreadyAt(container, mapID, scale, x, y) then
+		SmoothZoom.userMoved = false
+		return
+	end
+
 	SmoothZoom.pickMapID = mapID
 	SmoothZoom.SetView(container, scale, x, y, scale, x, y)
 	SmoothZoom.userMoved = false
@@ -4964,11 +4982,15 @@ function MapView.Apply()
 	end
 
 	if container.mapID == saved.mapID then
-		SmoothZoom.pickMapID = saved.mapID
-		SmoothZoom.SetView(container, saved.scale, saved.x, saved.y, saved.scale, saved.x, saved.y)
-		SmoothZoom.userMoved = false
-		if MapUtils.UpdateWorldPinsNow ~= nil then MapUtils.UpdateWorldPinsNow() end
-		if MapUtils.UpdateWorldTransportsNow ~= nil then MapUtils.UpdateWorldTransportsNow() end
+		if not MapView.IsViewAlreadyAt(container, saved.mapID, saved.scale, saved.x, saved.y) then
+			SmoothZoom.pickMapID = saved.mapID
+			SmoothZoom.SetView(container, saved.scale, saved.x, saved.y, saved.scale, saved.x, saved.y)
+			SmoothZoom.userMoved = false
+			if MapUtils.UpdateWorldPinsNow ~= nil then MapUtils.UpdateWorldPinsNow() end
+			if MapUtils.UpdateWorldTransportsNow ~= nil then MapUtils.UpdateWorldTransportsNow() end
+		else
+			SmoothZoom.userMoved = false
+		end
 	else
 		MapView.pending = nil
 	end

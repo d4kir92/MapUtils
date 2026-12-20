@@ -1812,22 +1812,101 @@ function QG.HidePins()
 end
 
 QG.clusterPool = {}
+local function InsertClusterInCell(grid, key, cluster)
+	cluster.cellKey = key
+	cluster.nextInCell = grid[key]
+	grid[key] = cluster
+end
+
+local function RemoveClusterFromCell(grid, cluster)
+	local key = cluster.cellKey
+	if key == nil then return end
+	local head = grid[key]
+	if head == cluster then
+		grid[key] = cluster.nextInCell
+	else
+		local prev = head
+		while prev ~= nil do
+			if prev.nextInCell == cluster then
+				prev.nextInCell = cluster.nextInCell
+				break
+			end
+			prev = prev.nextInCell
+		end
+	end
+	cluster.cellKey = nil
+	cluster.nextInCell = nil
+end
+
+local function MergeNeighborCell(grid, pool, a, cellKey, width, height, limitSquared)
+	local didMerge = false
+	local b = grid[cellKey]
+	while b ~= nil do
+		local nextB = b.nextInCell
+		if b ~= a and not b.dead then
+			local dpx, dpy = (a.x - b.x) * width, (a.y - b.y) * height
+			if dpx * dpx + dpy * dpy < limitSquared then
+				local count = a.count + b.count
+				a.x = (a.x * a.count + b.x * b.count) / count
+				a.y = (a.y * a.count + b.y * b.count) / count
+				a.count = count
+				local aSpots = a.spots
+				local bSpots = b.spots
+				for s = 1, #bSpots do
+					aSpots[#aSpots + 1] = bSpots[s]
+				end
+
+				RemoveClusterFromCell(grid, b)
+				b.dead = true
+				pool[#pool + 1] = b
+				didMerge = true
+			end
+		end
+
+		b = nextB
+	end
+
+	return didMerge
+end
+
+local function MergeNeighborCells(grid, pool, a, width, height, limitSquared)
+	local acx, acy = a.cx, a.cy
+	local didMerge = false
+	for dx = -1, 1 do
+		for dy = -1, 1 do
+			if MergeNeighborCell(grid, pool, a, (acx + dx) * 100000 + (acy + dy), width, height, limitSquared) then didMerge = true end
+		end
+	end
+
+	return didMerge
+end
+
 function QG.BuildClusters(width, height, limit)
 	local pool = QG.clusterPool
 	for i = #clusters, 1, -1 do
-		pool[#pool + 1] = clusters[i]
+		local c = clusters[i]
+		c.cellKey = nil
+		c.nextInCell = nil
+		c.dead = nil
+		pool[#pool + 1] = c
 		clusters[i] = nil
 	end
 
 	wipe(cells)
+	local invLimit = 1 / limit
+	local scaleX = width * invLimit
+	local scaleY = height * invLimit
 	for _, spot in ipairs(spots) do
-		local key = math.floor(spot.x * width / limit) * 100000 + math.floor(spot.y * height / limit)
+		local cx = math.floor(spot.x * scaleX)
+		local cy = math.floor(spot.y * scaleY)
+		local key = cx * 100000 + cy
 		local cluster = cells[key]
 		if cluster == nil then
 			cluster = pool[#pool]
 			if cluster ~= nil then
 				pool[#pool] = nil
 				cluster.x, cluster.y, cluster.count = 0, 0, 0
+				cluster.dead = nil
 				wipe(cluster.spots)
 			else
 				cluster = {
@@ -1838,14 +1917,17 @@ function QG.BuildClusters(width, height, limit)
 				}
 			end
 
-			cells[key] = cluster
-			tinsert(clusters, cluster)
+			cluster.cx = cx
+			cluster.cy = cy
+			InsertClusterInCell(cells, key, cluster)
+			clusters[#clusters + 1] = cluster
 		end
 
-		cluster.x = (cluster.x * cluster.count + spot.x) / (cluster.count + 1)
-		cluster.y = (cluster.y * cluster.count + spot.y) / (cluster.count + 1)
-		cluster.count = cluster.count + 1
-		tinsert(cluster.spots, spot)
+		local n = cluster.count + 1
+		cluster.x = (cluster.x * cluster.count + spot.x) / n
+		cluster.y = (cluster.y * cluster.count + spot.y) / n
+		cluster.count = n
+		cluster.spots[#cluster.spots + 1] = spot
 	end
 
 	local limitSquared = limit * limit
@@ -1855,28 +1937,33 @@ function QG.BuildClusters(width, height, limit)
 		local i = 1
 		while i <= #clusters do
 			local a = clusters[i]
-			local j = i + 1
-			while j <= #clusters do
-				local b = clusters[j]
-				local dx, dy = (a.x - b.x) * width, (a.y - b.y) * height
-				if dx * dx + dy * dy < limitSquared then
-					local count = a.count + b.count
-					a.x = (a.x * a.count + b.x * b.count) / count
-					a.y = (a.y * a.count + b.y * b.count) / count
-					a.count = count
-					for _, spot in ipairs(b.spots) do
-						tinsert(a.spots, spot)
-					end
-
-					table.remove(clusters, j)
-					pool[#pool + 1] = b
+			if a.dead then
+				clusters[i] = clusters[#clusters]
+				clusters[#clusters] = nil
+			else
+				local didMerge = MergeNeighborCells(cells, pool, a, width, height, limitSquared)
+				if didMerge then
 					merged = true
-				else
-					j = j + 1
+					local ncx = math.floor(a.x * scaleX)
+					local ncy = math.floor(a.y * scaleY)
+					local nkey = ncx * 100000 + ncy
+					if nkey ~= a.cellKey then
+						RemoveClusterFromCell(cells, a)
+						a.cx = ncx
+						a.cy = ncy
+						InsertClusterInCell(cells, nkey, a)
+					end
 				end
-			end
 
-			i = i + 1
+				i = i + 1
+			end
+		end
+	end
+
+	for i = #clusters, 1, -1 do
+		if clusters[i].dead then
+			clusters[i] = clusters[#clusters]
+			clusters[#clusters] = nil
 		end
 	end
 end

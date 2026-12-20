@@ -274,13 +274,29 @@ MapUtils.QUEST_KIND_TURNIN_ICONS = {
 	[5] = MapUtils.QUEST_RAID_TURNIN_ICON
 }
 MapUtils.QUEST_MAX_PIN_KIND = 5
+local questTagIDCache = {}
+function MapUtils:GetCachedQuestTagID(questID)
+	if type(questID) ~= "number" or questID <= 0 then return nil end
+	local cached = questTagIDCache[questID]
+	if cached ~= nil then return cached ~= false and cached or nil end
+	if C_QuestLog == nil or C_QuestLog.GetQuestTagInfo == nil then return nil end
+	local tag = C_QuestLog.GetQuestTagInfo(questID)
+	local tagID = tag and tag.tagID
+	if tagID ~= nil and not self:IsSecret(tagID) then
+		questTagIDCache[questID] = tagID
+		return tagID
+	end
+
+	questTagIDCache[questID] = false
+	return nil
+end
+
 function MapUtils:GetQuestInstanceKind(questID, quest, allowTagFallback)
 	if quest == nil and MapUtils.QUESTINFO ~= nil then quest = MapUtils.QUESTINFO[questID] end
 	if quest and (quest[22] == 1 or quest[22] == 2) then return quest[22] end
-	if (quest == nil or allowTagFallback) and C_QuestLog and C_QuestLog.GetQuestTagInfo then
-		local tag = C_QuestLog.GetQuestTagInfo(questID)
-		local tagID = tag and tag.tagID
-		if tagID and not self:IsSecret(tagID) then
+	if quest == nil or allowTagFallback then
+		local tagID = self:GetCachedQuestTagID(questID)
+		if tagID ~= nil then
 			if tagID == 62 or tagID == 88 or tagID == 89 then return 2 end
 			if tagID == 81 or tagID == 85 then return 1 end
 		end
@@ -509,11 +525,7 @@ end
 function MapUtils:IsPvPQuest(questID, quest, allowTagFallback)
 	if quest == nil and MapUtils.QUESTINFO ~= nil then quest = MapUtils.QUESTINFO[questID] end
 	if quest and quest[23] and math.floor(quest[23] / 2) % 2 == 1 then return true end
-	if (quest == nil or allowTagFallback) and C_QuestLog and C_QuestLog.GetQuestTagInfo then
-		local tag = C_QuestLog.GetQuestTagInfo(questID)
-		local tagID = tag and tag.tagID
-		if tagID and not self:IsSecret(tagID) and tagID == 41 then return true end
-	end
+	if (quest == nil or allowTagFallback) and self:GetCachedQuestTagID(questID) == 41 then return true end
 
 	return false
 end
@@ -521,11 +533,7 @@ end
 function MapUtils:IsEventQuest(questID, quest, allowTagFallback)
 	if quest == nil and MapUtils.QUESTINFO ~= nil then quest = MapUtils.QUESTINFO[questID] end
 	if quest and quest[5] == 1 then return true end
-	if (quest == nil or allowTagFallback) and C_QuestLog and C_QuestLog.GetQuestTagInfo then
-		local tag = C_QuestLog.GetQuestTagInfo(questID)
-		local tagID = tag and tag.tagID
-		if tagID and not self:IsSecret(tagID) and tagID == 82 then return true end
-	end
+	if (quest == nil or allowTagFallback) and self:GetCachedQuestTagID(questID) == 82 then return true end
 
 	return false
 end
@@ -792,6 +800,7 @@ function QTL.OnQuestDataLoadResult(questID, success)
 		return
 	end
 
+	if questID ~= nil then questTagIDCache[questID] = nil end
 	if MapUtils.OnQuestMetadataLoaded ~= nil then MapUtils:OnQuestMetadataLoaded(questID) end
 
 	local matched = false

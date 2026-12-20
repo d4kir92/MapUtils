@@ -4259,15 +4259,6 @@ if worldCanvas ~= nil and CreateFramePool ~= nil then
 	MapUtils.UpdateWorldPinsNow = UpdateWorldPins
 	MapUtils.CanvasPinUpdaters = MapUtils.CanvasPinUpdaters or {}
 	tinsert(MapUtils.CanvasPinUpdaters, UpdateWorldPins)
-	WorldMapFrame:HookScript(
-		"OnHide",
-		function()
-			worldPinPool:ReleaseAll()
-			wipe(PinCache.worldByItem)
-			wipe(worldPins)
-			worldMapID = nil
-		end
-	)
 end
 
 if Minimap ~= nil then

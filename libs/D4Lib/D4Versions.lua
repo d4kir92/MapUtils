@@ -16,6 +16,8 @@ if type(reg) ~= "table" then
         heardChannel = {},
         broadcastQueue = {},
         broadcastStarted = false,
+        pendingBroadcast = false,
+        entriesDirty = false,
         chatRegistered = false,
     }
 
@@ -82,10 +84,7 @@ function D4:SetVersion(icon, ver)
     reg.byLower[index] = entry
     reg.prefixes[pre] = true
     tinsert(reg.entries, entry)
-    table.sort(reg.entries, function(a, b) return string.lower(a.name) < string.lower(b.name) end)
-    for i = 1, #reg.entries do
-        reg.entries[i].id = i
-    end
+    reg.entriesDirty = true
 end
 
 function D4:GetVersion(name)
@@ -209,13 +208,33 @@ local function HandleIncomingVersion(channel, pref, name, ver, isBatch)
     end
 end
 
+local function SortVersionEntries()
+    if not reg.entriesDirty then return end
+    reg.entriesDirty = false
+    table.sort(reg.entries, function(a, b) return string.lower(a.name) < string.lower(b.name) end)
+    for i = 1, #reg.entries do
+        reg.entries[i].id = i
+    end
+end
+
 local PumpBroadcast
 PumpBroadcast = function()
-    if #reg.broadcastQueue == 0 then return end
+    if #reg.broadcastQueue == 0 then
+        reg.pendingBroadcast = false
+        return
+    end
+
     if not CanSendVersion() then
+        if InCombatLockdown and InCombatLockdown() then
+            reg.pendingBroadcast = true
+            return
+        end
+
         if C_Timer and C_Timer.After then C_Timer.After(5, PumpBroadcast) end
         return
     end
+
+    reg.pendingBroadcast = false
 
     local chatType = GetBroadcastChannel()
     if chatType == nil then
@@ -269,12 +288,18 @@ D4:RegisterEvent(f, "PLAYER_REGEN_DISABLED")
 D4:OnEvent(f, function(_, event, ...)
     if event == "PLAYER_REGEN_ENABLED" then
         if reg.broadcastStarted then SetChatListening(true) end
+        if reg.pendingBroadcast and #reg.broadcastQueue > 0 then
+            reg.pendingBroadcast = false
+            PumpBroadcast()
+        end
     elseif event == "PLAYER_REGEN_DISABLED" then
         SetChatListening(false)
     elseif event == "CHAT_MSG_ADDON" then
         local pref, msg, channel, sender = ...
-        if D4.AnySecret and D4:AnySecret(pref, msg, channel, sender) then return end
-        if not reg.prefixes[pref] or type(msg) ~= "string" or not VERSION_CHANNELS[channel] then return end
+        if D4.IsSecret and D4:IsSecret(pref) then return end
+        if not reg.prefixes[pref] then return end
+        if D4.AnySecret and D4:AnySecret(msg, channel, sender) then return end
+        if type(msg) ~= "string" or not VERSION_CHANNELS[channel] then return end
         if IsSelfSender(sender) then return end
         if pref == BATCH_PREFIX and string.sub(msg, 1, 2) == "B;" then
             for pair in string.gmatch(string.sub(msg, 3), "[^;]+") do
@@ -289,10 +314,13 @@ D4:OnEvent(f, function(_, event, ...)
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
         D4:UnregisterEvent(f, event)
-        D4:After(5, function()
-            reg.broadcastStarted = true
+        reg.broadcastStarted = true
+        if not (InCombatLockdown and InCombatLockdown()) then SetChatListening(true) end
+        local delay = 5 + math.random() * 5
+        D4:After(delay, function()
             if not (InCombatLockdown and InCombatLockdown()) then SetChatListening(true) end
             if #reg.entries == 0 then return end
+            SortVersionEntries()
             reg.broadcastQueue = {}
             for i = 1, #reg.entries do
                 tinsert(reg.broadcastQueue, reg.entries[i])

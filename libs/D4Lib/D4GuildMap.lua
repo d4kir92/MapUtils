@@ -322,11 +322,11 @@ function D4:CreateGuildMap(options)
         local own = Guild.ownRosterName
         if own == nil and type(sender) == "string" then own = Guild.GetOwnRosterName() end
         if type(sender) == "string" and (key ~= nil or own ~= nil or Guild.ownUnitName ~= nil) then
-            local sig = (key or "") .. "|" .. (own or "")
-            if Guild.selfSenderSig ~= sig then
+            if Guild.selfSenderKey ~= key or Guild.selfSenderOwn ~= own then
                 wipe(Guild.selfSenderCache)
                 Guild.selfSenderCacheSize = 0
-                Guild.selfSenderSig = sig
+                Guild.selfSenderKey = key
+                Guild.selfSenderOwn = own
             end
             local cached = Guild.selfSenderCache[sender]
             if cached ~= nil then return cached end
@@ -450,6 +450,18 @@ function D4:CreateGuildMap(options)
             elseif not wantAddon and Guild.addonRegistered then
                 Guild.addonRegistered = false
                 Guild.frame:UnregisterEvent("CHAT_MSG_ADDON")
+            end
+
+            if isActive and not Guild.rosterEventsRegistered then
+                Guild.rosterEventsRegistered = true
+                Guild.frame:RegisterEvent("PLAYER_GUILD_UPDATE")
+                Guild.frame:RegisterEvent("GROUP_ROSTER_UPDATE")
+                Guild.frame:RegisterEvent("GUILD_ROSTER_UPDATE")
+            elseif not isActive and Guild.rosterEventsRegistered then
+                Guild.rosterEventsRegistered = false
+                Guild.frame:UnregisterEvent("PLAYER_GUILD_UPDATE")
+                Guild.frame:UnregisterEvent("GROUP_ROSTER_UPDATE")
+                Guild.frame:UnregisterEvent("GUILD_ROSTER_UPDATE")
             end
         end
 
@@ -611,31 +623,34 @@ function D4:CreateGuildMap(options)
         local leader
         local selfNames = Guild.selfNames
         local stable = D4:GetPlayerCharacterKey() ~= nil
+        local hasSecret = D4.HasSecretApi ~= nil and D4:HasSecretApi()
+        local function RecordRosterZone(name, zone, class)
+            local isSelf = selfNames[name]
+            if isSelf == nil then
+                isSelf = Guild.IsSelf(name, name)
+                if stable then selfNames[name] = isSelf end
+            end
+
+            if isSelf then return end
+            local entry = Guild.rosterZones[name] or {guild = true}
+            entry.name = name
+            entry.zone = zone
+            entry.class = class
+            Guild.rosterZones[name] = entry
+            Guild.rosterSeen[name] = true
+        end
+
         for index = 1, count do
             local name, rank, rankIndex, level, _, zone, _, _, online, status, class, _, _, mobile = GetGuildRosterInfo(index)
-            local clean = not D4:AnySecret(name, rank, rankIndex, online, level, zone, class, mobile)
-            if (clean or not D4:AnySecret(name, rank, rankIndex, online)) and type(name) == "string" then
+            if (not hasSecret or not D4:AnySecret(name, rank, rankIndex, online)) and type(name) == "string" then
                 name = Guild.GetName(name)
                 Guild.online[name] = online and true or false
                 Guild.ranks[name] = type(rank) == "string" and rank or nil
-                if (clean or not D4:AnySecret(level)) and type(level) == "number" and level > 0 then Guild.rosterLevels[name] = level end
-                if online and not D4:AnySecret(status) then Guild.statuses[name] = Guild.ParseStatus(status) end
+                if (not hasSecret or not D4:IsSecret(level)) and type(level) == "number" and level > 0 then Guild.rosterLevels[name] = level end
                 if rankIndex == 0 then leader = name end
-                if online and (clean or not D4:AnySecret(zone, class, mobile)) and not mobile and type(zone) == "string" and zone ~= "" then
-                    local isSelf = selfNames[name]
-                    if isSelf == nil then
-                        isSelf = Guild.IsSelf(name, name)
-                        if stable then selfNames[name] = isSelf end
-                    end
-
-                    if not isSelf then
-                        local entry = Guild.rosterZones[name] or {guild = true}
-                        entry.name = name
-                        entry.zone = zone
-                        entry.class = class
-                        Guild.rosterZones[name] = entry
-                        Guild.rosterSeen[name] = true
-                    end
+                if online and (not hasSecret or not D4:IsSecret(status)) then Guild.statuses[name] = Guild.ParseStatus(status) end
+                if online and (not hasSecret or not D4:AnySecret(zone, class, mobile)) and not mobile and type(zone) == "string" and zone ~= "" then
+                    RecordRosterZone(name, zone, class)
                 end
             end
         end
@@ -712,8 +727,13 @@ function D4:CreateGuildMap(options)
     end
 
     function Guild.GetRect(sourceID, targetID)
-        local key = sourceID * 100000 + targetID
-        local rect = Guild.rects[key]
+        local bySource = Guild.rects[sourceID]
+        if bySource == nil then
+            bySource = {}
+            Guild.rects[sourceID] = bySource
+        end
+
+        local rect = bySource[targetID]
         if rect == nil then
             local minX, maxX, minY, maxY = C_Map.GetMapRectOnMap(sourceID, targetID)
             if minX ~= nil and maxX ~= nil and minY ~= nil and maxY ~= nil and minX < maxX and minY < maxY then
@@ -722,7 +742,7 @@ function D4:CreateGuildMap(options)
                 rect = false
             end
 
-            Guild.rects[key] = rect
+            bySource[targetID] = rect
         end
 
         return rect or nil
@@ -896,19 +916,23 @@ function D4:CreateGuildMap(options)
 
     Guild.debug = {enabled = false, taxi = false, crown = false, y = 0}
     Guild.debugArrows = {}
-    Guild.debugLabels = {
-        deDE = {flying = "Auf einem Taxiflug", crown = "Gildenleiter-Krone", enabled = "Eigenen Gildenmarker testen", taxi = "Taxiflug", title = "Gildenmarker-Test", y = "Y-Versatz"},
-        enUS = {flying = "On a taxi flight", crown = "Guild leader crown", enabled = "Test own guild marker", taxi = "Taxi flight", title = "Guild marker test", y = "Y offset"},
-        esES = {flying = "En un vuelo de transporte", crown = "Corona de maestro de hermandad", enabled = "Probar mi marcador de hermandad", taxi = "Vuelo de transporte", title = "Prueba de marcador", y = "Desplazamiento Y"},
-        esMX = {flying = "En un vuelo de transporte", crown = "Corona de maestro de hermandad", enabled = "Probar mi marcador de hermandad", taxi = "Vuelo de transporte", title = "Prueba de marcador", y = "Desplazamiento Y"},
-        frFR = {flying = "Sur un trajet aérien", crown = "Couronne de chef de guilde", enabled = "Tester mon marqueur de guilde", taxi = "Trajet aérien", title = "Test du marqueur de guilde", y = "Décalage Y"},
-        itIT = {flying = "Su un volo di trasporto", crown = "Corona del capogilda", enabled = "Prova il mio indicatore di gilda", taxi = "Volo di trasporto", title = "Prova indicatore di gilda", y = "Scostamento Y"},
-        koKR = {flying = "비행 경로로 이동 중", crown = "길드장 왕관", enabled = "내 길드 지도 표시 테스트", taxi = "비행 경로 이동", title = "길드 지도 표시 테스트", y = "Y 오프셋"},
-        ptBR = {flying = "Em um voo de transporte", crown = "Coroa do mestre da guilda", enabled = "Testar meu marcador de guilda", taxi = "Voo de transporte", title = "Teste de marcador da guilda", y = "Deslocamento Y"},
-        ruRU = {flying = "В полёте на такси", crown = "Корона главы гильдии", enabled = "Проверить свой маркер гильдии", taxi = "Полёт на такси", title = "Проверка маркера гильдии", y = "Смещение Y"},
-        zhCN = {flying = "正在乘坐飞行坐骑", crown = "公会会长皇冠", enabled = "测试自己的公会标记", taxi = "飞行路线", title = "公会标记测试", y = "Y轴偏移"},
-        zhTW = {flying = "正在搭乘飛行坐騎", crown = "公會會長皇冠", enabled = "測試自己的公會標記", taxi = "飛行路線", title = "公會標記測試", y = "Y軸偏移"}
-    }
+    if type(_G["D4GuildMapDebugLabels"]) ~= "table" then
+        _G["D4GuildMapDebugLabels"] = {
+            deDE = {flying = "Auf einem Taxiflug", crown = "Gildenleiter-Krone", enabled = "Eigenen Gildenmarker testen", taxi = "Taxiflug", title = "Gildenmarker-Test", y = "Y-Versatz"},
+            enUS = {flying = "On a taxi flight", crown = "Guild leader crown", enabled = "Test own guild marker", taxi = "Taxi flight", title = "Guild marker test", y = "Y offset"},
+            esES = {flying = "En un vuelo de transporte", crown = "Corona de maestro de hermandad", enabled = "Probar mi marcador de hermandad", taxi = "Vuelo de transporte", title = "Prueba de marcador", y = "Desplazamiento Y"},
+            esMX = {flying = "En un vuelo de transporte", crown = "Corona de maestro de hermandad", enabled = "Probar mi marcador de hermandad", taxi = "Vuelo de transporte", title = "Prueba de marcador", y = "Desplazamiento Y"},
+            frFR = {flying = "Sur un trajet aérien", crown = "Couronne de chef de guilde", enabled = "Tester mon marqueur de guilde", taxi = "Trajet aérien", title = "Test du marqueur de guilde", y = "Décalage Y"},
+            itIT = {flying = "Su un volo di trasporto", crown = "Corona del capogilda", enabled = "Prova il mio indicatore di gilda", taxi = "Volo di trasporto", title = "Prova indicatore di gilda", y = "Scostamento Y"},
+            koKR = {flying = "비행 경로로 이동 중", crown = "길드장 왕관", enabled = "내 길드 지도 표시 테스트", taxi = "비행 경로 이동", title = "길드 지도 표시 테스트", y = "Y 오프셋"},
+            ptBR = {flying = "Em um voo de transporte", crown = "Coroa do mestre da guilda", enabled = "Testar meu marcador de guilda", taxi = "Voo de transporte", title = "Teste de marcador da guilda", y = "Deslocamento Y"},
+            ruRU = {flying = "В полёте на такси", crown = "Корона главы гильдии", enabled = "Проверить свой маркер гильдии", taxi = "Полёт на такси", title = "Проверка маркера гильдии", y = "Смещение Y"},
+            zhCN = {flying = "正在乘坐飞行坐骑", crown = "公会会长皇冠", enabled = "测试自己的公会标记", taxi = "飞行路线", title = "公会标记测试", y = "Y轴偏移"},
+            zhTW = {flying = "正在搭乘飛行坐騎", crown = "公會會長皇冠", enabled = "測試自己的公會標記", taxi = "飛行路線", title = "公會標記測試", y = "Y軸偏移"}
+        }
+    end
+
+    Guild.debugLabels = _G["D4GuildMapDebugLabels"]
 
     function Guild.SetDebugArrowHidden(hidden)
         if not hidden and not Guild.debugArrowHidden then return end
@@ -1689,7 +1713,8 @@ function D4:CreateGuildMap(options)
             wipe(Guild.selfNames)
             wipe(Guild.selfSenderCache)
             Guild.selfSenderCacheSize = 0
-            Guild.selfSenderSig = nil
+            Guild.selfSenderKey = nil
+            Guild.selfSenderOwn = nil
             Guild.ownRosterName = nil
             wipe(Guild.rosterZones)
             wipe(Guild.rosterLevels)
@@ -1706,17 +1731,20 @@ function D4:CreateGuildMap(options)
     end
 
     if C_ChatInfo ~= nil and C_ChatInfo.RegisterAddonMessagePrefix ~= nil then
+        _G["D4GuildMapRegisteredPrefixes"] = _G["D4GuildMapRegisteredPrefixes"] or {}
+        local regPrefixes = _G["D4GuildMapRegisteredPrefixes"]
         for prefix in pairs(Guild.parsers) do
-            C_ChatInfo.RegisterAddonMessagePrefix(prefix)
+            if not regPrefixes[prefix] then
+                regPrefixes[prefix] = true
+                C_ChatInfo.RegisterAddonMessagePrefix(prefix)
+            end
         end
     end
 
     Guild.frame = CreateFrame("Frame")
     Guild.frame:RegisterEvent("PLAYER_LOGIN")
-    Guild.frame:RegisterEvent("PLAYER_GUILD_UPDATE")
-    Guild.frame:RegisterEvent("GROUP_ROSTER_UPDATE")
-    Guild.frame:RegisterEvent("GUILD_ROSTER_UPDATE")
     Guild.addonRegistered = false
+    Guild.rosterEventsRegistered = false
     Guild.RefreshTicker()
     Guild.frame:SetScript("OnEvent", D4.ProfileEvent ~= nil and D4.ProfileEvent("guildmap OnEvent", Guild.OnEvent) or Guild.OnEvent)
     Guild.updater = CreateFrame("Frame", nil, WorldMapFrame)

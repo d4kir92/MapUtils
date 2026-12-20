@@ -723,6 +723,11 @@ local function ShowEntryTooltip(owner, entry, isDev)
         end
     end
 
+    local timeStr = reg.FormatEntryTimeRange and reg.FormatEntryTimeRange(entry, true) or nil
+    if timeStr then
+        GameTooltip:AddLine(T("LID_D4ERR_TIME") .. ": " .. timeStr, 0.72, 0.78, 0.88)
+    end
+
     GameTooltip:AddLine(tostring(entry.msg or ""), 1, 0.42, 0.42, true)
     if type(entry.stack) == "string" and entry.stack ~= "" then
         GameTooltip:AddLine(" ", 1, 1, 1)
@@ -1113,8 +1118,10 @@ RefreshUserWindow = function()
 
         row.msgText:SetText(FormatShortLine(entry.msg))
         local sessionTag = isCur and ("|cfff87171" .. T("LID_D4ERR_SESSION_CUR") .. "|r") or ("|cff94a3b8" .. T("LID_D4ERR_SESSION_OLD") .. "|r")
+        local rowTime = reg.FormatEntryTimeRange and reg.FormatEntryTimeRange(entry, false) or nil
+        local timeTag = rowTime and ("  |cff475569/|r  |cffcbd5e1" .. rowTime .. "|r") or ""
         local sentTag = entry.sent and ("  |cff475569/|r  |cff4ade80" .. T("LID_D4ERR_SENT") .. "|r") or ""
-        row.metaText:SetText(string.format("%s  |cff475569/|r  v%s  |cff475569/|r  %dx  |cff475569/|r  #%s%s", sessionTag, tostring(entry.version or "0.0.0"), entry.count or 1, tostring(entry.hash or "?"), sentTag))
+        row.metaText:SetText(string.format("%s%s  |cff475569/|r  v%s  |cff475569/|r  %dx  |cff475569/|r  #%s%s", sessionTag, timeTag, tostring(entry.version or "0.0.0"), entry.count or 1, tostring(entry.hash or "?"), sentTag))
         row.copyBtn:SetScript("OnClick", function()
             ShowCopyPopup(reg.FormatErrorReport(entry, false), reg.GetAddonDiscord(entry.addon))
         end)
@@ -1343,6 +1350,8 @@ RefreshDevWindow = function()
         SetColor(row.bg, baseCol)
 
         row.msgText:SetText(FormatShortLine(entry.msg))
+        local rowTime = reg.FormatEntryTimeRange and reg.FormatEntryTimeRange(entry, false) or nil
+        local timeTag = rowTime and ("  |cff475569/|r  |cffcbd5e1" .. rowTime .. "|r") or ""
         if entry.isOther then
             local isCur = entry.thisSession == true
             if isCur then
@@ -1356,8 +1365,9 @@ RefreshDevWindow = function()
             local sessionTag = isCur and ("|cfffbbf24" .. T("LID_D4ERR_SESSION_CUR") .. "|r") or ("|cff94a3b8" .. T("LID_D4ERR_SESSION_OLD") .. "|r")
             row.metaText:SetText(
                 string.format(
-                    "%s  |cff475569/|r  |cfffbbf24%s|r  |cff475569/|r  %dx  |cff475569/|r  %s  |cff475569/|r  #%s",
+                    "%s%s  |cff475569/|r  |cfffbbf24%s|r  |cff475569/|r  %dx  |cff475569/|r  %s  |cff475569/|r  #%s",
                     sessionTag,
+                    timeTag,
                     tostring(entry.source or T("LID_D4ERR_OTHER")),
                     entry.count or 1,
                     tostring(entry.flavor or "?"),
@@ -1369,8 +1379,9 @@ RefreshDevWindow = function()
             row.msgText:SetTextColor(0.95, 0.96, 0.98)
             row.metaText:SetText(
                 string.format(
-                    "|cff60a5fa%s|r  |cff475569/|r  %dx  |cff475569/|r  v%s  |cff475569/|r  %s  |cff475569/|r  #%s",
+                    "|cff60a5fa%s|r%s  |cff475569/|r  %dx  |cff475569/|r  v%s  |cff475569/|r  %s  |cff475569/|r  #%s",
                     T("LID_D4ERR_PLAYERS", entry.players or 1),
+                    timeTag,
                     entry.totalCount or 1,
                     tostring(entry.version or "0.0.0"),
                     tostring(entry.flavor or "?"),
@@ -1409,6 +1420,7 @@ local function EnsureUserMinimapButton()
     if not d4 or not d4.CreateMinimapButton then return nil end
     local btn = d4:CreateMinimapButton({
         name = "D4Bugs",
+        label = "D4KiR Error Log",
         icon = USER_ICON,
         dbtab = reg.mmUserDB,
         dbkey = "",
@@ -1465,7 +1477,12 @@ end
 RefreshButtons = function()
     local d4 = reg.d4 or D4
     if not d4 then return end
-    local _, totalLocal, sessionLocal = reg.GetLocalAddonCounts()
+    local totalLocal, sessionLocal
+    if reg.GetLocalBadgeCounts then
+        totalLocal, sessionLocal = reg.GetLocalBadgeCounts()
+    else
+        _, totalLocal, sessionLocal = reg.GetLocalAddonCounts()
+    end
     local uBtn = EnsureUserMinimapButton()
     if uBtn then
         local showUserMM = totalLocal > 0 and reg.GetSetting("D4ERRORS_MMBTN")
@@ -1488,7 +1505,7 @@ RefreshButtons = function()
             end
 
             if uBtn.d4CompartmentEntry then
-                uBtn.d4CompartmentEntry.text = totalLocal > 0 and ("D4Bugs (" .. totalLocal .. ")") or "D4Bugs"
+                uBtn.d4CompartmentEntry.text = totalLocal > 0 and ("D4KiR Error Log (" .. totalLocal .. ")") or "D4KiR Error Log"
             end
         end
 
@@ -1500,7 +1517,12 @@ RefreshButtons = function()
     end
 
     if reg.IsDeveloperUnlocked() then
-        local _, totalDev, unreadDev = reg.GetDevAddonCounts()
+        local totalDev, unreadDev
+        if reg.GetDevBadgeCounts then
+            totalDev, unreadDev = reg.GetDevBadgeCounts()
+        else
+            _, totalDev, unreadDev = reg.GetDevAddonCounts()
+        end
         local dBtn = EnsureDevMinimapButton()
         if dBtn then
             local showDevMM = reg.GetSetting("D4ERRORS_DEV_MMBTN")

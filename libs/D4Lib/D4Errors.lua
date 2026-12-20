@@ -1,74 +1,5 @@
 local AddonName, D4 = ...
 local REGISTRY_KEY = "D4ErrorsRegistry"
-local OTHER_TAB_ID = "__OTHER__"
-local PREFIX = "D4LibErr"
-local CHANNEL_DEFAULT = "D4LibErr"
-local CHANNEL_PASSWORD = "d4er9271"
-local DEV_PW_HASH = "9d328d6db951cbe4"
-
-local DEV_GUIDS = {
-    ["Player-6855-0014A410"] = "Dakir Klaue",
-    ["Player-6944-001833C7"] = "Dakir Flitzhuf",
-    ["Player-6938-011B4142"] = "Xira Mondwächter",
-}
-
-local DEV_NAMES = {
-    "Dakir Klaue-CAMWOWEURealmPvE",
-    "Dakir Flitzhuf-CAMWOWEURealmRP",
-    "Xira Mondwächter-CAMWOWEURealmPvP",
-}
-
-local DEFAULT_DISCORD = "https://discord.gg/UeBsafs"
-local ADDON_DISCORD = {
-    ["cooldownmanagerutils"] = "https://discord.gg/EZUCsBfhgY",
-    ["cvars"] = "https://discord.gg/bhMKRMCa8d",
-    ["d4kir moveandimprove"] = "https://discord.gg/UeBsafs",
-    ["darkmode"] = "https://discord.gg/AYB3qR5hQm",
-    ["dunitframes"] = "https://discord.gg/UeBsafs",
-    ["eventssounds"] = "https://discord.gg/AP5Ya2qjqH",
-    ["improveany"] = "https://discord.gg/AWcDfvcYCN",
-    ["maputils"] = "https://discord.gg/RaQas87749",
-    ["moveany"] = "https://discord.gg/qxpK6PKYAD",
-    ["tankhelper"] = "https://discord.gg/Ymv5MamPd5",
-    ["trainerspells"] = "https://discord.gg/ccgyNzSnfF",
-}
-
-local SETTING_KEYS = {
-    "D4ERRORS_MMBTN",
-    "D4ERRORS_COMP",
-    "D4ERRORS_DEV_MMBTN",
-    "D4ERRORS_DEV_COMP",
-    "D4ERRORS_DEV_LATEST_ONLY",
-    "D4ERRORS_DEV_SUPPRESS_BLIZZ",
-}
-
-local LIMITS = {
-    maxPerSecond = 5,
-    maxLocalUnique = 40,
-    maxRawToEntry = 200,
-    maxIgnoredRaw = 200,
-    maxSentStored = 100,
-    maxIgnoredHashes = 200,
-    maxInbox = 80,
-    maxDevOther = 40,
-    pullCooldown = 30,
-    answerCooldown = 60,
-    ackCooldown = 10,
-    needCooldown = 15,
-    maxHashesPerPull = 6,
-    maxKnownInPull = 22,
-    maxPayloadBytes = 900,
-    chunkBytes = 190,
-    maxChunks = 6,
-    maxHeardHave = 3,
-    sendInterval = 0.8,
-    maxSendQueue = 12,
-    maxInboundPerSec = 20,
-    maxIncomingChunks = 16,
-    chunkTTL = 60,
-    saveDebounce = 3.0,
-    uiDebounce = 0.25,
-}
 
 local reg = _G[REGISTRY_KEY]
 if type(reg) ~= "table" then
@@ -82,6 +13,7 @@ if type(reg) ~= "table" then
         bugGrabberCallbackHooked = false,
         dbLoaded = false,
         devUnlocked = false,
+        trustedDevCache = nil,
         addons = {},
         addonsLower = {},
         addonList = {},
@@ -140,67 +72,73 @@ if type(reg) ~= "table" then
         addonMsgRegistered = false,
         ownShortCache = nil,
         ownServerCache = nil,
+        defaultDiscord = "https://discord.gg/UeBsafs",
+        addonDiscord = {
+            ["cooldownmanagerutils"] = "https://discord.gg/EZUCsBfhgY",
+            ["cvars"] = "https://discord.gg/bhMKRMCa8d",
+            ["d4kir moveandimprove"] = "https://discord.gg/UeBsafs",
+            ["darkmode"] = "https://discord.gg/AYB3qR5hQm",
+            ["dunitframes"] = "https://discord.gg/UeBsafs",
+            ["eventssounds"] = "https://discord.gg/AP5Ya2qjqH",
+            ["improveany"] = "https://discord.gg/AWcDfvcYCN",
+            ["maputils"] = "https://discord.gg/RaQas87749",
+            ["moveany"] = "https://discord.gg/qxpK6PKYAD",
+            ["tankhelper"] = "https://discord.gg/Ymv5MamPd5",
+            ["trainerspells"] = "https://discord.gg/ccgyNzSnfF",
+        },
     }
+
+    function reg.NormalizeDiscordUrl(url)
+        if type(url) ~= "string" then return nil end
+        local trimmed = url:gsub("^%s+", ""):gsub("%s+$", "")
+        if trimmed == "" then return nil end
+        if trimmed:sub(1, 8) ~= "https://" and trimmed:sub(1, 7) ~= "http://" then
+            trimmed = "https://" .. trimmed
+        end
+
+        return trimmed
+    end
+
+    function reg.RegisterAddon(name, d4)
+        if type(name) ~= "string" or name == "" or reg.addons[name] ~= nil then return end
+        local low = string.lower(name)
+        local version = "0.0.0"
+        if d4 and d4.GetAddonVersion then
+            local v = d4:GetAddonVersion()
+            if type(v) == "string" and v ~= "" then version = v end
+        end
+
+        local icon = d4 and d4.GetAddonIcon and d4:GetAddonIcon() or nil
+        local discord = nil
+        if d4 and d4.GetAddonMeta then
+            discord = reg.NormalizeDiscordUrl(d4:GetAddonMeta("X-Discord"))
+        end
+
+        if discord == nil then discord = reg.addonDiscord[low] or reg.defaultDiscord end
+        local info = {
+            name = name,
+            lower = low,
+            patSlash = "addons/" .. low .. "/",
+            patBack = "addons\\" .. low .. "\\",
+            d4 = d4,
+            version = version,
+            icon = icon,
+            discord = discord,
+        }
+
+        reg.addons[name] = info
+        reg.addonsLower[low] = info
+        tinsert(reg.addonList, info)
+        if reg.d4 == nil then reg.d4 = d4 end
+    end
 
     _G[REGISTRY_KEY] = reg
 end
 
-local function SafeVersion(d4)
-    if d4 and d4.GetAddonVersion then
-        local v = d4:GetAddonVersion()
-        if type(v) == "string" and v ~= "" then return v end
-    end
-
-    return "0.0.0"
-end
-
-local function SafeIcon(d4)
-    if d4 and d4.GetAddonIcon then return d4:GetAddonIcon() end
-
-    return nil
-end
-
-local function NormalizeDiscordUrl(url)
-    if type(url) ~= "string" then return nil end
-    local trimmed = url:gsub("^%s+", ""):gsub("%s+$", "")
-    if trimmed == "" then return nil end
-    if trimmed:sub(1, 8) ~= "https://" and trimmed:sub(1, 7) ~= "http://" then
-        trimmed = "https://" .. trimmed
-    end
-
-    return trimmed
-end
-
-local function SafeDiscord(d4, lowerName)
-    if d4 and d4.GetAddonMeta then
-        local meta = NormalizeDiscordUrl(d4:GetAddonMeta("X-Discord"))
-        if meta then return meta end
-    end
-
-    return ADDON_DISCORD[lowerName] or DEFAULT_DISCORD
-end
-
-if type(AddonName) == "string" and AddonName ~= "" and reg.addons[AddonName] == nil then
-    local low = string.lower(AddonName)
-    local info = {
-        name = AddonName,
-        lower = low,
-        patSlash = "addons/" .. low .. "/",
-        patBack = "addons\\" .. low .. "\\",
-        d4 = D4,
-        version = SafeVersion(D4),
-        icon = SafeIcon(D4),
-        discord = SafeDiscord(D4, low),
-    }
-
-    reg.addons[AddonName] = info
-    reg.addonsLower[low] = info
-    tinsert(reg.addonList, info)
-    if reg.d4 == nil then reg.d4 = D4 end
-end
+reg.RegisterAddon(AddonName, D4)
 
 function D4:SetDiscordUrl(url)
-    local norm = NormalizeDiscordUrl(url)
+    local norm = reg.NormalizeDiscordUrl(url)
     if norm == nil or type(AddonName) ~= "string" or AddonName == "" then return end
     local info = reg.addons[AddonName]
     if info then info.discord = norm end
@@ -212,6 +150,65 @@ end
 
 if reg.initialized then return end
 reg.initialized = true
+
+local OTHER_TAB_ID = "__OTHER__"
+local PREFIX = "D4LibErr"
+local CHANNEL_DEFAULT = "D4LibErr"
+local CHANNEL_PASSWORD = "d4er9271"
+local DEV_PW_HASH = "9d328d6db951cbe4"
+
+local DEV_GUIDS = {
+    ["Player-6855-0014A410"] = "Dakir Klaue",
+    ["Player-6944-001833C7"] = "Dakir Flitzhuf",
+    ["Player-6938-011B4142"] = "Xira Mondwächter",
+}
+
+local DEV_NAMES = {
+    "Dakir Klaue-CAMWOWEURealmPvE",
+    "Dakir Flitzhuf-CAMWOWEURealmRP",
+    "Xira Mondwächter-CAMWOWEURealmPvP",
+}
+
+local DEFAULT_DISCORD = reg.defaultDiscord
+local ADDON_DISCORD = reg.addonDiscord
+
+local SETTING_KEYS = {
+    "D4ERRORS_MMBTN",
+    "D4ERRORS_COMP",
+    "D4ERRORS_DEV_MMBTN",
+    "D4ERRORS_DEV_COMP",
+    "D4ERRORS_DEV_LATEST_ONLY",
+    "D4ERRORS_DEV_SUPPRESS_BLIZZ",
+}
+
+local LIMITS = {
+    maxPerSecond = 5,
+    maxLocalUnique = 40,
+    maxRawToEntry = 200,
+    maxIgnoredRaw = 200,
+    maxSentStored = 100,
+    maxIgnoredHashes = 200,
+    maxInbox = 80,
+    maxDevOther = 40,
+    pullCooldown = 30,
+    answerCooldown = 60,
+    ackCooldown = 10,
+    needCooldown = 15,
+    maxHashesPerPull = 6,
+    maxKnownInPull = 22,
+    maxPayloadBytes = 900,
+    chunkBytes = 190,
+    maxChunks = 6,
+    maxHeardHave = 3,
+    sendInterval = 0.8,
+    maxSendQueue = 12,
+    maxInboundPerSec = 20,
+    maxIncomingChunks = 16,
+    chunkTTL = 60,
+    saveDebounce = 3.0,
+    uiDebounce = 0.25,
+}
+
 reg.OTHER_TAB_ID = OTHER_TAB_ID
 
 function reg.GetAddonDiscord(addonName)
@@ -806,6 +803,8 @@ function reg.SaveDB()
     local hasOther = HasAnyEntry(reg.devOther)
     local hasIgnored = HasAnyEntry(reg.devIgnored)
     local hasLocal = HasAnyEntry(reg.byHash)
+    local hasSent = HasAnyEntry(reg.sentHashes)
+    local hasWinPos = HasAnyEntry(reg.winPos)
     for i = 1, #dbs do
         local db = dbs[i]
         db.D4ERRORS = db.D4ERRORS or {}
@@ -816,11 +815,6 @@ function reg.SaveDB()
             local key = SETTING_KEYS[j]
             store.settings[key] = reg.settings[key] ~= false
             store.stamps[key] = reg.stamps[key] or 0
-        end
-
-        store.sent = {}
-        for h, ts in pairs(reg.sentHashes) do
-            store.sent[h] = ts
         end
 
         if reg.devUnlocked then
@@ -837,15 +831,26 @@ function reg.SaveDB()
             store.mmDevPos = reg.mmDevDB.minimapPos
         end
 
-        if HasAnyEntry(reg.winPos) then
-            store.winPos = {}
-            for k, lay in pairs(reg.winPos) do
-                local copy = CopyWinLayout(lay)
-                if copy then store.winPos[k] = copy end
-            end
-        end
-
         if i == 1 then
+            if hasSent then
+                store.sent = {}
+                for h, ts in pairs(reg.sentHashes) do
+                    store.sent[h] = ts
+                end
+            else
+                store.sent = nil
+            end
+
+            if hasWinPos then
+                store.winPos = {}
+                for k, lay in pairs(reg.winPos) do
+                    local copy = CopyWinLayout(lay)
+                    if copy then store.winPos[k] = copy end
+                end
+            else
+                store.winPos = nil
+            end
+
             if hasIgnored then
                 store.ignored = {}
                 for h, ts in pairs(reg.devIgnored) do
@@ -882,6 +887,8 @@ function reg.SaveDB()
                 store.localErrors = nil
             end
         else
+            store.sent = nil
+            store.winPos = nil
             store.ignored = nil
             store.inbox = nil
             store.devOther = nil
@@ -1103,17 +1110,34 @@ local function IsDeveloperOnOwnServer(short)
 end
 
 function reg.IsTrustedDeveloper()
+    if reg.trustedDevCache ~= nil then return reg.trustedDevCache end
     local d4 = reg.d4
     local guid = UnitGUID and UnitGUID("player")
-    if guid and (d4 == nil or d4:CanAccessValue(guid)) and DEV_GUIDS[guid] then return true end
+    local validGuid = guid and (d4 == nil or d4:CanAccessValue(guid)) and type(guid) == "string" and guid ~= ""
+    if validGuid and DEV_GUIDS[guid] then
+        reg.trustedDevCache = true
+        return true
+    end
+
     local ownShort = GetOwnShortName()
     local ownRealm = GetOwnRealm()
     if ownShort == "" then return false end
     local shortLow = string.lower(ownShort)
     local realmNorm = NormalizeRealm(ownRealm)
+    local nameMatched = false
     for i = 1, #DEV_NAMES do
         local devShort, devRealm = SplitSenderName(DEV_NAMES[i])
-        if shortLow == devShort and (devRealm == "" or realmNorm == "" or RealmsMatch(ownRealm, devRealm)) then return true end
+        if shortLow == devShort then
+            nameMatched = true
+            if devRealm == "" or realmNorm == "" or RealmsMatch(ownRealm, devRealm) then
+                if realmNorm ~= "" or devRealm == "" then reg.trustedDevCache = true end
+                return true
+            end
+        end
+    end
+
+    if validGuid and (not nameMatched or realmNorm ~= "") then
+        reg.trustedDevCache = false
     end
 
     return false
@@ -1282,9 +1306,9 @@ local function SendChannelPacketRaw(payload)
     if channel == nil then return false end
     local id = GetChannelID(channel)
     if id <= 0 then return false end
-    local ok = pcall(C_ChatInfo.SendAddonMessage, PREFIX, payload, "CHANNEL", id)
+    local ok, res = pcall(C_ChatInfo.SendAddonMessage, PREFIX, payload, "CHANNEL", id)
 
-    return ok == true
+    return ok == true and (res == nil or res == true or res == 0)
 end
 
 local PumpSendQueue
@@ -1665,15 +1689,16 @@ local function HandleAckPacket(sender, hash, isSelf)
     if entry then entry.sent = true end
     DropQueuedForHash(hash)
     reg.ScheduleSaveDB()
-    reg.SaveDB()
     reg.NotifyUI(true)
     reg.UpdateChannelMembership()
 end
 
 function reg.OnAddonMessage(prefix, msg, channel, sender)
     local d4 = reg.d4
-    if d4 and d4.CanAccessValues and not d4:CanAccessValues(prefix, msg, channel, sender) then return end
-    if prefix ~= PREFIX or channel ~= "CHANNEL" then return end
+    if d4 and d4.CanAccessValue and not d4:CanAccessValue(prefix) then return end
+    if prefix ~= PREFIX then return end
+    if d4 and d4.CanAccessValues and not d4:CanAccessValues(msg, channel, sender) then return end
+    if channel ~= "CHANNEL" then return end
     if type(msg) ~= "string" or type(sender) ~= "string" then return end
     local now = GetTime and GetTime() or 0
     if now - reg.inSecWindow >= 1 then
@@ -1754,6 +1779,41 @@ function reg.PullErrors(manual)
     return ok, ok and "sent" or "restricted"
 end
 
+function reg.FormatTimestamp(ts, full)
+    local n = tonumber(ts)
+    if n == nil or n <= 0 or type(date) ~= "function" then return nil end
+    if full then
+        local ok, s = pcall(date, "%Y-%m-%d %H:%M:%S", n)
+        if ok and type(s) == "string" and s ~= "" then return s end
+        return nil
+    end
+
+    local okDay, day = pcall(date, "%Y-%m-%d", n)
+    local okNow, today = pcall(date, "%Y-%m-%d")
+    local fmt = (okDay and okNow and day == today) and "%H:%M:%S" or "%Y-%m-%d %H:%M"
+    local ok, s = pcall(date, fmt, n)
+    if ok and type(s) == "string" and s ~= "" then return s end
+
+    return nil
+end
+
+function reg.FormatEntryTimeRange(entry, full)
+    if type(entry) ~= "table" then return nil end
+    local firstTs = tonumber(entry.firstTime) or 0
+    local lastTs = tonumber(entry.lastTime) or 0
+    if lastTs <= 0 then lastTs = firstTs end
+    if firstTs <= 0 then firstTs = lastTs end
+    if lastTs <= 0 then return nil end
+    local lastStr = reg.FormatTimestamp(lastTs, full)
+    if lastStr == nil then return nil end
+    if full and firstTs > 0 and firstTs < lastTs then
+        local firstStr = reg.FormatTimestamp(firstTs, true)
+        if firstStr and firstStr ~= lastStr then return firstStr .. " -> " .. lastStr end
+    end
+
+    return lastStr
+end
+
 function reg.FormatErrorReport(entry, isDev)
     if type(entry) ~= "table" then return "" end
     local lines
@@ -1778,6 +1838,8 @@ function reg.FormatErrorReport(entry, isDev)
         end
     end
 
+    local timeStr = reg.FormatEntryTimeRange(entry, true)
+    if timeStr then tinsert(lines, "Time: " .. timeStr) end
     tinsert(lines, "Error: " .. tostring(entry.msg or ""))
     if type(entry.stack) == "string" and entry.stack ~= "" then
         tinsert(lines, "Stack:\n" .. entry.stack)
@@ -1788,6 +1850,36 @@ function reg.FormatErrorReport(entry, isDev)
     end
 
     return table.concat(lines, "\n")
+end
+
+function reg.GetLocalBadgeCounts()
+    local total = 0
+    local sessionTotal = 0
+    for _, entry in pairs(reg.byHash) do
+        total = total + 1
+        if entry.thisSession == true then sessionTotal = sessionTotal + 1 end
+    end
+
+    return total, sessionTotal
+end
+
+function reg.GetDevBadgeCounts()
+    local total = 0
+    local unread = 0
+    local latestOnly = reg.GetSetting("D4ERRORS_DEV_LATEST_ONLY")
+    for hash, entry in pairs(reg.devInbox) do
+        if not reg.devIgnored[hash] and (not latestOnly or reg.IsCurrentAddonVersion(entry.addon, entry.version)) then
+            total = total + 1
+            if entry.unread then unread = unread + 1 end
+        end
+    end
+
+    for _, entry in pairs(reg.devOther) do
+        total = total + 1
+        if entry.unread then unread = unread + 1 end
+    end
+
+    return total, unread
 end
 
 function reg.GetLocalAddonCounts()
@@ -2314,6 +2406,7 @@ evFrame:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
     elseif event == "ADDON_LOADED" then
         if a1 == "!BugGrabber" or a1 == "BugGrabber" then HookBugGrabber() end
     elseif event == "PLAYER_LOGIN" then
+        reg.trustedDevCache = nil
         pcall(evFrame.UnregisterEvent, evFrame, "ADDON_LOADED")
         HookBugGrabber()
         InstallChannelNoticeFilter()
