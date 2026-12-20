@@ -2824,10 +2824,10 @@ function RouteDebug:LoadSaved(host)
     end
 end
 
-function RouteDebug:Save()
-    local host = self.host
-    if host == nil or host.getSavedStore == nil then return end
-    local store = host.getSavedStore()
+function RouteDebug:Save(host)
+    local h = host or self.host
+    if h == nil or h.getSavedStore == nil then return end
+    local store = h.getSavedStore()
     if type(store) ~= "table" then return end
     store.INSTANCEROUTEEDITS = store.INSTANCEROUTEEDITS or {}
     for instID, isDirty in pairs(self.dirty) do
@@ -2839,6 +2839,63 @@ function RouteDebug:Save()
             store.INSTANCEROUTEEDITS[instID] = saved
         end
     end
+end
+
+local function DoesRoutePointMatchPin(pt, kind, arg, oldArt, oldX, oldY)
+    if type(pt) ~= "table" or pt[1] ~= oldArt then return false end
+    if math.abs((pt[2] or -1) - oldX) > 0.002 or math.abs((pt[3] or -1) - oldY) > 0.002 then return false end
+    if kind == "boss" then return pt.boss ~= nil and pt.boss == arg end
+    if kind == "entrance" then return pt.kind == "entrance" end
+    if kind == "level" then return arg ~= nil and (pt.to == arg or pt.from == arg) end
+    if kind == "item" or kind == "npc" or kind == "queststart" or kind == "questend" or kind == "objective" then
+        return pt.kind == kind and (arg == nil or pt.id == arg)
+    end
+    if kind == "marker" then return pt.kind == "marker" end
+    return false
+end
+
+local function RouteListMatchesPin(routes, kind, arg, oldArt, oldX, oldY)
+    if type(routes) ~= "table" then return false end
+    for _, route in ipairs(routes) do
+        for _, pt in ipairs(route.points or {}) do
+            if DoesRoutePointMatchPin(pt, kind, arg, oldArt, oldX, oldY) then return true end
+        end
+    end
+    return false
+end
+
+function RouteDebug:SyncPinMove(kind, arg, oldArt, oldX, oldY, newArt, newX, newY, host)
+    if oldArt == nil or oldX == nil or oldY == nil or newArt == nil or newX == nil or newY == nil then return false end
+    if oldArt ~= newArt then return false end
+    if math.abs(newX - oldX) <= 0.0005 and math.abs(newY - oldY) <= 0.0005 then return false end
+
+    local candidateInsts = {}
+    for instID in pairs(self.edits) do candidateInsts[instID] = true end
+    for instID in pairs(D4.INSTANCEROUTES or {}) do candidateInsts[instID] = true end
+
+    local changed = false
+    for instID in pairs(candidateInsts) do
+        local sourceRoutes = self.edits[instID] or (D4.INSTANCEROUTES and D4.INSTANCEROUTES[instID]) or nil
+        if RouteListMatchesPin(sourceRoutes, kind, arg, oldArt, oldX, oldY) then
+            local editRoutes = self:EnsureInstanceEdits(instID)
+            for _, route in ipairs(editRoutes or {}) do
+                for _, pt in ipairs(route.points or {}) do
+                    if DoesRoutePointMatchPin(pt, kind, arg, oldArt, oldX, oldY) then
+                        pt[2] = newX
+                        pt[3] = newY
+                        changed = true
+                    end
+                end
+            end
+            self.dirty[instID] = true
+        end
+    end
+
+    if changed then
+        self:Save(host)
+        if self.window ~= nil and self.window:IsShown() then self:RefreshUI() end
+    end
+    return changed
 end
 
 function RouteDebug:ResetAll(host)
