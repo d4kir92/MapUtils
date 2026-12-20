@@ -1376,6 +1376,7 @@ function D4:CreateInstanceMap(provider)
                 GameTooltip:AddLine((row[6] >= 999 or row[6] <= 0) and format("%s ??", LEVEL or "Level") or format("%s %d", LEVEL or "Level", row[6]), 1, 1, 1)
             end
             if provider.addBossTooltipLines ~= nil then provider.addBossTooltipLines(GameTooltip, row) end
+            if row.hint ~= nil and row.hint ~= "" then GameTooltip:AddLine(row.hint, 0.6, 0.9, 1, true) end
             local hint = provider.getBossHint and provider.getBossHint(row)
             if hint then GameTooltip:AddLine(hint, 0.6, 0.6, 0.6) end
         elseif row[1] == "item" then

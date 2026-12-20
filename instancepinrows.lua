@@ -82,6 +82,7 @@ local function BuildRow(art, entry)
 		if bossSides[arg] ~= nil and playerSide ~= nil and bossSides[arg] ~= playerSide then return nil end
 		if boss[5] ~= nil then MapUtils:AddName("deDE", boss[1], boss[5]) end
 		local row = {"boss", x, y, arg, boss[1], boss[2], boss[3], boss[4]}
+		if entry.hint ~= nil and entry.hint ~= "" then row.hint = entry.hint end
 		if type(entry.path) == "table" and #entry.path >= 2 then
 			row.path = entry.path
 			row.loop = entry.loop == true

@@ -182,7 +182,7 @@ Addon.INSTANCEMAPPINS = {
         {"entrance", 0.612, 0.216},
         {"boss", 0.704, 0.499, 250483, ["path"] = {{0.704, 0.499}, {0.704, 0.309}}}, -- Witherfang
         {"boss", 0.606, 0.696, 250660}, -- The Baron
-        {"boss", 0.382, 0.670, 256035}, -- Viktor the Vile
+        {"boss", 0.382, 0.670, 256035, hint = "Click the fireplace to activate; waves of enemies spawn before the boss"},
         {"boss", 0.406, 0.534, 250631}, -- The Abandoned
         {"boss", 0.404, 0.425, 256097, ["path"] = {{0.404, 0.425}, {0.404, 0.285}, {0.374, 0.235}}}, -- Bjork
         {"boss", 0.463, 0.623, 250657}, -- Rath'mael
