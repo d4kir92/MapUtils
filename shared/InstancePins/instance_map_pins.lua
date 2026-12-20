@@ -176,7 +176,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.717, 0.465, 261316}, -- Magmatus
         {"boss", 0.509, 0.516, 261311}, -- Plunder
         {"boss", 0.510, 0.167, 261319}, -- Durgen Dirgehammer
-        {"queststart", 0.050, 0.300, 96395},
+        {"queststart", 0.428, 0.640, 96395},
     },
     [2999] = { -- Ruins of Lordaeron
         {"entrance", 0.612, 0.216},
