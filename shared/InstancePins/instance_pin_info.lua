@@ -717,7 +717,6 @@ Addon.INSTANCEPININFO = {
 		[84319] = {"Oh No Ye Don't!", {84318}},
 		[84330] = {"A Wee Bit O' Necromancy", {84319}},
 		[84555] = {"Nostro's Compendium"},
-		[92066] = {"The Twin Bears"},
 		[92067] = {"Feeding Time!"},
 		[92459] = {"Friend of the Kirin Tor"},
 		[93604] = {"Agamaggan's Blood"},

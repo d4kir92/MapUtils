@@ -91,7 +91,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.448, 0.363, 247209}, -- Elder Shaman Bloodmane
         {"level", 0.850, 0.302, 900004003, true},
         {"level", 0.556, 0.896, 900004005},
-        {"questend", 0.440, 0.430, 92066}, -- The Twin Bears
+        {"item", 0.500, 0.410, 249693},
     },
     [900004005] = {
         {"boss", 0.559, 0.348, 247207}, -- Blackmaw Behemoth
@@ -99,7 +99,7 @@ Addon.INSTANCEMAPPINS = {
         {"level", 0.363, 0.765, 900004004, true},
         {"level", 0.652, 0.330, 900004006},
         {"queststart", 0.571, 0.724, 92067},
-        {"questend", 0.480, 0.500, 92066}, -- The Twin Bears
+        {"item", 0.430, 0.460, 249694},
     },
     [900004006] = {
         {"boss", 0.638, 0.587, 247234},
