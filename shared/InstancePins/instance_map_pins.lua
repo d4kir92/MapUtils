@@ -761,6 +761,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.554, 0.269, 11492},
         {"boss", 0.532, 0.713, 13280},
         {"boss", 0.577, 0.717, 11490},
+        {"boss", 0.620, 0.280, 16097},
     },
     [307] = { -- Scholomance - Chamber of Summoning
         {"level", 0.125, 0.080, 308},
@@ -1042,6 +1043,7 @@ Addon.INSTANCEMAPPINS = {
 
 Addon.OPTIONALBOSSES = {
     [9502] = true,
+    [16097] = true,
 }
 
 Addon.NPC_OBJECTIVE_QUESTS = {
