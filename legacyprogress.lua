@@ -162,12 +162,58 @@ function Legacy.GetExploreProgress(zoneID)
 	return progress
 end
 
+function Legacy.IsWorld(mapID)
+	if mapID == nil or C_Map == nil or C_Map.GetMapInfo == nil then return false end
+	local info = C_Map.GetMapInfo(mapID)
+	local worldType = Enum and Enum.UIMapType and Enum.UIMapType.World or 1
+
+	return info ~= nil and info.mapType == worldType
+end
+
 function Legacy.IsContinent(mapID)
 	if mapID == nil or C_Map == nil or C_Map.GetMapInfo == nil then return false end
 	local info = C_Map.GetMapInfo(mapID)
 	local continentType = Enum and Enum.UIMapType and Enum.UIMapType.Continent or 2
 
 	return info ~= nil and info.mapType == continentType
+end
+
+function Legacy.GetMapName(mapID, name)
+	if name ~= nil and name ~= "" then return name end
+	local info = C_Map ~= nil and C_Map.GetMapInfo ~= nil and C_Map.GetMapInfo(mapID) or nil
+
+	return info and info.name or tostring(mapID)
+end
+
+function Legacy.IsDescendantOf(mapID, ancestorID)
+	if mapID == nil or ancestorID == nil or C_Map == nil or C_Map.GetMapInfo == nil then return false end
+	local current = mapID
+	for _ = 1, 8 do
+		if current == ancestorID then return true end
+		local info = C_Map.GetMapInfo(current)
+		if info == nil or info.parentMapID == nil or info.parentMapID == 0 or info.parentMapID == current then return false end
+		current = info.parentMapID
+	end
+
+	return false
+end
+
+function Legacy.GetChildContinents(worldID)
+	if C_Map == nil or C_Map.GetMapChildrenInfo == nil then return nil end
+	local continentType = Enum and Enum.UIMapType and Enum.UIMapType.Continent or 2
+	local children = C_Map.GetMapChildrenInfo(worldID, continentType, false)
+	if type(children) ~= "table" or #children == 0 then return nil end
+	local list = {}
+	local seen = {}
+	for _, child in ipairs(children) do
+		local childID = child and child.mapID
+		if childID ~= nil and not seen[childID] then
+			seen[childID] = true
+			tinsert(list, child)
+		end
+	end
+
+	return list
 end
 
 function Legacy.GetContinentID(mapID)
@@ -185,14 +231,14 @@ function Legacy.GetContinentID(mapID)
 	return nil
 end
 
-function Legacy.GetContinentExploreProgress(continentID)
+function Legacy.GetContinentExploreProgress(continentID, seenZones, seenAchievements)
 	if C_Map == nil or C_Map.GetMapChildrenInfo == nil then return nil end
 	local zoneType = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
 	local children = C_Map.GetMapChildrenInfo(continentID, zoneType, false)
 	if type(children) ~= "table" or #children == 0 then return nil end
 	local progress = {done = 0, total = 0, icon = Legacy.exploreIcon, items = {}}
-	local seenZones = {}
-	local seenAchievements = {}
+	seenZones = seenZones or {}
+	seenAchievements = seenAchievements or {}
 	for _, child in ipairs(children) do
 		local childID = child and child.mapID
 		if childID ~= nil and not seenZones[childID] then
@@ -205,15 +251,30 @@ function Legacy.GetContinentExploreProgress(continentID)
 					local zoneDone = zoneProgress.done >= zoneProgress.total
 					progress.total = progress.total + 1
 					if zoneDone then progress.done = progress.done + 1 end
-					local zoneName = child.name
-					if zoneName == nil or zoneName == "" then
-						local zoneInfo = C_Map.GetMapInfo ~= nil and C_Map.GetMapInfo(childID) or nil
-						zoneName = zoneInfo and zoneInfo.name or tostring(childID)
-					end
-
-					tinsert(progress.items, {name = zoneName, done = zoneDone, doneCount = zoneProgress.done, totalCount = zoneProgress.total})
+					tinsert(progress.items, {name = Legacy.GetMapName(childID, child.name), done = zoneDone, doneCount = zoneProgress.done, totalCount = zoneProgress.total})
 				end
 			end
+		end
+	end
+
+	if progress.total == 0 then return nil end
+
+	return progress
+end
+
+function Legacy.GetWorldExploreProgress(worldID)
+	local continents = Legacy.GetChildContinents(worldID)
+	if continents == nil then return nil end
+	local progress = {done = 0, total = 0, icon = Legacy.exploreIcon, items = {}}
+	local seenZones = {}
+	local seenAchievements = {}
+	for _, cont in ipairs(continents) do
+		local contProgress = Legacy.GetContinentExploreProgress(cont.mapID, seenZones, seenAchievements)
+		if contProgress ~= nil and contProgress.total > 0 then
+			progress.total = progress.total + contProgress.total
+			progress.done = progress.done + contProgress.done
+			local contDone = contProgress.done >= contProgress.total
+			tinsert(progress.items, {name = Legacy.GetMapName(cont.mapID, cont.name), done = contDone, doneCount = contProgress.done, totalCount = contProgress.total})
 		end
 	end
 
@@ -278,6 +339,39 @@ function Legacy.GetDungeonProgress(zoneID, isContinent)
 	return progress
 end
 
+function Legacy.GetWorldDungeonProgress(worldID)
+	local state = Legacy.ScanDungeons()
+	local progress = {done = 0, total = 0, icon = state.icon, items = {}}
+	local directItems = {}
+	for _, dungeon in ipairs(state.order) do
+		for _, id in ipairs(dungeon.zones) do
+			if Legacy.IsDescendantOf(id, worldID) then
+				local itemDone = state.done[dungeon] == true
+				progress.total = progress.total + 1
+				if itemDone then progress.done = progress.done + 1 end
+				tinsert(directItems, {name = state.names[dungeon] or "?", done = itemDone})
+				break
+			end
+		end
+	end
+
+	if progress.total == 0 then return nil end
+	local continents = Legacy.GetChildContinents(worldID)
+	if continents ~= nil then
+		for _, cont in ipairs(continents) do
+			local contProgress = Legacy.GetDungeonProgress(cont.mapID, true)
+			if contProgress ~= nil and contProgress.total > 0 then
+				local contDone = contProgress.done >= contProgress.total
+				tinsert(progress.items, {name = Legacy.GetMapName(cont.mapID, cont.name), done = contDone, doneCount = contProgress.done, totalCount = contProgress.total})
+			end
+		end
+	end
+
+	if #progress.items == 0 then progress.items = directItems end
+
+	return progress
+end
+
 function Legacy.FormatLine(key, icon, done, total, atlas)
 	local text = MapUtils:Trans(key, nil, done, total)
 	if done >= total then
@@ -291,15 +385,24 @@ end
 
 function Legacy.Build(zoneID)
 	local data = {lines = {}, sections = {}}
-	local isContinent = Legacy.IsContinent(zoneID)
-	local explore = isContinent and Legacy.GetContinentExploreProgress(zoneID) or Legacy.GetExploreProgress(zoneID)
+	local isWorld = Legacy.IsWorld(zoneID)
+	local isContinent = not isWorld and Legacy.IsContinent(zoneID)
+	local explore
+	if isWorld then
+		explore = Legacy.GetWorldExploreProgress(zoneID)
+	elseif isContinent then
+		explore = Legacy.GetContinentExploreProgress(zoneID)
+	else
+		explore = Legacy.GetExploreProgress(zoneID)
+	end
+
 	if explore ~= nil then
-		explore.key = isContinent and "LID_LEGACYZONESEXPLORED" or "LID_LEGACYEXPLORED"
+		explore.key = (isWorld or isContinent) and "LID_LEGACYZONESEXPLORED" or "LID_LEGACYEXPLORED"
 		explore.icon = explore.icon or Legacy.exploreIcon
 		tinsert(data.sections, explore)
 	end
 
-	local dungeons = Legacy.GetDungeonProgress(zoneID, isContinent)
+	local dungeons = isWorld and Legacy.GetWorldDungeonProgress(zoneID) or Legacy.GetDungeonProgress(zoneID, isContinent)
 	if dungeons ~= nil then
 		dungeons.key = "LID_LEGACYDUNGEONS"
 		dungeons.atlas = Legacy.DungeonAtlas()
