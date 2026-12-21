@@ -729,7 +729,6 @@ Addon.INSTANCEPININFO = {
 		[96369] = {"Bad News for Folkar", {95454}},
 		[96395] = {"An Ancient Grudge"},
 		[96987] = {"Opportunistic Education"},
-		[98830] = {"The Broken Glaive"},
 	},
 	["npcs"] = {
 		[3981] = {"Vorrel Sengutz", {1051}, {}},
@@ -751,7 +750,6 @@ Addon.INSTANCEPININFO = {
 		[10776] = {"Pip Quickwit", {5047}, {}},
 		[10799] = {"Warosh", {4867}, {4867}},
 		[10917] = {"Aurius", {5122, 5125}, {5122, 5125}},
-		[11486] = {"Prince Tortheldrin", {98830}, {}},
 		[11834] = {"Maur Grimtotem", {5724}, {5722}},
 		[12238] = {"Zaetar's Spirit", {7066}, {}},
 		[12944] = {"Lokhtos Darkbargainer", {6642, 6643, 6644, 6645, 6646, 7604}, {6642, 6643, 6644, 6645, 6646, 7604}},
