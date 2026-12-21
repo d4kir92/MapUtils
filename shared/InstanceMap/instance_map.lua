@@ -1701,7 +1701,8 @@ function D4:CreateInstanceMap(provider)
 
     local function ShowOverlayMenu(owner, entries)
         if entries == nil or #entries == 0 then return end
-        if D4.IsGamepadUI ~= nil and D4:IsGamepadUI() and D4.ShowCustomContextMenu ~= nil then
+        local useCustom = (D4.ShouldUseCustomContextMenu ~= nil and D4:ShouldUseCustomContextMenu()) or (D4.IsGamepadUI ~= nil and D4:IsGamepadUI()) or (D4.IsForever ~= nil and D4:IsForever())
+        if useCustom and D4.ShowCustomContextMenu ~= nil then
             D4:ShowCustomContextMenu(owner, entries)
             return
         end

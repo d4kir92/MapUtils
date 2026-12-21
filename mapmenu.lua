@@ -247,7 +247,7 @@ function MapMenu.PrepareCustomEntries(entries)
 end
 
 function MapUtils:ShowEntryMenu(owner, entries)
-	if MapUtils:IsGamepadUI() then
+	if MapUtils:IsGamepadUI() or MapUtils:IsForever() then
 		MapMenu.PrepareCustomEntries(entries)
 		MapUtils:ShowCustomContextMenu(owner, entries)
 

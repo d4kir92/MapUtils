@@ -10,6 +10,7 @@ local fader = nil
 local foreign = false
 local lastScale = 1
 local sizing = nil
+local edgePanGuarded = false
 local function Enabled()
 	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("BATTLEFIELDMAP") then return false end
 	return type(MAUTTAB) ~= "table" or MAUTTAB["BATTLEFIELDMAPSCALE"] ~= false
@@ -70,8 +71,22 @@ local function UpdateGrip()
 	end
 end
 
+local function GuardGamepadEdgePan()
+	if edgePanGuarded or frame == nil then return end
+	if MapUtils.IsGamepadUI == nil or not MapUtils:IsGamepadUI() then return end
+	local container = frame.ScrollContainer
+	if container ~= nil and type(container.CheckForEdgePan) == "function" and container.SetGamepadFocus ~= nil then
+		edgePanGuarded = true
+		local checkForEdgePan = container.CheckForEdgePan
+		container.CheckForEdgePan = function(sel)
+			if sel.edgePanDistance ~= nil then return checkForEdgePan(sel) end
+		end
+	end
+end
+
 local function Apply()
 	if frame == nil or sizing ~= nil or CheckForeign() then return end
+	GuardGamepadEdgePan()
 	local scale = 1
 	if Enabled() then scale = ClampScale(type(MAUTTAB) == "table" and MAUTTAB["BATTLEFIELDMAPSCALEVALUE"] or 1) end
 	SetScale(scale)
@@ -118,13 +133,7 @@ local function Init()
 	if frame ~= nil then return true end
 	if BattlefieldMapFrame == nil then return false end
 	frame = BattlefieldMapFrame
-	local container = frame.ScrollContainer
-	if container ~= nil and type(container.CheckForEdgePan) == "function" and container.SetGamepadFocus ~= nil then
-		local checkForEdgePan = container.CheckForEdgePan
-		container.CheckForEdgePan = function(sel)
-			if sel.edgePanDistance ~= nil then return checkForEdgePan(sel) end
-		end
-	end
+	GuardGamepadEdgePan()
 
 	grip = MapUtils:CreateSizeGrip(frame, GRIP_SIZE)
 	grip:SetScript("OnMouseDown", StartSizing)

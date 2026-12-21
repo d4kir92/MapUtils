@@ -3311,6 +3311,20 @@ function RouteDebug:FormatExportLines(getBossName)
 end
 
 local function CreateRouteMenu(owner, items)
+    local useCustom = (D4.ShouldUseCustomContextMenu ~= nil and D4:ShouldUseCustomContextMenu()) or (D4.IsGamepadUI ~= nil and D4:IsGamepadUI()) or (D4.IsForever ~= nil and D4:IsForever())
+    if useCustom and D4.ShowCustomContextMenu ~= nil then
+        local entries = {}
+        for _, item in ipairs(items) do
+            tinsert(entries, {
+                ["text"] = item.text,
+                ["radio"] = item.checked ~= nil,
+                ["checked"] = item.checked,
+                ["func"] = item.func,
+            })
+        end
+        D4:ShowCustomContextMenu(owner, entries)
+        return
+    end
     if MenuUtil ~= nil and MenuUtil.CreateContextMenu ~= nil then
         MenuUtil.CreateContextMenu(owner, function(_, root)
             for _, item in ipairs(items) do

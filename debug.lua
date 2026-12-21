@@ -693,18 +693,26 @@ function PinEdit.ShowPairMenu(owner)
 	local entry = PinEdit.selected
 	if entry == nil or entry.kind ~= "level" then return end
 	local letters = {"", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"}
-	if MenuUtil ~= nil and MenuUtil.CreateContextMenu ~= nil then
-		MenuUtil.CreateContextMenu(owner, function(_, root)
-			for _, letter in ipairs(letters) do
-				local label = letter == "" and "Auto" or letter
-				root:CreateRadio(label, function() return (entry.pair or "") == letter end, function()
+	if MapUtils.ShowEntryMenu ~= nil then
+		local entries = {}
+		for _, letter in ipairs(letters) do
+			local label = letter == "" and "Auto" or letter
+			tinsert(entries, {
+				["text"] = label,
+				["radio"] = true,
+				["checked"] = function() return (entry.pair or "") == letter end,
+				["func"] = function()
 					entry.pair = letter ~= "" and letter or nil
 					PinEdit.Update(entry)
-				end)
-			end
-		end)
+				end,
+			})
+		end
+
+		MapUtils:ShowEntryMenu(owner, entries)
+
 		return
 	end
+
 	local cur = entry.pair or ""
 	local nextIdx = 1
 	for i, letter in ipairs(letters) do
@@ -1652,6 +1660,30 @@ function MapUtils:PrintTaintReport()
 				end
 			end
 		end
+	end
+
+	local bgMap = BattlefieldMapFrame
+	if bgMap ~= nil then
+		Check("BattlefieldMapFrame", bgMap)
+		Check("BattlefieldMapFrame.ScrollContainer", bgMap.ScrollContainer)
+		for provider in pairs(bgMap.dataProviders or {}) do
+			Check("BattlefieldMap.dataProvider", provider)
+		end
+
+		for template, pool in pairs(bgMap.pinPools or {}) do
+			Check("BattlefieldMap.pool " .. tostring(template), pool)
+			if pool.EnumerateActive ~= nil then
+				for pin in pool:EnumerateActive() do
+					Check("BattlefieldMap.pin " .. tostring(template), pin)
+				end
+			end
+		end
+	end
+
+	if Menu ~= nil and Menu.GetManager ~= nil then
+		local mgr = Menu.GetManager()
+		Check("MenuManager", mgr)
+		if type(mgr) == "table" and type(mgr.openMenu) == "table" then Check("MenuManager.openMenu", mgr.openMenu) end
 	end
 
 	for name, value in pairs(_G) do
