@@ -5284,11 +5284,33 @@ end
 
 SmoothZoom.onFollowUpdate = MapView.RecordFollowView
 
+function MapView.OnExternalOpen(mapID)
+	if mapID == nil or MapUtils:IsSecret(mapID) then return end
+	if MapView.applying or SmoothZoom.ownMapSwitch or WheelZoom.own then return end
+	if MapView.pending ~= nil then
+		MapView.pending = nil
+		SmoothZoom.anim = nil
+		SmoothZoom.center = nil
+		WheelZoom.pending = nil
+	end
+end
+
 function MapView.OnResetZoom()
 	local pending = MapView.pending
 	if pending ~= nil and not MapView.applying then
 		if GetTime() <= MapView.guardUntil and not WheelZoom.userChangedView then
-			if pending.centered or pending.zoom ~= nil or WheelZoom.container.mapID == pending.mapID then MapView.Apply() end
+			local container = WheelZoom.container
+			local mapID = container and container.mapID
+			if pending.centered or pending.zoom ~= nil then
+				local playerMapID = MapView.ResolvePlayerMap()
+				if mapID == nil or playerMapID == nil or mapID == playerMapID then
+					MapView.Apply()
+				else
+					MapView.pending = nil
+				end
+			elseif mapID == pending.mapID then
+				MapView.Apply()
+			end
 
 			return
 		end
@@ -5385,6 +5407,16 @@ if frame ~= nil and WheelZoom.container ~= nil then
 		WaypointOverlay.Sync()
 	end)
 	if WheelZoom.container.ResetZoom ~= nil then hooksecurefunc(WheelZoom.container, "ResetZoom", MapView.OnResetZoom) end
+	if OpenWorldMap ~= nil then hooksecurefunc("OpenWorldMap", MapView.OnExternalOpen) end
+	if OpenQuestLog ~= nil then hooksecurefunc("OpenQuestLog", MapView.OnExternalOpen) end
+	if frame.HandleUserActionOpenSelf ~= nil then hooksecurefunc(frame, "HandleUserActionOpenSelf", function(_, mapID) MapView.OnExternalOpen(mapID) end) end
+	if frame.HandleUserActionOpenQuestLog ~= nil then hooksecurefunc(frame, "HandleUserActionOpenQuestLog", function(_, mapID) MapView.OnExternalOpen(mapID) end) end
+	if C_Map ~= nil and C_Map.OpenWorldMap ~= nil then
+		MapView.openEvents = CreateFrame("Frame")
+		if pcall(MapView.openEvents.RegisterEvent, MapView.openEvents, "WORLD_MAP_OPEN") then
+			MapView.openEvents:SetScript("OnEvent", function(_, _, mapID) MapView.OnExternalOpen(mapID) end)
+		end
+	end
 end
 
 MapLevelZoom.loader = CreateFrame("Frame")
