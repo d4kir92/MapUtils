@@ -4801,6 +4801,7 @@ end
 function MapUtils:SetWorldMapID(mapID, map)
 	map = map or WorldMapFrame
 	if map == nil or mapID == nil then return end
+	if SmoothZoom.onUserMapSwitch ~= nil and not WheelZoom.own then SmoothZoom.onUserMapSwitch() end
 	SmoothZoom.ownMapSwitch = true
 	SmoothZoom.BlizzardSetMapID(map, mapID)
 	SmoothZoom.ownMapSwitch = false
@@ -5481,6 +5482,17 @@ function MapView.RecordFollowView(container)
 end
 
 SmoothZoom.onFollowUpdate = MapView.RecordFollowView
+
+function MapView.OnUserMapSwitch()
+	if MapView.applying then return end
+	WheelZoom.userChangedView = true
+	MapView.pending = nil
+	SmoothZoom.anim = nil
+	SmoothZoom.center = nil
+	WheelZoom.pending = nil
+end
+
+SmoothZoom.onUserMapSwitch = MapView.OnUserMapSwitch
 
 function MapView.OnExternalOpen(mapID)
 	if mapID == nil or MapUtils:IsSecret(mapID) then return end

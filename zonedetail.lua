@@ -1996,6 +1996,7 @@ end
 function MapUtils:UpdateZoneDetailView()
 	if container == nil or MinimapLayer.frame == nil then return end
 	base.fade.Update()
+	base.UpdateWorldShortcut()
 	MinimapLayer.Update()
 	MinimapLayer.UpdateCityDetail(true)
 	SyncBlizzardArt()
@@ -2010,6 +2011,7 @@ function MapUtils:RefreshZoneDetail()
 	Update(true)
 	if container ~= nil then MinimapLayer.UpdateCityDetail(true) end
 	SyncBlizzardArt()
+	base.UpdateWorldShortcut()
 	if MapUtils.UpdateCityLabels ~= nil then MapUtils:UpdateCityLabels(true) end
 end
 
@@ -3743,6 +3745,14 @@ function base.UpdateHover()
 	texture:Show()
 end
 
+function base.ClearWorldShortcutHover(btn, refresh)
+	if btn == nil then return end
+	local wasHovered = btn.hovered == true
+	btn.hovered = false
+	if GameTooltip ~= nil and GameTooltip:IsOwned(btn) then GameTooltip:Hide() end
+	if refresh and wasHovered and MapUtils.RefreshZoneInfo ~= nil then MapUtils:RefreshZoneInfo() end
+end
+
 function base.EnsureWorldShortcut()
 	if base.worldShortcut ~= nil then return base.worldShortcut end
 	if MapUtils.GetFlavor == nil or MapUtils:GetFlavor() ~= "forever" or MapUtils.WORLDARTZEPHRAS == nil then return nil end
@@ -3755,8 +3765,9 @@ function base.EnsureWorldShortcut()
 	btn.u = 0.476
 	btn.v = 0.242
 	btn.sizeRatio = 116 / 668
+	btn.wheelEnabled = false
 	btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	btn:EnableMouseWheel(true)
+	btn:EnableMouseWheel(false)
 	local icon = btn:CreateTexture(nil, "ARTWORK")
 	icon:SetAllPoints(btn)
 	icon:SetTexture(MapUtils.WORLDARTZEPHRAS, "CLAMP", "CLAMP", "TRILINEAR")
@@ -3783,11 +3794,7 @@ function base.EnsureWorldShortcut()
 			GameTooltip:Show()
 		end
 	end)
-	btn:SetScript("OnLeave", function(sel)
-		sel.hovered = false
-		if GameTooltip ~= nil and GameTooltip:IsOwned(sel) then GameTooltip:Hide() end
-		if MapUtils.RefreshZoneInfo ~= nil then MapUtils:RefreshZoneInfo() end
-	end)
+	btn:SetScript("OnLeave", function(sel) base.ClearWorldShortcutHover(sel, true) end)
 	btn:SetScript("OnMouseWheel", function(_, delta)
 		if MapUtils.ForwardWorldMapWheel ~= nil then MapUtils:ForwardWorldMapWheel(delta) end
 	end)
@@ -3796,18 +3803,15 @@ function base.EnsureWorldShortcut()
 		if MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown() then return end
 		if button == "LeftButton" then
 			if IsControlKeyDown ~= nil and IsControlKeyDown() then return end
-			sel.hovered = false
-			if GameTooltip ~= nil and GameTooltip:IsOwned(sel) then GameTooltip:Hide() end
+			base.ClearWorldShortcutHover(sel, false)
 			if MapUtils.SetWorldMapID ~= nil then MapUtils:SetWorldMapID(sel.mapID) end
 		elseif button == "RightButton" then
-			local info = C_Map.GetMapInfo(WORLD)
+			local parentSource = WorldMapFrame ~= nil and WorldMapFrame:GetMapID() or WORLD
+			local info = C_Map.GetMapInfo(parentSource)
 			if info ~= nil and info.parentMapID ~= nil and info.parentMapID > 0 and MapUtils.SetWorldMapID ~= nil then MapUtils:SetWorldMapID(info.parentMapID) end
 		end
 	end)
-	btn:SetScript("OnHide", function(sel)
-		sel.hovered = false
-		if GameTooltip ~= nil and GameTooltip:IsOwned(sel) then GameTooltip:Hide() end
-	end)
+	btn:SetScript("OnHide", function(sel) base.ClearWorldShortcutHover(sel, true) end)
 	btn:Hide()
 	base.worldShortcut = btn
 
@@ -3817,7 +3821,7 @@ end
 function base.UpdateWorldShortcut()
 	local btn = base.EnsureWorldShortcut()
 	if btn == nil then return end
-	if WorldMapFrame == nil or not WorldMapFrame:IsShown() or (MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown()) then
+	if WorldMapFrame == nil or not WorldMapFrame:IsShown() or (MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPWINDOW")) or (MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown()) then
 		if btn:IsShown() then btn:Hide() end
 
 		return
@@ -3864,10 +3868,16 @@ function base.UpdateWorldShortcut()
 	if btn:GetFrameLevel() ~= level then btn:SetFrameLevel(level) end
 	btn:SetAlpha(alpha)
 	local wantMouse = alpha >= 0.25
+	local wantWheel = wantMouse and MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap() == true
 	if btn.mouseEnabled ~= wantMouse then
 		btn.mouseEnabled = wantMouse
 		btn:EnableMouse(wantMouse)
-		btn:EnableMouseWheel(wantMouse)
+		if not wantMouse then base.ClearWorldShortcutHover(btn, true) end
+	end
+
+	if btn.wheelEnabled ~= wantWheel then
+		btn.wheelEnabled = wantWheel
+		btn:EnableMouseWheel(wantWheel)
 	end
 
 	if not btn:IsShown() then btn:Show() end
