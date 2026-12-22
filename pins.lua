@@ -3224,7 +3224,7 @@ local function OnPinClick(pin, button)
 			UpdatePinStyle(pin)
 
 			return
-		elseif button == "LeftButton" and entry.source ~= nil then
+		elseif button == "LeftButton" and entry.source ~= nil and entry.source.x ~= nil and entry.source.y ~= nil then
 			ToggleWaypoint(entry.sourceMapID, entry.source, entry)
 		elseif button == "LeftButton" then
 			ToggleWaypoint(pin.mapID, entry)
@@ -4871,6 +4871,14 @@ function PinCache.BuildWaypointIconSpec(entry)
 			icon = icon,
 			round = true,
 			ringColor = color,
+		}
+	end
+
+	if entry.ringed == true then
+		return {
+			icon = icon,
+			round = true,
+			ringColor = entry.ringColor,
 		}
 	end
 

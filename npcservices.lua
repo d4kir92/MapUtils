@@ -613,7 +613,7 @@ function Services.BuildRowEntry(mapID, row, activeMask, playerFaction, oppositeO
 		icon = icon,
 		ringed = ringed,
 		ringColor = ringed and primary.ringColor or nil,
-		source = row,
+		raw = row,
 	}
 end
 
