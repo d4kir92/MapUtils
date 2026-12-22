@@ -745,6 +745,7 @@ Addon.INSTANCEMAPPINS = {
         {"npc", 0.821, 0.130, 14382},
         {"npc", 0.825, 0.240, 16032},
         {"npc", 0.842, 0.240, 14383},
+        {"objective", 0.717, 0.174, "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01", hint = "Click Corpse", label = "Telmius Dreamseeker", tip = "Skeletal Remains of Telmius Dreamseeker", quest = {7481, 7482}},
     },
     [239] = { -- Dire Maul - Warpwood Quarter
         {"entrance", 0.070, 0.392},

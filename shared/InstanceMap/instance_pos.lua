@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 32
+local VERSION = 33
 local ENABLED = true
 local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
@@ -3072,7 +3072,7 @@ function impl.EvalFloorBand(band, wx, wy, wz, padXY, padZ)
 		local bestDist2 = 1e30
 		for i = 1, #boxes do
 			local b = boxes[i]
-			if wx ~= nil and wy ~= nil and wx >= b[1] - padXY and wx <= b[2] + padXY and wy >= b[3] - padXY and wy <= b[4] + padXY and wz >= b[5] - padZ and wz <= b[6] + padZ then
+			if wx ~= nil and wy ~= nil and wx >= b[1] - padXY and wx <= b[2] + padXY and wy >= b[3] - padXY and wy <= b[4] + padXY and (wz == nil or (wz >= b[5] - padZ and wz <= b[6] + padZ)) then
 				local v = math.max(1, b[2] - b[1]) * math.max(1, b[4] - b[3]) * math.max(1, b[6] - b[5])
 				if not inside or v < bestVol then
 					inside = true
@@ -3096,10 +3096,12 @@ function impl.EvalFloorBand(band, wx, wy, wz, padXY, padZ)
 					end
 				end
 				local dz = 0
-				if wz < b[5] then
-					dz = b[5] - wz
-				elseif wz > b[6] then
-					dz = wz - b[6]
+				if wz ~= nil then
+					if wz < b[5] then
+						dz = b[5] - wz
+					elseif wz > b[6] then
+						dz = wz - b[6]
+					end
 				end
 				local d2 = dx * dx + dy * dy + dz * dz
 				if d2 < bestDist2 then bestDist2 = d2 end
@@ -3108,6 +3110,7 @@ function impl.EvalFloorBand(band, wx, wy, wz, padXY, padZ)
 		if inside then return true, bestVol, 0 end
 		return false, 1e30, bestDist2
 	end
+	if wz == nil then return false, 1e30, 1e30 end
 	if wz >= band[2] - padZ and wz <= band[3] + padZ then
 		return true, 1e12, math.abs(wz - (band[2] + band[3]) * 0.5)
 	end
@@ -3918,6 +3921,78 @@ function D4:IsInstancePositionInArt(artKey, margin)
 	local u, v = D4:InstanceArtUV(bounds, wx, wy)
 	local m = margin or 0
 	return u >= -m and u <= 1 + m and v >= -m and v <= 1 + m
+end
+
+function D4:FindBestInstanceLevelForPosition(levels, margin)
+	if type(levels) ~= "table" or #levels == 0 then return nil, nil end
+	local curInst = GetCurrentInstanceID()
+	if curInst == nil then return nil, nil end
+	local wx, wy, wz = nil, nil, nil
+	if UnitPosition ~= nil then
+		local nx, ny, nz = UnitPosition("player")
+		if not IsSecret(nx) and not IsSecret(ny) and type(nx) == "number" and type(ny) == "number" then
+			wx, wy = nx, ny
+			if not IsSecret(nz) and type(nz) == "number" then wz = nz end
+		end
+	end
+	if wx == nil then
+		wx, wy, wz = reg.impl.Get()
+	end
+	if wx == nil or wy == nil then return nil, nil end
+	local m = margin or 0
+	local getBand = reg.impl and reg.impl.GetFloorBand
+	local evalBand = reg.impl and reg.impl.EvalFloorBand
+	local bestIdx, bestInside, bestVol, bestDist = nil, false, 1e30, 1e30
+	local anyBandlessInArt = false
+	if getBand ~= nil and evalBand ~= nil then
+		for i = 1, #levels do
+			local level = levels[i]
+			local artKey = type(level) == "table" and (level.file or level.key) or nil
+			local band = artKey ~= nil and getBand(artKey) or nil
+			if band ~= nil and band[1] == curInst then
+				local inside, vol, dist = evalBand(band, wx, wy, wz, 0, 0)
+				local better = bestIdx == nil
+				if not better and inside ~= bestInside then
+					better = inside
+				elseif not better and inside then
+					better = vol < bestVol or (vol == bestVol and dist < bestDist)
+				elseif not better then
+					better = dist < bestDist
+				end
+				if better then
+					bestIdx, bestInside, bestVol, bestDist = i, inside, vol, dist
+				end
+			elseif artKey ~= nil and not anyBandlessInArt then
+				local bounds = reg.impl.GetArtBounds(artKey)
+				if bounds ~= nil and bounds[1] == curInst then
+					local u, v = D4:InstanceArtUV(bounds, wx, wy)
+					if u >= -m and u <= 1 + m and v >= -m and v <= 1 + m then anyBandlessInArt = true end
+				end
+			end
+		end
+		if bestIdx ~= nil and (bestInside or (not anyBandlessInArt and bestDist <= 3600)) then
+			return levels[bestIdx], bestIdx
+		end
+	end
+	local artIdx, artStrict, artCenterDist = nil, false, 1e30
+	for i = 1, #levels do
+		local level = levels[i]
+		local artKey = type(level) == "table" and (level.file or level.key) or nil
+		local bounds = artKey ~= nil and reg.impl.GetArtBounds(artKey) or nil
+		if bounds ~= nil and bounds[1] == curInst then
+			local u, v = D4:InstanceArtUV(bounds, wx, wy)
+			if u >= -m and u <= 1 + m and v >= -m and v <= 1 + m then
+				local strict = u >= 0 and u <= 1 and v >= 0 and v <= 1
+				local du, dv = u - 0.5, v - 0.5
+				local centerDist = du * du + dv * dv
+				if artIdx == nil or (strict ~= artStrict and strict) or (strict == artStrict and centerDist < artCenterDist) then
+					artIdx, artStrict, artCenterDist = i, strict, centerDist
+				end
+			end
+		end
+	end
+	if artIdx ~= nil then return levels[artIdx], artIdx end
+	return nil, nil
 end
 
 function D4:GetLiveInstancePosition(ownerKey, instID, enabled)
