@@ -1751,6 +1751,17 @@ local SmoothZoom = {
 	pinZoomRange = 150,
 	taintFree = MapUtils:IsForever(),
 	nearbyRadii = {0.05, 0.125},
+	strataOrder = {"BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP"},
+	strataRank = {
+		["BACKGROUND"] = 1,
+		["LOW"] = 2,
+		["MEDIUM"] = 3,
+		["HIGH"] = 4,
+		["DIALOG"] = 5,
+		["FULLSCREEN"] = 6,
+		["FULLSCREEN_DIALOG"] = 7,
+		["TOOLTIP"] = 8,
+	},
 }
 
 MapUtils.smoothZoomTaintFree = SmoothZoom.taintFree
@@ -3873,12 +3884,64 @@ function SmoothZoom.SyncWheelMode(container)
 	end
 end
 
+function SmoothZoom.RaiseSidePanelButton(btn, catcherRank, nextStrata, minLevel)
+	if btn == nil or (btn.IsForbidden ~= nil and btn:IsForbidden()) then return end
+	if InCombatLockdown() and btn.IsProtected ~= nil and btn:IsProtected() then return end
+	if nextStrata ~= nil and btn.GetFrameStrata ~= nil and btn.SetFrameStrata ~= nil then
+		local btnRank = SmoothZoom.strataRank[btn:GetFrameStrata()]
+		if btnRank ~= nil and btnRank <= catcherRank then btn:SetFrameStrata(nextStrata) end
+
+		return
+	end
+
+	if minLevel ~= nil and btn.GetFrameLevel ~= nil and btn.SetFrameLevel ~= nil and btn:GetFrameLevel() < minLevel then btn:SetFrameLevel(minLevel) end
+end
+
+function SmoothZoom.SyncSidePanelToggle(catcher, targetLevel, want)
+	local toggle = frame and frame.SidePanelToggle
+	if toggle == nil or (toggle.IsForbidden ~= nil and toggle:IsForbidden()) then return end
+	if InCombatLockdown() and toggle.IsProtected ~= nil and toggle:IsProtected() then return end
+	if not want then
+		local original = SmoothZoom.sidePanelOriginalStrata
+		local raised = SmoothZoom.sidePanelRaisedStrata
+		if original ~= nil and toggle.GetFrameStrata ~= nil and toggle:GetFrameStrata() == raised and toggle.SetFrameStrata ~= nil then toggle:SetFrameStrata(original) end
+		SmoothZoom.sidePanelOriginalStrata = nil
+		SmoothZoom.sidePanelRaisedStrata = nil
+
+		return
+	end
+
+	if catcher == nil or catcher.GetFrameStrata == nil or toggle.GetFrameStrata == nil then return end
+	local catcherRank = SmoothZoom.strataRank[catcher:GetFrameStrata()]
+	local toggleStrata = toggle:GetFrameStrata()
+	local toggleRank = SmoothZoom.strataRank[toggleStrata]
+	if catcherRank ~= nil and toggleRank ~= nil and toggleRank > catcherRank then return end
+	local nextStrata = catcherRank ~= nil and SmoothZoom.strataOrder[catcherRank + 1] or nil
+	if nextStrata ~= nil and toggle.SetFrameStrata ~= nil then
+		if SmoothZoom.sidePanelOriginalStrata == nil then SmoothZoom.sidePanelOriginalStrata = toggleStrata end
+		SmoothZoom.sidePanelRaisedStrata = nextStrata
+		toggle:SetFrameStrata(nextStrata)
+		SmoothZoom.RaiseSidePanelButton(toggle.OpenButton, catcherRank, nextStrata, nil)
+		SmoothZoom.RaiseSidePanelButton(toggle.CloseButton, catcherRank, nextStrata, nil)
+
+		return
+	end
+
+	if targetLevel ~= nil and toggle.GetFrameLevel ~= nil and toggle.SetFrameLevel ~= nil then
+		if toggle:GetFrameLevel() <= targetLevel then toggle:SetFrameLevel(targetLevel + 1) end
+		local minBtnLevel = targetLevel + 2
+		SmoothZoom.RaiseSidePanelButton(toggle.OpenButton, nil, nil, minBtnLevel)
+		SmoothZoom.RaiseSidePanelButton(toggle.CloseButton, nil, nil, minBtnLevel)
+	end
+end
+
 function SmoothZoom.SyncCatcher(container)
 	if not SmoothZoom.taintFree or container == nil then return end
 	local want = MapUtils:IsOneMap() and not SmoothZoom.IsGamepad()
 	local catcher = SmoothZoom.catcher
 	if not want then
 		if catcher ~= nil and catcher:IsShown() then catcher:Hide() end
+		SmoothZoom.SyncSidePanelToggle(catcher, nil, false)
 		SmoothZoom.drag = nil
 		SmoothZoom.rightDown = nil
 
@@ -3916,6 +3979,7 @@ function SmoothZoom.SyncCatcher(container)
 	local targetLevel = math.max(childLevel, container:GetFrameLevel() + 1)
 	if catcher:GetFrameLevel() ~= targetLevel then catcher:SetFrameLevel(targetLevel) end
 	if not catcher:IsShown() then catcher:Show() end
+	SmoothZoom.SyncSidePanelToggle(catcher, targetLevel, true)
 end
 
 function SmoothZoom.IsGamepad()
