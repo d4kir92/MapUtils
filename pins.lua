@@ -2839,7 +2839,7 @@ local function GetClickHints(pin)
 end
 
 function MapUtils:ShowPinHighlight(pin)
-	local sources = pin.row ~= nil and {pin.portrait:IsShown() and pin.portrait or pin.icon} or (pin.splitIcon and {pin.textureLeft, pin.textureRight} or {pin.texture})
+	local sources = pin.row ~= nil and {pin.portrait ~= nil and pin.portrait:IsShown() and pin.portrait or pin.icon} or (pin.splitIcon and {pin.textureLeft, pin.textureRight} or {pin.texture})
 	pin.hoverTextures = pin.hoverTextures or {}
 	MapUtils:HidePinHighlight(pin)
 	for _, source in ipairs(sources) do

@@ -5,7 +5,6 @@ local BOSS_PIN_BASE_SCALE = 0.72
 local PIN_REF_ART_SIZE = 620
 local PIN_ART_SCALE_MIN = 0.35
 local PIN_ART_SCALE_MAX = 4
-local PIN_RING_SCALE = 1.55
 local PIN_RING_TEXTURE = "Interface\\Minimap\\MiniMap-TrackingBorder"
 local PIN_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local BOSS_PORTRAIT_FALLBACK = "Interface\\Icons\\INV_Misc_QuestionMark"
@@ -766,63 +765,101 @@ function D4:GetInstancePinFactionSide(row)
     return nil
 end
 
-local function CreatePin(parent, options)
-    local pin = CreateFrame("Button", nil, parent)
-    pin.icon = pin:CreateTexture(nil, "ARTWORK")
-    pin.icon:SetAllPoints(pin)
-    pin.highlight = pin:CreateTexture(nil, "HIGHLIGHT")
-    pin.highlight:SetAllPoints(pin)
-    pin.highlight:SetBlendMode("ADD")
-    pin.highlight:SetAlpha(0.5)
+local PIN_CREATE_BATCH_MAX = 8
+local PIN_CREATE_MIN_PER_FRAME = 2
+local PIN_CREATE_BUDGET_MS = 10
+local PinParts = {}
+
+function PinParts.EnsurePortrait(pin)
+    if pin.portrait ~= nil then return end
     pin.portrait = pin:CreateTexture(nil, "ARTWORK")
     pin.portrait:SetPoint("TOPLEFT", pin, "TOPLEFT", 2, -2)
     pin.portrait:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT", -2, 2)
-    pin.ring = pin:CreateTexture(nil, "OVERLAY", nil, 1)
-    pin.ring:SetTexture(PIN_RING_TEXTURE)
-    pin.ring:SetTexCoord(0, 0.6, 0, 0.6)
-    pin.ring:SetPoint("CENTER", pin.portrait, "CENTER", 0, 0)
     pin.rankBorder = pin:CreateTexture(nil, "BACKGROUND", nil, 1)
     pin.rankBorder:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
     pin.rankBorder:SetPoint("CENTER", pin.portrait, "CENTER", 0, 0)
     pin.rankBorder:Hide()
+    AddMask(pin, pin.portrait)
+end
+
+function PinParts.EnsureDragon(pin)
+    if pin.dragon ~= nil then return end
     local scale = (BOSS_PIN_SIZE - 4) / 64
-    local badgeSize = BOSS_PIN_SIZE * 0.5
     pin.dragon = pin:CreateTexture(nil, "OVERLAY", nil, 2)
     pin.dragon:SetSize(256 * scale, 128 * scale)
     pin.dragon:SetPoint("CENTER", pin, "CENTER", -54 * scale, -20 * scale)
+    pin.dragon:Hide()
+end
+
+function PinParts.EnsureDead(pin)
+    if pin.dead ~= nil then return end
+    if pin.portrait == nil then PinParts.EnsurePortrait(pin) end
     pin.dead = pin:CreateTexture(nil, "OVERLAY", nil, 3)
     pin.dead:SetTexture(DEAD_MARK)
     pin.dead:SetPoint("TOPLEFT", pin.portrait, "TOPLEFT", 1, -1)
     pin.dead:SetPoint("BOTTOMRIGHT", pin.portrait, "BOTTOMRIGHT", -1, 1)
     pin.dead:Hide()
+end
+
+function PinParts.EnsureOwned(pin)
+    if pin.owned ~= nil then return end
+    if pin.portrait == nil then PinParts.EnsurePortrait(pin) end
     pin.owned = pin:CreateTexture(nil, "OVERLAY", nil, 3)
     pin.owned:SetTexture(OWNED_MARK)
     pin.owned:SetPoint("TOPLEFT", pin.portrait, "TOPLEFT", 1, -1)
     pin.owned:SetPoint("BOTTOMRIGHT", pin.portrait, "BOTTOMRIGHT", -1, 1)
     pin.owned:Hide()
+end
+
+function PinParts.EnsureBadge(pin)
+    if pin.badge ~= nil then return end
+    local scale = (BOSS_PIN_SIZE - 4) / 64
+    local badgeSize = BOSS_PIN_SIZE * 0.5
     pin.badge = CreateFrame("Frame", nil, pin)
     pin.badge:SetSize(badgeSize, badgeSize)
     pin.badge:SetPoint("CENTER", pin, "CENTER", 32 * scale, -30 * scale)
+    if pin.GetFrameLevel ~= nil then pin.badge:SetFrameLevel((pin:GetFrameLevel() or 0) + 2) end
     pin.badgeRing = pin.badge:CreateTexture(nil, "BORDER")
     pin.badgeRing:SetAllPoints(pin.badge)
     pin.badgeFill = pin.badge:CreateTexture(nil, "ARTWORK")
     pin.badgeFill:SetPoint("TOPLEFT", pin.badge, "TOPLEFT", 1.5, -1.5)
     pin.badgeFill:SetPoint("BOTTOMRIGHT", pin.badge, "BOTTOMRIGHT", -1.5, 1.5)
     pin.badgeFill:SetColorTexture(0.05, 0.04, 0.03, 0.95)
+    AddMask(pin.badge, pin.badgeRing)
+    AddMask(pin.badge, pin.badgeFill)
+    pin.badge:Hide()
+end
+
+function PinParts.EnsureBadgeText(pin)
+    if pin.badge == nil then PinParts.EnsureBadge(pin) end
+    if pin.badgeText ~= nil then return end
     pin.badgeText = pin.badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     pin.badgeText:SetAllPoints(pin.badge)
     pin.badgeText:SetJustifyH("CENTER")
     pin.badgeText:SetJustifyV("MIDDLE")
     pin.badgeText:SetWordWrap(false)
-    local fontFile = pin.badgeText:GetFont()
-    if fontFile then pin.badgeText:SetFont(fontFile, 10, "OUTLINE") end
+    if PinParts.smallFont == nil then PinParts.smallFont = pin.badgeText:GetFont() or false end
+    if PinParts.smallFont then pin.badgeText:SetFont(PinParts.smallFont, 10, "OUTLINE") end
+end
+
+function PinParts.EnsureBadgeSkull(pin)
+    if pin.badge == nil then PinParts.EnsureBadge(pin) end
+    if pin.badgeSkull ~= nil then return end
+    local badgeSize = BOSS_PIN_SIZE * 0.5
     pin.badgeSkull = pin.badge:CreateTexture(nil, "OVERLAY")
     pin.badgeSkull:SetSize(badgeSize - 5, badgeSize - 5)
     pin.badgeSkull:SetPoint("CENTER", pin.badge, "CENTER", 0, 0)
     pin.badgeSkull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
+end
+
+function PinParts.EnsureRealBadge(pin)
+    if pin.realBadge ~= nil then return end
+    local scale = (BOSS_PIN_SIZE - 4) / 64
+    local badgeSize = BOSS_PIN_SIZE * 0.5
     pin.realBadge = CreateFrame("Frame", nil, pin)
     pin.realBadge:SetSize(badgeSize, badgeSize)
     pin.realBadge:SetPoint("CENTER", pin, "CENTER", 32 * scale, 30 * scale)
+    if pin.GetFrameLevel ~= nil then pin.realBadge:SetFrameLevel((pin:GetFrameLevel() or 0) + 2) end
     pin.realRing = pin.realBadge:CreateTexture(nil, "BORDER")
     pin.realRing:SetAllPoints(pin.realBadge)
     pin.realFill = pin.realBadge:CreateTexture(nil, "ARTWORK", nil, 0)
@@ -833,36 +870,61 @@ local function CreatePin(parent, options)
     pin.realIcon:SetPoint("TOPLEFT", pin.realBadge, "TOPLEFT", 2, -2)
     pin.realIcon:SetPoint("BOTTOMRIGHT", pin.realBadge, "BOTTOMRIGHT", -2, 2)
     pcall(pin.realIcon.SetTexCoord, pin.realIcon, 0.08, 0.92, 0.08, 0.92)
+    pin.realCheck = pin.realBadge:CreateTexture(nil, "OVERLAY", nil, 2)
+    pin.realCheck:SetSize(badgeSize - 2, badgeSize - 2)
+    pin.realCheck:SetPoint("CENTER", pin.realBadge, "CENTER", 0, 0)
+    pin.realCheck:SetTexture(OWNED_MARK)
+    pin.realCheck:Hide()
+    AddMask(pin.realBadge, pin.realRing)
+    AddMask(pin.realBadge, pin.realFill)
+    AddMask(pin.realBadge, pin.realIcon)
+    pin.realBadge:Hide()
+end
+
+function PinParts.EnsureRealCount(pin)
+    if pin.realBadge == nil then PinParts.EnsureRealBadge(pin) end
+    if pin.realCount ~= nil then return end
     pin.realCount = pin.realBadge:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     pcall(pin.realCount.SetDrawLayer, pin.realCount, "ARTWORK", 3)
     pin.realCount:SetAllPoints(pin.realBadge)
     pin.realCount:SetJustifyH("CENTER")
     pin.realCount:SetJustifyV("MIDDLE")
     pin.realCount:SetWordWrap(false)
-    if fontFile then pin.realCount:SetFont(fontFile, 11, "THICKOUTLINE") end
+    if PinParts.smallFont == nil then PinParts.smallFont = pin.realCount:GetFont() or false end
+    if PinParts.smallFont then pin.realCount:SetFont(PinParts.smallFont, 11, "THICKOUTLINE") end
     pin.realCount:SetTextColor(1, 0.96, 0.72)
     pin.realCount:Hide()
-    pin.realCheck = pin.realBadge:CreateTexture(nil, "OVERLAY", nil, 2)
-    pin.realCheck:SetSize(badgeSize - 2, badgeSize - 2)
-    pin.realCheck:SetPoint("CENTER", pin.realBadge, "CENTER", 0, 0)
-    pin.realCheck:SetTexture(OWNED_MARK)
-    pin.realCheck:Hide()
-    pin.realBadge:Hide()
+end
+
+function PinParts.EnsureLabel(pin)
+    if pin.label ~= nil then return end
     pin.label = pin:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     pin.label:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT", 4, -2)
-    local labelFont, labelSize = pin.label:GetFont()
-    if labelFont then pin.label:SetFont(labelFont, labelSize + 2, "THICKOUTLINE") end
+    if PinParts.labelFont == nil then
+        local labelFont, labelSize = pin.label:GetFont()
+        PinParts.labelFont = labelFont or false
+        PinParts.labelSize = labelSize or 12
+    end
+    if PinParts.labelFont then pin.label:SetFont(PinParts.labelFont, PinParts.labelSize + 2, "THICKOUTLINE") end
     pin.label:Hide()
+end
+
+function PinParts.EnsureFactionBadge(pin)
+    if pin.factionBadge ~= nil then return end
     pin.factionBadge = pin:CreateTexture(nil, "OVERLAY", nil, 6)
     pin.factionBadge:SetSize(14, 14)
     pin.factionBadge:SetPoint("TOPLEFT", pin, "TOPLEFT", -4, 4)
     pin.factionBadge:Hide()
-    AddMask(pin, pin.portrait)
-    AddMask(pin.badge, pin.badgeRing)
-    AddMask(pin.badge, pin.badgeFill)
-    AddMask(pin.realBadge, pin.realRing)
-    AddMask(pin.realBadge, pin.realFill)
-    AddMask(pin.realBadge, pin.realIcon)
+end
+
+local function CreatePin(parent, options)
+    local pin = CreateFrame("Button", nil, parent)
+    pin.icon = pin:CreateTexture(nil, "ARTWORK")
+    pin.icon:SetAllPoints(pin)
+    pin.highlight = pin:CreateTexture(nil, "HIGHLIGHT")
+    pin.highlight:SetAllPoints(pin)
+    pin.highlight:SetBlendMode("ADD")
+    pin.highlight:SetAlpha(0.5)
     if options.onEnter then pin:SetScript("OnEnter", options.onEnter) end
     if options.onLeave then pin:SetScript("OnLeave", options.onLeave) end
     if options.onMouseUp then pin:SetScript("OnMouseUp", options.onMouseUp) end
@@ -878,54 +940,77 @@ local function StylePin(pin, row, media, killed, realInfo)
     local usePortrait = isBoss or isItem or isRoundMarker
     local size = isBoss and BOSS_PIN_SIZE or PIN_SIZE
     pin:SetSize(size, size)
-    pin.portrait:SetShown(usePortrait)
-    pin.portrait:SetDesaturated(false)
-    pin.portrait:SetVertexColor(1, 1, 1)
+    if usePortrait then
+        PinParts.EnsurePortrait(pin)
+        pin.portrait:Show()
+        pin.portrait:SetDesaturated(false)
+        pin.portrait:SetVertexColor(1, 1, 1)
+        pin.rankBorder:SetSize(size - 1, size - 1)
+        pin.rankBorder:Show()
+        pin.rankBorder:SetVertexColor(1, 1, 1, 1)
+        pin.rankBorder:SetDesaturated(false)
+    else
+        if pin.portrait ~= nil then pin.portrait:Hide() end
+        if pin.rankBorder ~= nil then pin.rankBorder:Hide() end
+    end
     pin.icon:SetShown(not usePortrait)
     pin.icon:SetDesaturated(false)
     pin.icon:SetAlpha(1)
-    pin.ring:SetSize((size - 4) * PIN_RING_SCALE, (size - 4) * PIN_RING_SCALE)
-    pin.ring:Hide()
-    pin.rankBorder:SetSize(size - 1, size - 1)
-    pin.rankBorder:SetShown(usePortrait)
-    pin.rankBorder:SetVertexColor(1, 1, 1, 1)
-    pin.rankBorder:SetDesaturated(false)
-    pin.dragon:Hide()
-    pin.dead:Hide()
-    pin.owned:Hide()
-    pin.badge:Hide()
-    pin.realBadge:Hide()
-    pin.realCount:Hide()
-    pin.realCheck:Hide()
-    pin.label:Hide()
+    if pin.dragon ~= nil then pin.dragon:Hide() end
+    if pin.dead ~= nil then pin.dead:Hide() end
+    if pin.owned ~= nil then pin.owned:Hide() end
+    if pin.badge ~= nil then pin.badge:Hide() end
+    if pin.realBadge ~= nil then pin.realBadge:Hide() end
+    if pin.realCount ~= nil then pin.realCount:Hide() end
+    if pin.realCheck ~= nil then pin.realCheck:Hide() end
+    if pin.label ~= nil then pin.label:Hide() end
     local showFaction = row.debugEntry ~= nil or (D4.InstanceRouteDebug ~= nil and D4.InstanceRouteDebug:IsEditing())
     local fSide = showFaction and D4:GetInstancePinFactionSide(row) or nil
     if fSide ~= nil and FACTION_ICONS[fSide] ~= nil then
+        PinParts.EnsureFactionBadge(pin)
         local fSize = isBoss and 16 or 14
         pin.factionBadge:SetSize(fSize, fSize)
         pin.factionBadge:SetTexture(FACTION_ICONS[fSide])
         pin.factionBadge:Show()
-    else
+    elseif pin.factionBadge ~= nil then
         pin.factionBadge:Hide()
     end
     pin.highlight:SetTexture(nil)
     if isBoss then
         pcall(pin.portrait.SetTexCoord, pin.portrait, 0, 1, 0, 1)
-        if not row[7] or SetPortraitTextureFromCreatureDisplayID == nil or not pcall(SetPortraitTextureFromCreatureDisplayID, pin.portrait, row[7]) then pin.portrait:SetTexture(BOSS_PORTRAIT_FALLBACK) end
+        if row[7] and SetPortraitTextureFromCreatureDisplayID ~= nil then
+            if pin._d4PortraitKind ~= "display" or pin._d4PortraitValue ~= row[7] then
+                if pcall(SetPortraitTextureFromCreatureDisplayID, pin.portrait, row[7]) then
+                    pin._d4PortraitKind = "display"
+                    pin._d4PortraitValue = row[7]
+                else
+                    pin.portrait:SetTexture(BOSS_PORTRAIT_FALLBACK)
+                    pin._d4PortraitKind = "fallback"
+                    pin._d4PortraitValue = nil
+                end
+            end
+        elseif pin._d4PortraitKind ~= "fallback" then
+            pin.portrait:SetTexture(BOSS_PORTRAIT_FALLBACK)
+            pin._d4PortraitKind = "fallback"
+            pin._d4PortraitValue = nil
+        end
         if killed then
             pin.portrait:SetDesaturated(true)
             pin.portrait:SetVertexColor(0.6, 0.6, 0.6)
+            PinParts.EnsureDead(pin)
             pin.dead:Show()
         end
         local style = BADGE_STYLES[row[8]] or BADGE_STYLES[0]
         pin.rankBorder:SetVertexColor(style.ring[1], style.ring[2], style.ring[3], 1)
         pin.rankBorder:SetDesaturated(killed == true)
         if style.dragon and media and D4.IsBossDragonShown ~= nil and D4:IsBossDragonShown(row[8]) then
+            PinParts.EnsureDragon(pin)
             pin.dragon:SetTexture(media .. style.dragon)
             pin.dragon:Show()
         end
 
         if type(realInfo) == "table" then
+            PinParts.EnsureRealBadge(pin)
             local collected = realInfo.collected == true
             if collected then
                 pin.realRing:SetColorTexture(0.28, 0.85, 0.38, 1)
@@ -937,10 +1022,11 @@ local function StylePin(pin, row, media, killed, realInfo)
             pin.realIcon:SetAlpha(collected and 0.55 or 1)
             local worth = tonumber(realInfo.worth) or 1
             if worth > 1 then
+                PinParts.EnsureRealCount(pin)
                 pin.realCount:SetText(tostring(worth))
                 pin.realCount:SetAlpha(collected and 0.65 or 1)
                 pin.realCount:Show()
-            else
+            elseif pin.realCount ~= nil then
                 pin.realCount:Hide()
             end
             pin.realCheck:SetShown(collected)
@@ -950,17 +1036,23 @@ local function StylePin(pin, row, media, killed, realInfo)
         local level = row[6] or nil
         local isSkull = row[8] == 3 or (level ~= nil and level >= LEVEL_SKULL_MIN)
         if level == nil and not isSkull then return end
+        PinParts.EnsureBadge(pin)
         pin.badgeRing:SetColorTexture(style.ring[1], style.ring[2], style.ring[3], 1)
-        pin.badgeText:SetShown(not isSkull)
-        pin.badgeSkull:SetShown(isSkull)
         local badgeSize = BOSS_PIN_SIZE * 0.5
-        if not isSkull then
+        if isSkull then
+            PinParts.EnsureBadgeSkull(pin)
+            pin.badgeSkull:Show()
+            if pin.badgeText ~= nil then pin.badgeText:Hide() end
+        else
+            PinParts.EnsureBadgeText(pin)
+            if pin.badgeSkull ~= nil then pin.badgeSkull:Hide() end
             local levelString = tostring(level)
             pin.badgeText:ClearAllPoints()
             pin.badgeText:SetPoint("TOPLEFT", pin.badge, "TOPLEFT", 1, 0)
             pin.badgeText:SetPoint("BOTTOMRIGHT", pin.badge, "BOTTOMRIGHT", 1, 0)
             pin.badgeText:SetText(levelString)
             pin.badgeText:SetTextColor(D4:GetLevelDifficultyColor(level))
+            pin.badgeText:Show()
             badgeSize = math.max(badgeSize, math.ceil(pin.badgeText.GetUnboundedStringWidth and pin.badgeText:GetUnboundedStringWidth() or pin.badgeText:GetStringWidth()) + 5)
         end
 
@@ -968,16 +1060,22 @@ local function StylePin(pin, row, media, killed, realInfo)
 
         pin.badge:Show()
     elseif isItem then
-        pin.portrait:SetTexture(GetItemTexture(row[4]))
+        local tex = GetItemTexture(row[4])
+        pin.portrait:SetTexture(tex)
+        pin._d4PortraitKind = "texture"
+        pin._d4PortraitValue = tex
         pcall(pin.portrait.SetTexCoord, pin.portrait, 0.07, 0.93, 0.07, 0.93)
         if row.debugEntry == nil and D4:IsInstanceItemOwned(row[4]) then
             pin.portrait:SetVertexColor(0.65, 0.65, 0.65)
+            PinParts.EnsureOwned(pin)
             pin.owned:Show()
         end
     elseif isMarker then
         local icon = row[4] or ITEM_ICON_FALLBACK
         if isRoundMarker then
             pin.portrait:SetTexture(icon)
+            pin._d4PortraitKind = "texture"
+            pin._d4PortraitValue = icon
             pcall(pin.portrait.SetTexCoord, pin.portrait, 0.07, 0.93, 0.07, 0.93)
             if row[1] == "objective" or row.quest ~= nil then pin.rankBorder:SetVertexColor(1, 0.82, 0.2, 1) end
         else
@@ -985,6 +1083,7 @@ local function StylePin(pin, row, media, killed, realInfo)
             D4:SetIconTexture(pin.highlight, icon, true)
         end
         if row.label ~= nil and row.label ~= "" then
+            PinParts.EnsureLabel(pin)
             pin.label:SetText(row.label)
             pin.label:Show()
         end
@@ -1001,9 +1100,10 @@ local function StylePin(pin, row, media, killed, realInfo)
         ApplyIcon(pin.highlight, def)
         local pairLabel = row[1] == "level" and D4:GetInstanceLevelPairLabel(row[2], row[3], row.pair) or nil
         if pairLabel == nil then return end
+        PinParts.EnsureBadgeText(pin)
         local badgeSize = BOSS_PIN_SIZE * 0.5
         pin.badgeRing:SetColorTexture(LEVEL_PAIR_RING[1], LEVEL_PAIR_RING[2], LEVEL_PAIR_RING[3], 1)
-        pin.badgeSkull:Hide()
+        if pin.badgeSkull ~= nil then pin.badgeSkull:Hide() end
         pin.badgeText:ClearAllPoints()
         pin.badgeText:SetPoint("TOPLEFT", pin.badge, "TOPLEFT", 1, 0)
         pin.badgeText:SetPoint("BOTTOMRIGHT", pin.badge, "BOTTOMRIGHT", 1, 0)
@@ -1613,9 +1713,27 @@ function InstancePins:StepPatrols(now)
     end
 end
 
+function InstancePins:SchedulePendingUpdate()
+    if self.pendingScheduled or C_Timer == nil or C_Timer.After == nil then return end
+    self.pendingScheduled = true
+    C_Timer.After(0, function()
+        self.pendingScheduled = false
+        local pending = self.pendingUpdate
+        if pending == nil then return end
+        self.pendingUpdate = nil
+        if self.parent ~= nil and self.parent.IsShown ~= nil and not self.parent:IsShown() then
+            self.hasPendingPins = false
+            return
+        end
+        self:Update(pending[1], pending[2], pending[3], pending[4], pending[5], pending[6])
+    end)
+end
+
 function InstancePins:Update(rows, art, scale, project, artScale, routeContext)
     scale = scale or 1
     artScale = artScale or 1
+    self.hasPendingPins = false
+    self.pendingUpdate = nil
     local options = self.options
     local w = art:GetWidth()
     local h = art:GetHeight()
@@ -1638,6 +1756,10 @@ function InstancePins:Update(rows, art, scale, project, artScale, routeContext)
             patrolDrawing = tbl.drawing == true
         end
     end
+    local canDefer = C_Timer ~= nil and C_Timer.After ~= nil
+    local startMs = canDefer and debugprofilestop ~= nil and debugprofilestop() or nil
+    local createdThisCall = 0
+    local pendingMore = false
     local count = 0
     for _, row in ipairs(rows or {}) do
         local level = nil
@@ -1661,13 +1783,19 @@ function InstancePins:Update(rows, art, scale, project, artScale, routeContext)
                 end
             end
             if px ~= nil and py ~= nil and px >= -0.15 and px <= 1.15 and py >= -0.15 and py <= 1.15 then
-                count = count + 1
-                local pin = self.pins[count]
+                local nextIndex = count + 1
+                local pin = self.pins[nextIndex]
                 if pin == nil then
+                    if canDefer and (createdThisCall >= PIN_CREATE_BATCH_MAX or (createdThisCall >= PIN_CREATE_MIN_PER_FRAME and startMs ~= nil and (debugprofilestop() - startMs) >= PIN_CREATE_BUDGET_MS)) then
+                        pendingMore = true
+                        break
+                    end
                     pin = CreatePin(self.parent, options)
-                    self.pins[count] = pin
+                    self.pins[nextIndex] = pin
+                    createdThisCall = createdThisCall + 1
                 end
 
+                count = nextIndex
                 pin.row = row
                 pin.level = level
                 local pinScale = (row[1] == "boss" and bossScale or 1) * artScale / scale
@@ -1717,14 +1845,24 @@ function InstancePins:Update(rows, art, scale, project, artScale, routeContext)
                 local frameLevel = baseLevel + 20 + order * 3
                 if frameLevel > baseLevel + 240 then frameLevel = baseLevel + 240 end
                 pin:SetFrameLevel(frameLevel)
-                pin.badge:SetFrameLevel(frameLevel + 2)
-                pin.realBadge:SetFrameLevel(frameLevel + 2)
+                if pin.badge ~= nil then pin.badge:SetFrameLevel(frameLevel + 2) end
+                if pin.realBadge ~= nil then pin.realBadge:SetFrameLevel(frameLevel + 2) end
             end
         end
     end
 
     for i = count + 1, #self.pins do
         self.pins[i]:Hide()
+    end
+
+    if pendingMore then
+        if self.patrolLayer ~= nil then self.patrolLayer:Hide() end
+        if self.routeLayer ~= nil then self.routeLayer:Hide() end
+        if self.patrolTicker ~= nil then self.patrolTicker:Hide() end
+        self.hasPendingPins = true
+        self.pendingUpdate = {rows, art, scale, project, artScale, routeContext}
+        self:SchedulePendingUpdate()
+        return
     end
 
     self.hasPatrols = #patrolItems > 0
@@ -1808,6 +1946,8 @@ function InstancePins:IsMarkerRowVisible(row)
 end
 
 function InstancePins:Hide()
+    self.hasPendingPins = false
+    self.pendingUpdate = nil
     for _, pin in ipairs(self.pins) do
         pin:Hide()
     end

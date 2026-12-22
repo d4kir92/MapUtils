@@ -2317,6 +2317,7 @@ function D4:CreateInstanceMap(provider)
             mapPinSet:Hide()
         else
             mapPinSet:Update(rows, pinArt, scale, project, artScale, {instanceID = routeInst, artID = info.key})
+            if mapPinSet.hasPendingPins then mapPinKey = nil end
             if provider.getPinAlpha ~= nil then
                 for _, pin in ipairs(mapPinSet.pins) do
                     local alpha = pin:IsShown() and pin.row ~= nil and provider.getPinAlpha(pin.row) or nil
