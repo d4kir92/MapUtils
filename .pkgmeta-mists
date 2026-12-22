@@ -94,6 +94,7 @@ ignore:
   - media/minimapcoarse/coarse_era_1.blp
   - media/minimapcoarse/coarse_forever_0.blp
   - media/minimapcoarse/coarse_forever_1.blp
+  - media/minimapcoarse/coarse_forever_2991.blp
   - media/minimapcoarse/coarse_tbc_0.blp
   - media/minimapcoarse/coarse_tbc_1.blp
   - media/minimapcoarse/coarse_tbc_530.blp
@@ -101,6 +102,7 @@ ignore:
   - media/minimaplod/lodmask_0576698146.blp
   - media/minimaplod/lodmask_0ba163ebd8.blp
   - media/minimaplod/lodmask_0e25141ec2.blp
+  - media/minimaplod/lodmask_0f9ae195c3.blp
   - media/minimaplod/lodmask_109dc8f023.blp
   - media/minimaplod/lodmask_14980075ca.blp
   - media/minimaplod/lodmask_153cb22ff7.blp
@@ -159,6 +161,7 @@ ignore:
   - media/minimaplod/lodmask_96fb1a9845.blp
   - media/minimaplod/lodmask_99b3cbbe17.blp
   - media/minimaplod/lodmask_9d794849a3.blp
+  - media/minimaplod/lodmask_9e4a030d3b.blp
   - media/minimaplod/lodmask_9e6fac127a.blp
   - media/minimaplod/lodmask_a2b0c5ffef.blp
   - media/minimaplod/lodmask_a4a0dc8398.blp
@@ -168,6 +171,7 @@ ignore:
   - media/minimaplod/lodmask_ad1f8f20a7.blp
   - media/minimaplod/lodmask_ad90347e53.blp
   - media/minimaplod/lodmask_b10e92b6ca.blp
+  - media/minimaplod/lodmask_b58f0f9d8d.blp
   - media/minimaplod/lodmask_b7de7e1303.blp
   - media/minimaplod/lodmask_b9cd11952a.blp
   - media/minimaplod/lodmask_bc5de59d6f.blp
@@ -212,6 +216,7 @@ ignore:
   - media/minimaplod/lod_0ea2c6e9d1.blp
   - media/minimaplod/lod_14d9a3f6fb.blp
   - media/minimaplod/lod_156c54b68b.blp
+  - media/minimaplod/lod_1732a8043f.blp
   - media/minimaplod/lod_1cddfa8ac6.blp
   - media/minimaplod/lod_1ef28a47c0.blp
   - media/minimaplod/lod_1f97b90175.blp
@@ -222,6 +227,7 @@ ignore:
   - media/minimaplod/lod_2525c5af55.blp
   - media/minimaplod/lod_257f215d33.blp
   - media/minimaplod/lod_25b02fbf47.blp
+  - media/minimaplod/lod_25b880ceb9.blp
   - media/minimaplod/lod_265c8720d9.blp
   - media/minimaplod/lod_2800fd165a.blp
   - media/minimaplod/lod_297484995b.blp
@@ -299,6 +305,7 @@ ignore:
   - media/minimaplod/lod_d2c0fd7325.blp
   - media/minimaplod/lod_d59565aec7.blp
   - media/minimaplod/lod_d6d767d27d.blp
+  - media/minimaplod/lod_de45cdb4a9.blp
   - media/minimaplod/lod_dedefcbcfe.blp
   - media/minimaplod/lod_e054f5f39f.blp
   - media/minimaplod/lod_e25e833ec7.blp
@@ -326,6 +333,7 @@ ignore:
   - media/worldart/8025574.blp
   - media/worldart/8025575.blp
   - media/worldart/8025576.blp
+  - media/worldart/zephras_isle.blp
   - media/zonemasks/137087.blp
   - media/zonemasks/137088.blp
   - media/zonemasks/137089.blp

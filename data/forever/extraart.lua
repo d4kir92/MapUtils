@@ -20,3 +20,4 @@ MapUtils.WORLDARTEDITS = {
 	[8023306] = "Interface\\AddOns\\MapUtils\\media\\worldart\\8023306",
 	[8023307] = "Interface\\AddOns\\MapUtils\\media\\worldart\\8023307",
 }
+MapUtils.WORLDARTZEPHRAS = "Interface\\AddOns\\MapUtils\\media\\worldart\\zephras_isle"

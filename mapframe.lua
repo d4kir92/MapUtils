@@ -4787,6 +4787,17 @@ function SmoothZoom.OnMouseWheel(container, delta)
 	}
 end
 
+function MapUtils:ForwardWorldMapWheel(delta)
+	local container = WheelZoom.container
+	if container == nil then return end
+	if MapUtils:IsOneMap() then
+		MapLevelZoom.OnMouseWheel(container, delta)
+		SmoothZoom.OnMouseWheel(container, delta)
+	else
+		WheelZoom.OnMouseWheel(container, delta)
+	end
+end
+
 function MapUtils:SetWorldMapID(mapID, map)
 	map = map or WorldMapFrame
 	if map == nil or mapID == nil then return end
