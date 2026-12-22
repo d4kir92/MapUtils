@@ -3,7 +3,6 @@ local ICON = MapUtils:GetAddonIcon()
 local DEFAULT_WIDTH = 680
 local DEFAULT_HEIGHT = 480
 local MIN_WIDTH = 540
-local DISCORD = "https://discord.gg/RaQas87749"
 local PREVIEW_DIR = "Interface\\AddOns\\MapUtils\\media\\previews\\"
 local ADDED_0927 = "2026-09-27"
 local ADDED_0928 = "2026-09-28"
@@ -1185,23 +1184,6 @@ function MapUtils:InitSetting()
 		importBtn:SetText(MapUtils:Trans("LID_IMPORTEXPORT"))
 		importBtn:SetScript("OnClick", function() MapUtils:ToggleImportExport() end)
 	end
-
-	local footer = maset:AddFooter({["height"] = 24})
-	footer.Discord = CreateFrame("EditBox", "MapUtilsSettingsDiscord", footer, "InputBoxTemplate")
-	footer.Discord:SetPoint("LEFT", footer, "LEFT", 12, 0)
-	footer.Discord:SetSize(220, 20)
-	footer.Discord:SetAutoFocus(false)
-	footer.Discord:SetText(DISCORD)
-	footer.Discord:SetCursorPosition(0)
-	footer.Discord:SetScript("OnTextChanged", function(sel, userInput)
-		if userInput then
-			sel:SetText(DISCORD)
-			sel:HighlightText()
-		end
-	end)
-
-	footer.Discord:SetScript("OnEditFocusGained", function(sel) sel:HighlightText() end)
-	footer.Discord:SetScript("OnEscapePressed", function(sel) sel:ClearFocus() end)
 
 	local wheelZoomAvailable = MapUtils.IsWorldMapWheelZoomAvailable and MapUtils:IsWorldMapWheelZoomAvailable()
 	local simpleAvail = MapUtils.IsSimpleMapFrameAvailable and MapUtils:IsSimpleMapFrameAvailable()
