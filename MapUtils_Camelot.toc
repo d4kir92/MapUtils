@@ -73,6 +73,8 @@ data\forever\librarybooks.lua
 librarybooks.lua
 professionlocations.lua
 darkmoonfaire.lua
+data\forever\npcservices.lua
+npcservices.lua
 discovery.lua
 gathernodes.lua
 questturnins.lua

@@ -24,6 +24,35 @@ function Ext.IsAvailable(ext)
 	return ok and result == true
 end
 
+function Ext.HasCycle(id, parentID)
+	local cur = parentID
+	local steps = 0
+	while cur ~= nil and steps < 32 do
+		if cur == id then return true end
+		local node = Ext.byID[cur]
+		cur = node and node.parent or nil
+		steps = steps + 1
+	end
+
+	return false
+end
+
+function Ext.IsRoot(ext)
+	if ext == nil then return false end
+
+	return ext.parent == nil or Ext.byID[ext.parent] == nil
+end
+
+function Ext.GetChildren(parentID)
+	local list = {}
+	for _, id in ipairs(Ext.order) do
+		local ext = Ext.byID[id]
+		if ext ~= nil and ext.parent == parentID then tinsert(list, ext) end
+	end
+
+	return list
+end
+
 function Ext.BumpVersion()
 	Ext.version = Ext.version + 1
 	wipe(Ext.worldCache)
@@ -84,14 +113,115 @@ function Ext.CallGetPins(ext, mapID, isMinimap)
 	return rawList
 end
 
+function Ext.AreAncestorsShown(ext, mapID, isMinimap)
+	local cur = ext and ext.parent or nil
+	local steps = 0
+	while cur ~= nil and steps < 32 do
+		local parent = Ext.byID[cur]
+		if parent == nil then break end
+		if not Ext.IsAvailable(parent) then return false end
+		if isMinimap then
+			if not MapUtils:IsPinCategoryEnabled(parent.key) or MapUtils:ArePinsHidden() then return false end
+			if not MapUtils:GetPinScopeSetting(parent.key, parent.defaultZone, false) then return false end
+		elseif not MapUtils:IsPinShownOnMap(parent.key, parent.defaultZone, mapID) then
+			return false
+		end
+
+		cur = parent.parent
+		steps = steps + 1
+	end
+
+	return true
+end
+
+function Ext.EnableAncestors(ext, azeroth)
+	local cur = ext and ext.parent or nil
+	local steps = 0
+	while cur ~= nil and steps < 32 do
+		local parent = Ext.byID[cur]
+		if parent == nil then break end
+		MAUTTAB = MAUTTAB or {}
+		if azeroth and not parent.zoneOnly then
+			if not MapUtils:GetPinScopeSetting(parent.key, parent.defaultZone, true) then MapUtils:SetPinAzerothShown(parent.key, parent.defaultZone, true) end
+		elseif not MapUtils:GetPinScopeSetting(parent.key, parent.defaultZone, false) then
+			MapUtils:KeepPinAzerothState(parent.key, parent.defaultZone)
+			MapUtils:SV(MAUTTAB, parent.key, true)
+		end
+
+		cur = parent.parent
+		steps = steps + 1
+	end
+end
+
+function Ext.NotifySubtree(ext, visited)
+	if ext == nil or visited[ext.id] then return end
+	visited[ext.id] = true
+	if ext.onChange ~= nil then pcall(ext.onChange, ext.id) end
+	for _, child in ipairs(Ext.GetChildren(ext.id)) do
+		Ext.NotifySubtree(child, visited)
+	end
+end
+
 function MapUtils:GetExternalPinCategories()
 	local list = {}
 	for _, id in ipairs(Ext.order) do
 		local ext = Ext.byID[id]
-		if ext ~= nil then tinsert(list, ext) end
+		if ext ~= nil and Ext.IsRoot(ext) then tinsert(list, ext) end
 	end
 
 	return list
+end
+
+function MapUtils:GetExternalPinMenuNodes(parentID)
+	local children = Ext.GetChildren(parentID)
+	if #children == 0 then return nil end
+	local nodes = {}
+	for _, child in ipairs(children) do
+		if Ext.IsAvailable(child) then
+			local cur = child
+			local sub = MapUtils:GetExternalPinMenuNodes(cur.id)
+			tinsert(nodes, {
+				id = cur.id,
+				key = cur.key,
+				label = cur.label,
+				external = true,
+				atlas = cur.atlas,
+				file = cur.icon,
+				zoneOnly = cur.zoneOnly,
+				isGroup = sub ~= nil and #sub > 0,
+				getChecked = function(azeroth) return MapUtils:GetPinScopeSetting(cur.key, cur.defaultZone, azeroth == true) end,
+				toggle = function(mouseButton)
+					local azeroth = mouseButton == "RightButton" and not cur.zoneOnly
+					local nextVal = not MapUtils:GetPinScopeSetting(cur.key, cur.defaultZone, azeroth)
+					if azeroth then
+						MapUtils:SetPinAzerothShown(cur.key, cur.defaultZone, nextVal)
+					else
+						MapUtils:KeepPinAzerothState(cur.key, cur.defaultZone)
+						MAUTTAB = MAUTTAB or {}
+						MapUtils:SV(MAUTTAB, cur.key, nextVal)
+					end
+
+					if nextVal then Ext.EnableAncestors(cur, azeroth) end
+					MapUtils:NotifyExternalPinChange(cur.id)
+					if MapUtils.RefreshPinToggleIcons ~= nil then MapUtils:RefreshPinToggleIcons() end
+				end,
+				children = sub,
+			})
+		end
+	end
+
+	if #nodes == 0 then return nil end
+
+	return nodes
+end
+
+function MapUtils:ResetExternalPinChildrenDefaults(parentID)
+	MAUTTAB = MAUTTAB or {}
+	for _, child in ipairs(Ext.GetChildren(parentID)) do
+		MAUTTAB[child.key] = child.defaultZone
+		MAUTTAB[child.key .. "_AZEROTH"] = nil
+		MapUtils:ResetExternalPinChildrenDefaults(child.id)
+	end
 end
 
 function MapUtils:GetExternalPinsVersion()
@@ -101,6 +231,7 @@ end
 function MapUtils:IsExternalPinCategoryShown(id, mapID)
 	local ext = Ext.byID[id]
 	if not Ext.IsAvailable(ext) then return false end
+	if not Ext.AreAncestorsShown(ext, mapID, false) then return false end
 
 	return MapUtils:IsPinShownOnMap(ext.key, ext.defaultZone, mapID)
 end
@@ -108,6 +239,7 @@ end
 function MapUtils:IsExternalPinCategoryShownOnMinimap(id)
 	local ext = Ext.byID[id]
 	if ext == nil or not ext.minimap or not Ext.IsAvailable(ext) then return false end
+	if not Ext.AreAncestorsShown(ext, nil, true) then return false end
 	if not MapUtils:IsPinCategoryEnabled(ext.key) or MapUtils:ArePinsHidden() then return false end
 
 	return MapUtils:GetPinScopeSetting(ext.key, ext.defaultZone, false)
@@ -267,21 +399,24 @@ function MapUtils:NotifyExternalPinChange(id)
 	local ext = Ext.byID[id]
 	if ext == nil then return end
 	Ext.BumpVersion()
-	if ext.getPins ~= nil and MapUtils.RefreshPins ~= nil then MapUtils:RefreshPins() end
-	if ext.onChange ~= nil then pcall(ext.onChange, id) end
+	if MapUtils.RefreshPins ~= nil then MapUtils:RefreshPins() end
+	Ext.NotifySubtree(ext, {})
 end
 
 local API = {
-	version = 1,
+	version = 2,
 }
 
-function API.RegisterPinCategory(id, def)
+local function RegisterInternal(id, def, silent)
 	if type(id) ~= "string" or id == "" or type(def) ~= "table" then return false end
 	if type(def.label) ~= "string" or def.label == "" then return false end
+	local parentID = type(def.parent) == "string" and def.parent ~= "" and def.parent or nil
+	if parentID ~= nil and Ext.HasCycle(id, parentID) then parentID = nil end
 	local isNew = Ext.byID[id] == nil
 	local zoneOnly = def.zoneOnly == true
 	local ext = {
 		id = id,
+		parent = parentID,
 		key = "EXT_" .. id,
 		kind = "ext:" .. id,
 		label = def.label,
@@ -304,16 +439,46 @@ function API.RegisterPinCategory(id, def)
 	Ext.byID[id] = ext
 	if isNew then tinsert(Ext.order, id) end
 	Ext.RegisterVisibility(ext)
-	Ext.BumpVersion()
-	if MapUtils.RegisterExternalPinToggle ~= nil then MapUtils:RegisterExternalPinToggle(ext) end
-	if ext.getPins ~= nil and MapUtils.RefreshPins ~= nil then MapUtils:RefreshPins() end
+	if type(def.children) == "table" then
+		for _, childDef in ipairs(def.children) do
+			if type(childDef) == "table" and type(childDef.id) == "string" and childDef.id ~= "" then
+				local childCopy = {}
+				for k, v in pairs(childDef) do
+					childCopy[k] = v
+				end
+
+				childCopy.parent = id
+				if childCopy.zoneOnly == nil and zoneOnly then childCopy.zoneOnly = true end
+				RegisterInternal(childDef.id, childCopy, true)
+			end
+		end
+	end
+
+	if not silent then
+		Ext.BumpVersion()
+		if MapUtils.SyncExternalPinToggles ~= nil then
+			MapUtils:SyncExternalPinToggles()
+		elseif MapUtils.RegisterExternalPinToggle ~= nil and Ext.IsRoot(ext) then
+			MapUtils:RegisterExternalPinToggle(ext)
+		end
+
+		if MapUtils.RefreshPins ~= nil then MapUtils:RefreshPins() end
+	end
 
 	return true
+end
+
+function API.RegisterPinCategory(id, def)
+	return RegisterInternal(id, def, false)
 end
 
 function API.UnregisterPinCategory(id)
 	local ext = Ext.byID[id]
 	if ext == nil then return false end
+	for _, child in ipairs(Ext.GetChildren(id)) do
+		API.UnregisterPinCategory(child.id)
+	end
+
 	Ext.byID[id] = nil
 	for index, existingID in ipairs(Ext.order) do
 		if existingID == id then
@@ -324,8 +489,13 @@ function API.UnregisterPinCategory(id)
 
 	Ext.UnregisterVisibility(ext)
 	Ext.BumpVersion()
-	if MapUtils.UnregisterExternalPinToggle ~= nil then MapUtils:UnregisterExternalPinToggle(id) end
-	if ext.getPins ~= nil and MapUtils.RefreshPins ~= nil then MapUtils:RefreshPins() end
+	if MapUtils.SyncExternalPinToggles ~= nil then
+		MapUtils:SyncExternalPinToggles()
+	elseif MapUtils.UnregisterExternalPinToggle ~= nil then
+		MapUtils:UnregisterExternalPinToggle(id)
+	end
+
+	if MapUtils.RefreshPins ~= nil then MapUtils:RefreshPins() end
 
 	return true
 end
@@ -336,6 +506,35 @@ end
 
 function API.IsPinCategoryShownOnMinimap(id)
 	return MapUtils:IsExternalPinCategoryShownOnMinimap(id)
+end
+
+function API.SetPinCategoryShown(id, shown, worldScope)
+	local ext = Ext.byID[id]
+	if ext == nil then return false end
+	local azeroth = worldScope == true and not ext.zoneOnly
+	local val = shown == true
+	if azeroth then
+		MapUtils:SetPinAzerothShown(ext.key, ext.defaultZone, val)
+	else
+		MapUtils:KeepPinAzerothState(ext.key, ext.defaultZone)
+		MAUTTAB = MAUTTAB or {}
+		MapUtils:SV(MAUTTAB, ext.key, val)
+	end
+
+	if val then Ext.EnableAncestors(ext, azeroth) end
+	MapUtils:NotifyExternalPinChange(id)
+	if MapUtils.RefreshPinToggleIcons ~= nil then MapUtils:RefreshPinToggleIcons() end
+
+	return true
+end
+
+function API.GetPinCategoryChildren(id)
+	local ids = {}
+	for _, child in ipairs(Ext.GetChildren(id)) do
+		tinsert(ids, child.id)
+	end
+
+	return ids
 end
 
 function API.RefreshPinCategory(id)

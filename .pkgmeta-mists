@@ -8,6 +8,7 @@ ignore:
   - MapUtils_Wrath.toc
   - convergences.lua
   - convergences_wowhead.lua
+  - data/cata/npcservices.lua
   - data/cata/questgivers.lua
   - data/cata/towns.lua
   - data/classic/transports.lua
@@ -16,6 +17,7 @@ ignore:
   - data/era/minimapcoarse.lua
   - data/era/minimaplod.lua
   - data/era/minimaptiles.lua
+  - data/era/npcservices.lua
   - data/era/questgivers.lua
   - data/era/revealdata.lua
   - data/era/towns.lua
@@ -29,6 +31,7 @@ ignore:
   - data/forever/minimapcoarse.lua
   - data/forever/minimaplod.lua
   - data/forever/minimaptiles.lua
+  - data/forever/npcservices.lua
   - data/forever/questgivers.lua
   - data/forever/revealdata.lua
   - data/forever/towns.lua
@@ -39,11 +42,13 @@ ignore:
   - data/tbc/minimapcoarse.lua
   - data/tbc/minimaplod.lua
   - data/tbc/minimaptiles.lua
+  - data/tbc/npcservices.lua
   - data/tbc/questgivers.lua
   - data/tbc/revealdata.lua
   - data/tbc/towns.lua
   - data/tbc/transports.lua
   - data/tbc/zonemasks.lua
+  - data/wrath/npcservices.lua
   - data/wrath/questgivers.lua
   - data/wrath/towns.lua
   - instancepins.lua

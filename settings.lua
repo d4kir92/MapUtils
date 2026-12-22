@@ -66,6 +66,7 @@ Preset.LIST = {
 			["LIBRARYBOOKWORLDMAPPINS"] = false,
 			["PROFESSIONWORLDMAPPINS"] = false,
 			["DARKMOONWORLDMAPPINS"] = false,
+			["NPCSERVICEWORLDMAPPINS"] = false,
 			["CONVERGENCEWORLDMAPPINS"] = false
 		},
 		["pinAzeroth"] = {
@@ -108,6 +109,7 @@ Preset.LIST = {
 			["LIBRARYBOOKWORLDMAPPINS"] = true,
 			["PROFESSIONWORLDMAPPINS"] = true,
 			["DARKMOONWORLDMAPPINS"] = true,
+			["NPCSERVICEWORLDMAPPINS"] = true,
 			["CONVERGENCEWORLDMAPPINS"] = true,
 			["VESSELWORLDMAPPINS"] = false,
 			["CROSSINGWORLDMAPPINS"] = false,
@@ -157,6 +159,7 @@ Preset.LIST = {
 			["LIBRARYBOOKWORLDMAPPINS"] = true,
 			["PROFESSIONWORLDMAPPINS"] = true,
 			["DARKMOONWORLDMAPPINS"] = true,
+			["NPCSERVICEWORLDMAPPINS"] = true,
 			["CONVERGENCEWORLDMAPPINS"] = true
 		},
 		["pinAzeroth"] = {
@@ -249,6 +252,7 @@ function MapUtils:SetModuleEnabled(key, enabled)
 			if MapUtils.RefreshLibraryBooks then MapUtils:RefreshLibraryBooks() end
 			if MapUtils.RefreshProfessionLocations then MapUtils:RefreshProfessionLocations() end
 			if MapUtils.RefreshDarkmoonFaire then MapUtils:RefreshDarkmoonFaire() end
+			if MapUtils.RefreshNpcServices then MapUtils:RefreshNpcServices() end
 			if MapUtils.RefreshGatherNodes then MapUtils:RefreshGatherNodes() end
 			if MapUtils.RefreshQuestGivers then MapUtils:RefreshQuestGivers() end
 			if MapUtils.RefreshQuestTurnIns then MapUtils:RefreshQuestTurnIns() end
@@ -391,6 +395,7 @@ function Preset.Apply(entry, overrides)
 	if MapUtils.RefreshFriendMembers ~= nil then MapUtils:RefreshFriendMembers() end
 	if MapUtils.RefreshCommunityMembers ~= nil then MapUtils:RefreshCommunityMembers() end
 	if MapUtils.RefreshLibraryBooks ~= nil then MapUtils:RefreshLibraryBooks() end
+	if MapUtils.RefreshNpcServices ~= nil then MapUtils:RefreshNpcServices() end
 	if MapUtils.RefreshPinToggles ~= nil then MapUtils:RefreshPinToggles() end
 	Appearance.Sync()
 	if maset ~= nil then maset:UpdateDependencies() end
@@ -862,6 +867,11 @@ local function AddCheckbox(key, default, func, label, added, icon, suffixFunc)
 	})
 
 	return optionCheckboxes[key]
+end
+
+function MapUtils:SyncOptionCheckbox(key, value)
+	local box = optionCheckboxes[key]
+	if box ~= nil and box.SetChecked ~= nil then box:SetChecked(value == true) end
 end
 
 local function AddSharedCheckbox(key, label, added)
@@ -1539,6 +1549,9 @@ function MapUtils:InitSetting()
 	if MapUtils.RefreshDarkmoonFaire ~= nil then
 		tinsert(iconModules, MakeModuleEntry("DARKMOONFAIRE", "LID_DARKMOONFAIRE", "LID_SUBDARKMOONFAIREDESC", "Interface\\Icons\\INV_Misc_Ticket_Darkmoon_01"))
 	end
+	if MapUtils.HasNpcServicesData ~= nil and MapUtils:HasNpcServicesData() then
+		tinsert(iconModules, MakeModuleEntry("NPCSERVICES", "LID_NPCSERVICES", "LID_SUBNPCSERVICESDESC", "Interface\\Icons\\INV_Misc_Coin_02"))
+	end
 	if MapUtils:IsForever() or MapUtils.RefreshQuestTurnIns or MapUtils.RefreshQuestGivers or MapUtils.HasQuestItemTooltip then
 		tinsert(iconModules, MakeModuleEntry("QUESTS", "LID_QUESTS", "LID_MODQUESTSDESC", "Interface\\GossipFrame\\AvailableQuestIcon"))
 	end
@@ -1639,6 +1652,31 @@ function MapUtils:InitSetting()
 		AddTooltip(AddPinCategory("DARKMOONWORLDMAPPINS", refreshDmf, "LID_DARKMOONWORLDMAPPINS", "2026-12-16"), "LID_DARKMOONWORLDMAPPINS", "LID_DARKMOONWORLDMAPPINSDESC")
 		AddCheckbox("DARKMOONMINIMAPPINS", true, refreshDmf, "LID_MINIMAPPINS", "2026-12-16")
 		AddPinMinimapSize("DARKMOONWORLDMAPPINS", "DARKMOONMINIMAPPINS", refreshDmf)
+	end
+
+	if MapUtils.HasNpcServicesData ~= nil and MapUtils:HasNpcServicesData() then
+		local refreshNpc = function() MapUtils:RefreshNpcServices() end
+		AddCategory("NPCSERVICES", 2, nil, "2026-12-22", "LID_SUBNPCSERVICESDESC", MakeModuleToggle("NPCSERVICES"), true)
+		AddTooltip(AddPinCategory("NPCSERVICEWORLDMAPPINS", refreshNpc, "LID_NPCSERVICEWORLDMAPPINS", "2026-12-22"), "LID_NPCSERVICEWORLDMAPPINS", "LID_NPCSERVICEWORLDMAPPINSDESC")
+		AddCheckbox("NPCSERVICEMINIMAPPINS", true, refreshNpc, "LID_MINIMAPPINS", "2026-12-22")
+		AddPinMinimapSize("NPCSERVICEWORLDMAPPINS", "NPCSERVICEMINIMAPPINS", refreshNpc)
+		AddTooltip(Requires(AddCheckbox("NPCSERVICEALLCLASSES", false, refreshNpc, nil, "2026-12-22"), "NPCSERVICEWORLDMAPPINS_ENABLED"), "LID_NPCSERVICEALLCLASSES", "LID_NPCSERVICEALLCLASSESDESC")
+		AddTooltip(Requires(AddCheckbox("NPCSERVICEOPPOSITEFACTION", false, refreshNpc, nil, "2026-12-22"), "NPCSERVICEWORLDMAPPINS_ENABLED"), "LID_NPCSERVICEOPPOSITEFACTION", "LID_NPCSERVICEOPPOSITEFACTIONDESC")
+		local function AddNpcServiceNodes(nodes, level)
+			for _, node in ipairs(nodes or {}) do
+				if MapUtils:IsNpcServiceNodeAvailable(node) then
+					if node.children ~= nil then
+						AddCategory("NPCSERVICES_" .. strupper(node.id), level, node.label)
+						AddNpcServiceNodes(node.children, level + 1)
+					elseif node.key ~= nil then
+						local icon = node.atlas ~= nil and {["atlas"] = node.atlas[1], ["fallback"] = node.file} or node.file
+						Requires(AddCheckbox(node.key, node.default, refreshNpc, node.label, nil, icon), "NPCSERVICEWORLDMAPPINS_ENABLED")
+					end
+				end
+			end
+		end
+
+		AddNpcServiceNodes(MapUtils:GetNpcServiceTree(), 3)
 	end
 
 	if MapUtils:IsForever() or MapUtils.RefreshQuestTurnIns or MapUtils.RefreshQuestGivers or MapUtils.HasQuestItemTooltip then

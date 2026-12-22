@@ -67,6 +67,8 @@ areapois.lua
 data\era\towns.lua
 professionlocations.lua
 darkmoonfaire.lua
+data\era\npcservices.lua
+npcservices.lua
 discovery.lua
 gathernodes.lua
 questturnins.lua

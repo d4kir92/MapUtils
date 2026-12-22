@@ -1,6 +1,6 @@
 # MapUtils API
 
-MapUtils exposes a global `MapUtilsAPI` table (`MapUtilsAPI.version == 1`) so other addons can integrate with the **Map Icons** menu, the toggle sidebar widget, and MapUtils' taint-free World Map and Minimap pin renderer.
+MapUtils exposes a global `MapUtilsAPI` table (`MapUtilsAPI.version == 2`) so other addons can integrate with the **Map Icons** menu, the toggle sidebar widget (including nested hover submenus), and MapUtils' taint-free World Map and Minimap pin renderer.
 
 MapUtils owns the saved toggle state for every registered category (stored under `EXT_<id>` in `MAUTTAB`), so **All map icons** (the eye toggle) and **Reset map icons to defaults** automatically include external categories.
 
@@ -23,7 +23,7 @@ To stay resilient even when MapUtils loads afterwards, register immediately if `
 
 ### `MapUtilsAPI.version`
 
-Integer API version (`1`).
+Integer API version (`2`). Backwards-compatible with version `1`.
 
 ### `MapUtilsAPI.RegisterPinCategory(id, def) -> boolean`
 
@@ -43,6 +43,8 @@ Registers or updates a pin category. Calling it again with the same `id` updates
 | `minimap` | `boolean` | `false` | Enables Minimap visibility tracking (`IsPinCategoryShownOnMinimap`) and Minimap rendering in pin-provider mode. Automatically enabled when `defaultMinimap` is set. |
 | `defaultMinimap` | `boolean` | `true` | Default Minimap state when `minimap` is enabled. |
 | `pinSize` | `number` | `100` | Default pin size percentage (`50`–`200`) for pin-provider mode. |
+| `parent` | `string` | `nil` | Optional ID of a parent category registered via `MapUtilsAPI`. Child categories appear in the parent's hover flyout submenu (Map Icons widget) and cogwheel submenu instead of adding extra top-level buttons. Supports arbitrary nesting depth; `IsPinCategoryShown` inherits all ancestor states. |
+| `children` | `table[]` | `nil` | Optional inline array of child category definitions (each with an `id` field plus any `RegisterPinCategory` fields). Automatically registered with `parent = id`, supporting nested `children` arrays. |
 | `available` | `function() -> boolean` | `nil` | Optional predicate. Returning `false` hides the category from the menu, sidebar, and pin rendering. |
 | `onChange` | `function(id)` | `nil` | Called whenever any toggle, **All map icons**, or **Reset map icons to defaults** changes state. |
 | `getPins` | `function(mapID, isMinimap) -> table[] \| nil` | `nil` | Enables pin-provider mode. Returns an array of pin tables for `mapID`. |
@@ -73,7 +75,15 @@ Returns `true` if category `id` should currently be shown on `mapID` (defaults t
 
 ### `MapUtilsAPI.IsPinCategoryShownOnMinimap(id) -> boolean`
 
-Returns `true` if category `id` has `minimap = true` and is currently enabled and not hidden.
+Returns `true` if category `id` has `minimap = true` and is currently enabled and not hidden (including all parent categories).
+
+### `MapUtilsAPI.SetPinCategoryShown(id, shown, worldScope) -> boolean`
+
+Programmatically enables or disables category `id` (`worldScope = true` toggles the Continent/Azeroth scope when `zoneOnly` is `false`). Enabling a child automatically enables any disabled parent categories.
+
+### `MapUtilsAPI.GetPinCategoryChildren(id) -> string[]`
+
+Returns the ordered list of direct child category IDs registered under `id`.
 
 ### `MapUtilsAPI.RefreshPinCategory(id) -> boolean`
 
@@ -151,3 +161,39 @@ When your addon's pin data changes (for example after learning a recipe or compl
 ```lua
 MapUtilsAPI.RefreshPinCategory("MyVendors")
 ```
+
+### Nested submenus (single widget icon with multi-level hover flyout)
+
+```lua
+MapUtilsAPI.RegisterPinCategory("MyTownAddon", {
+	label = "My Town Pins",
+	icon = "Interface\\Icons\\INV_Misc_Coin_02",
+	zoneOnly = true,
+	defaultZone = true,
+	children = {
+		{
+			id = "MyTownAddon_Vendors",
+			label = "Vendors",
+			icon = "Interface\\GossipFrame\\VendorGossipIcon",
+			children = {
+				{
+					id = "MyTownAddon_Repair",
+					label = "Repair",
+					icon = "Interface\\Minimap\\Tracking\\Repair",
+					defaultZone = true,
+					onChange = function() MyAddon:Redraw() end,
+				},
+			},
+		},
+		{
+			id = "MyTownAddon_Trainers",
+			label = "Trainers",
+			icon = "Interface\\Minimap\\Tracking\\Class",
+			defaultZone = false,
+			onChange = function() MyAddon:Redraw() end,
+		},
+	},
+})
+```
+
+You can also attach children dynamically in separate calls by passing `parent = "MyTownAddon_Trainers"`.

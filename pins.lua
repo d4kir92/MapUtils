@@ -2255,7 +2255,7 @@ function PinCache.GetEntryPinAlpha(entry)
 end
 
 function PinCache.ApplyBookBorder(pin, entry)
-	local isRinged = entry.kind == "librarybook" or entry.kind == "profession" or entry.kind == "darkmoonfaire"
+	local isRinged = entry.kind == "librarybook" or entry.kind == "profession" or entry.kind == "darkmoonfaire" or entry.ringed == true
 	local icon = pin.texture
 	if isRinged then
 		if pin.bookMask == nil and pin.CreateMaskTexture ~= nil and icon.AddMaskTexture ~= nil then
@@ -2923,6 +2923,8 @@ function PinCache.AddTooltipLines(entry, mapID)
 		MapUtils:AddProfessionLocationTooltip(entry, mapID)
 	elseif entry.kind == "darkmoonfaire" and MapUtils.AddDarkmoonFaireTooltip ~= nil then
 		MapUtils:AddDarkmoonFaireTooltip(entry, mapID)
+	elseif entry.kind == "npcservice" and MapUtils.AddNpcServiceTooltip ~= nil then
+		MapUtils:AddNpcServiceTooltip(entry, mapID)
 	elseif (entry.kind == "town" or entry.kind == "capital") and MapUtils.AddTownTooltip ~= nil then
 		MapUtils:AddTownTooltip(entry, mapID)
 	elseif entry.kind == "crossing" then
@@ -3022,6 +3024,9 @@ local function IsSameEntry(a, b)
 		local sa, sb = a.source or a, b.source or b
 
 		return sa.pinMapID == sb.pinMapID and sa.entrance == sb.entrance and sa.x == sb.x and sa.y == sb.y
+	end
+	if a.kind == "npcservice" then
+		return a.npcID == b.npcID and a.x == b.x and a.y == b.y and (a.sourceMapID == nil or b.sourceMapID == nil or a.sourceMapID == b.sourceMapID)
 	end
 	if a.kind == "librarybook" or a.kind == "profession" or a.kind == "darkmoonfaire" or a.kind == "town" or a.kind == "capital" then
 		local sa, sb = a.source or a, b.source or b
@@ -3818,6 +3823,7 @@ local function UpdateWorldPins()
 	local townsOn = MapUtils.GetTownPins ~= nil and MapUtils:IsPinShownOnMap("TOWNPOIS", false, mapID)
 	local capitalsOn = MapUtils.GetTownPins ~= nil and MapUtils:IsPinShownOnMap("CAPITALPOIS", false, mapID)
 	local areaPoiState = MapUtils.GetAreaPoiWorldState ~= nil and MapUtils:GetAreaPoiWorldState(mapID) or ""
+	local npcServicesState = MapUtils.GetNpcServicesWorldState ~= nil and MapUtils:GetNpcServicesWorldState(mapID) or ""
 	local extVersion = MapUtils.GetExternalPinsVersion ~= nil and MapUtils:GetExternalPinsVersion() or 0
 	local extState = MapUtils.GetExternalWorldState ~= nil and MapUtils:GetExternalWorldState(mapID) or ""
 	if MapUtils:IsDebug() then
@@ -3826,7 +3832,7 @@ local function UpdateWorldPins()
 		convergencesOn = MapUtils:IsForever()
 	end
 	local baseLevel = GetWorldPinLevel(child)
-	local sameState = mapID == worldMapID and piersOn == worldPiers and dungeonsOn == worldDungeons and flightsOn == worldFlights and meetingStonesOn == worldMeetingStones and crossingsOn == worldCrossings and spiritHealersOn == worldSpiritHealers and convergencesOn == worldConvergences and libraryBooksOn == PinCache.worldLibraryBooks and profLocsOn == PinCache.worldProfLocs and darkmoonOn == PinCache.worldDarkmoon and areaPoiState == PinCache.worldAreaPoiState and extVersion == PinCache.worldExtVersion and extState == PinCache.worldExtState
+	local sameState = mapID == worldMapID and piersOn == worldPiers and dungeonsOn == worldDungeons and flightsOn == worldFlights and meetingStonesOn == worldMeetingStones and crossingsOn == worldCrossings and spiritHealersOn == worldSpiritHealers and convergencesOn == worldConvergences and libraryBooksOn == PinCache.worldLibraryBooks and profLocsOn == PinCache.worldProfLocs and darkmoonOn == PinCache.worldDarkmoon and areaPoiState == PinCache.worldAreaPoiState and npcServicesState == PinCache.worldNpcServicesState and extVersion == PinCache.worldExtVersion and extState == PinCache.worldExtState
 	local w, h = child:GetWidth(), child:GetHeight()
 	if scale == nil or scale <= 0 or w <= 0 or h <= 0 then return end
 	local zoneShown = PinCache.ZoneShown()
@@ -3855,6 +3861,7 @@ local function UpdateWorldPins()
 	PinCache.worldProfLocs = profLocsOn
 	PinCache.worldDarkmoon = darkmoonOn
 	PinCache.worldAreaPoiState = areaPoiState
+	PinCache.worldNpcServicesState = npcServicesState
 	PinCache.worldExtVersion = extVersion
 	PinCache.worldExtState = extState
 	wipe(worldPins)
@@ -3872,6 +3879,12 @@ local function UpdateWorldPins()
 
 		if not PinCache.IsOneMapZone(mapID) then
 			for _, item in ipairs(PinCache.GetParentPins(mapID, dungeonsOn, true) or {}) do
+				tinsert(list, item)
+			end
+		end
+
+		if MapUtils.GetNpcServiceWorldItems ~= nil and npcServicesState ~= "" then
+			for _, item in ipairs(MapUtils:GetNpcServiceWorldItems(mapID) or {}) do
 				tinsert(list, item)
 			end
 		end
@@ -3903,7 +3916,11 @@ local function UpdateWorldPins()
 			local kind = item.entry.kind
 			local baseSize = (kind == "dungeon" or kind == "flight") and dungeonSize or size
 			if kind == "crossing" then baseSize = dungeonSize * 0.7 end
-			item.kind = kind or item.entry.transport or "ship"
+			if kind == "npcservice" then
+				item.kind = "npcservice:" .. (item.entry.primary and item.entry.primary.id or "")
+			else
+				item.kind = kind or item.entry.transport or "ship"
+			end
 			local key = kind or ""
 			if sizeFactors[key] == nil then sizeFactors[key] = MapUtils:GetPinKindSizeFactor(kind) end
 			item.distance = baseSize * sizeFactors[key]
@@ -3959,7 +3976,7 @@ local function UpdateWorldPins()
 			ApplyIcon(pin, GetEntryIcon(entry))
 			ApplyEntryTint(pin, entry)
 			pin:SetAlpha(MapUtils:GetDebugPinAlpha(entry) * PinCache.GetEntryPinAlpha(entry))
-		elseif entry.kind == "librarybook" or entry.kind == "profession" or entry.kind == "darkmoonfaire" then
+		elseif entry.kind == "librarybook" or entry.kind == "profession" or entry.kind == "darkmoonfaire" or entry.ringed == true then
 			PinCache.ApplyBookBorder(pin, entry)
 			pin:SetAlpha(MapUtils:GetDebugPinAlpha(entry) * PinCache.GetEntryPinAlpha(entry))
 		end
@@ -4096,12 +4113,14 @@ local function GetMinimapList(mapID, piersOn, dungeonsOn, flightsOn, meetingSton
 	local libraryBooksOn = MapUtils.LibraryBookPinsEnabled ~= nil and MapUtils:LibraryBookPinsEnabled(true)
 	local profLocsOn = MapUtils.ProfessionLocationPinsEnabled ~= nil and MapUtils:ProfessionLocationPinsEnabled(true)
 	local darkmoonOn = MapUtils.DarkmoonFairePinsEnabled ~= nil and MapUtils:DarkmoonFairePinsEnabled(true)
+	local npcServicesState = MapUtils.GetNpcServicesMinimapState ~= nil and MapUtils:GetNpcServicesMinimapState() or ""
 	local extVersion = MapUtils.GetExternalPinsVersion ~= nil and MapUtils:GetExternalPinsVersion() or 0
 	local extState = MapUtils.GetExternalMinimapState ~= nil and MapUtils:GetExternalMinimapState() or ""
-	if mapID == minimapMapID and piersOn == minimapPiers and dungeonsOn == minimapDungeons and flightsOn == minimapFlights and meetingStonesOn == minimapMeetingStones and spiritHealersOn == minimapSpiritHealers and convergencesOn == minimapConvergences and libraryBooksOn == PinCache.minimapLibraryBooks and profLocsOn == PinCache.minimapProfLocs and darkmoonOn == PinCache.minimapDarkmoon and extVersion == PinCache.minimapExtVersion and extState == PinCache.minimapExtState then return minimapList end
+	if mapID == minimapMapID and piersOn == minimapPiers and dungeonsOn == minimapDungeons and flightsOn == minimapFlights and meetingStonesOn == minimapMeetingStones and spiritHealersOn == minimapSpiritHealers and convergencesOn == minimapConvergences and libraryBooksOn == PinCache.minimapLibraryBooks and profLocsOn == PinCache.minimapProfLocs and darkmoonOn == PinCache.minimapDarkmoon and npcServicesState == PinCache.minimapNpcServicesState and extVersion == PinCache.minimapExtVersion and extState == PinCache.minimapExtState then return minimapList end
 	PinCache.minimapLibraryBooks = libraryBooksOn
 	PinCache.minimapProfLocs = profLocsOn
 	PinCache.minimapDarkmoon = darkmoonOn
+	PinCache.minimapNpcServicesState = npcServicesState
 	PinCache.minimapExtVersion = extVersion
 	PinCache.minimapExtState = extState
 	minimapMapID = mapID
@@ -4115,6 +4134,13 @@ local function GetMinimapList(mapID, piersOn, dungeonsOn, flightsOn, meetingSton
 	for _, item in ipairs(PinCache.GetParentPins(mapID, dungeonsOn, false) or {}) do
 		minimapList = minimapList or {}
 		tinsert(minimapList, item.entry)
+	end
+
+	if MapUtils.GetNpcServiceMinimapPins ~= nil and npcServicesState ~= "" then
+		for _, entry in ipairs(MapUtils:GetNpcServiceMinimapPins(mapID) or {}) do
+			minimapList = minimapList or {}
+			tinsert(minimapList, entry)
+		end
 	end
 
 	if MapUtils.GetExternalMinimapPins ~= nil then

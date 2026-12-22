@@ -70,6 +70,8 @@ areapois.lua
 data\mists\towns.lua
 professionlocations.lua
 darkmoonfaire.lua
+data\mists\npcservices.lua
+npcservices.lua
 discovery.lua
 gathernodes.lua
 questturnins.lua
