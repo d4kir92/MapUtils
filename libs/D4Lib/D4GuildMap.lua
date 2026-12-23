@@ -439,8 +439,10 @@ function D4:CreateGuildMap(options)
                 if not D4:AnySecret(isOnline) and isOnline then count = count + 1 end
             end
         end
-        Guild.onlineCount = count
-        Guild.onlineCountTime = now
+        if count > 0 or (type(total) == "number" and total > 0) then
+            Guild.onlineCount = count
+            Guild.onlineCountTime = now
+        end
 
         return count
     end
@@ -467,7 +469,7 @@ function D4:CreateGuildMap(options)
         if Guild.IsSecret(taxi, faction) then return end
         if Guild.IsSecret(afk) then afk = false end
         taxi = taxi and 1 or 0
-        afk = afk == true
+        afk = afk and true or false
         if faction ~= "Horde" and faction ~= "Alliance" then faction = "" end
         local zoneChanged = last.mapID == nil or last.mapID ~= mapID
         local stateChanged = last.taxi ~= taxi or last.faction ~= faction
@@ -481,7 +483,8 @@ function D4:CreateGuildMap(options)
         else
             requiredGap = afk and Guild.afkHeartbeat or Guild.heartbeat
         end
-        if last.time ~= nil and now - last.time < requiredGap then return end
+        local gap = requiredGap > Guild.minSendGap and (requiredGap - 0.1) or Guild.minSendGap
+        if last.time ~= nil and now - last.time < gap then return end
         local _, class = UnitClass("player")
         local message = format("%s%d:%d:%d:%s:%d:%s:%d:%s", Guild.tag, mapID, x * Guild.scale + 0.5, y * Guild.scale + 0.5, class or "", UnitLevel("player") or 0, Guild.owner, taxi, faction)
         if Guild.Send(message) then last.mapID, last.x, last.y, last.time, last.taxi, last.faction = mapID, x, y, now, taxi, faction end
@@ -1797,6 +1800,12 @@ function D4:CreateGuildMap(options)
             local guildName = inGuild and GetGuildInfo and GetGuildInfo("player") or nil
             if D4:AnySecret(guildName) then return end
             if Guild.lastGuildKnown and Guild.lastInGuild == inGuild and guildName == Guild.lastGuildName then return end
+            if Guild.lastGuildKnown and Guild.lastInGuild and inGuild and Guild.lastGuildName == nil and guildName ~= nil then
+                Guild.lastGuildName = guildName
+                Guild.onlineCountTime = nil
+
+                return
+            end
             Guild.lastGuildKnown = true
             Guild.lastInGuild = inGuild
             Guild.lastGuildName = guildName
@@ -1837,6 +1846,7 @@ function D4:CreateGuildMap(options)
     Guild.frame:RegisterEvent("PLAYER_LOGIN")
     Guild.addonRegistered = false
     Guild.rosterEventsRegistered = false
+    Guild.zoneEventRegistered = false
     Guild.RefreshTicker()
     Guild.frame:SetScript("OnEvent", D4.ProfileEvent ~= nil and D4.ProfileEvent("guildmap OnEvent", Guild.OnEvent) or Guild.OnEvent)
     Guild.updater = CreateFrame("Frame", nil, WorldMapFrame)
