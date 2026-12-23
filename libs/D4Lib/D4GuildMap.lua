@@ -1800,6 +1800,7 @@ function D4:CreateGuildMap(options)
             local guildName = inGuild and GetGuildInfo and GetGuildInfo("player") or nil
             if D4:AnySecret(guildName) then return end
             if Guild.lastGuildKnown and Guild.lastInGuild == inGuild and guildName == Guild.lastGuildName then return end
+            if Guild.lastGuildKnown and Guild.lastInGuild and inGuild and guildName == nil then return end
             if Guild.lastGuildKnown and Guild.lastInGuild and inGuild and Guild.lastGuildName == nil and guildName ~= nil then
                 Guild.lastGuildName = guildName
                 Guild.onlineCountTime = nil
