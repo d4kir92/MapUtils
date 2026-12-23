@@ -1786,9 +1786,10 @@ function D4:CreateGuildMap(options)
         end
 
         if event == "PLAYER_LOGIN" then
-            local inGuild = IsInGuild and IsInGuild() or false
+            local inGuild = IsInGuild and IsInGuild() and true or false
             local guildName = inGuild and GetGuildInfo and GetGuildInfo("player") or nil
             if not D4:AnySecret(guildName) then
+                if guildName == "" then guildName = nil end
                 Guild.lastGuildKnown = true
                 Guild.lastInGuild = inGuild
                 Guild.lastGuildName = guildName
@@ -1796,9 +1797,10 @@ function D4:CreateGuildMap(options)
         elseif event == "PLAYER_GUILD_UPDATE" then
             local unit = ...
             if unit ~= nil and unit ~= "player" then return end
-            local inGuild = IsInGuild and IsInGuild() or false
+            local inGuild = IsInGuild and IsInGuild() and true or false
             local guildName = inGuild and GetGuildInfo and GetGuildInfo("player") or nil
             if D4:AnySecret(guildName) then return end
+            if guildName == "" then guildName = nil end
             if Guild.lastGuildKnown and Guild.lastInGuild == inGuild and guildName == Guild.lastGuildName then return end
             if Guild.lastGuildKnown and Guild.lastInGuild and inGuild and guildName == nil then return end
             if Guild.lastGuildKnown and Guild.lastInGuild and inGuild and Guild.lastGuildName == nil and guildName ~= nil then
@@ -1810,6 +1812,7 @@ function D4:CreateGuildMap(options)
             Guild.lastGuildKnown = true
             Guild.lastInGuild = inGuild
             Guild.lastGuildName = guildName
+            Guild.onlineCount = nil
             Guild.onlineCountTime = nil
             Guild.lastSent.mapID = nil
             wipe(Guild.selfNames)
@@ -1818,6 +1821,9 @@ function D4:CreateGuildMap(options)
             Guild.selfSenderKey = nil
             Guild.selfSenderOwn = nil
             Guild.ownRosterName = nil
+            Guild.leader = nil
+            wipe(Guild.online)
+            wipe(Guild.kinship)
             wipe(Guild.rosterZones)
             wipe(Guild.rosterLevels)
             wipe(Guild.statuses)
