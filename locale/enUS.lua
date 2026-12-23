@@ -566,6 +566,8 @@ MapUtils:AddTrans("enUS", "LID_WIZARDSTEP2DESC", "Choose a preset for pins and d
 MapUtils:AddTrans("enUS", "LID_WIZARDSTEP2TITLE", "Detail level & Edit Mode")
 MapUtils:AddTrans("enUS", "LID_WIZARDTITLE", "MapUtils - Quick Setup")
 MapUtils:AddTrans("enUS", "LID_WORLDMAP", "World map")
+MapUtils:AddTrans("enUS", "LID_WORLDMAPAZEROTHNOTEXT", "Hide text on Azeroth map")
+MapUtils:AddTrans("enUS", "LID_WORLDMAPAZEROTHNOTEXTDESC", "Uses textless map art for the Azeroth world map. Kalimdor and Eastern Kingdoms always stay textless to avoid duplicate labels.")
 MapUtils:AddTrans("enUS", "LID_WORLDMAPBUILDINGS", "Show building interiors when zoomed in")
 MapUtils:AddTrans("enUS", "LID_WORLDMAPBUILDINGSDESC", "Fades in minimap textures of building interiors on the world map when zooming in closely.")
 MapUtils:AddTrans("enUS", "LID_WORLDMAPCAVES", "Show cave interiors when zoomed in")

@@ -566,6 +566,8 @@ MapUtils:AddTrans("zhTW", "LID_WIZARDSTEP2DESC", "選擇標記與細節預設。
 MapUtils:AddTrans("zhTW", "LID_WIZARDSTEP2TITLE", "細節程度與編輯模式")
 MapUtils:AddTrans("zhTW", "LID_WIZARDTITLE", "MapUtils - 快速設定")
 MapUtils:AddTrans("zhTW", "LID_WORLDMAP", "世界地圖")
+MapUtils:AddTrans("zhTW", "LID_WORLDMAPAZEROTHNOTEXT", "隱藏艾澤拉斯地圖文字")
+MapUtils:AddTrans("zhTW", "LID_WORLDMAPAZEROTHNOTEXTDESC", "艾澤拉斯世界地圖使用無文字貼圖。卡林多和東部王國始終保持無文字，以避免標籤重複。")
 MapUtils:AddTrans("zhTW", "LID_WORLDMAPBUILDINGS", "放大時顯示建築內部")
 MapUtils:AddTrans("zhTW", "LID_WORLDMAPBUILDINGSDESC", "在世界地圖上近距離放大時，漸顯建築內部的小地圖紋理。")
 MapUtils:AddTrans("zhTW", "LID_WORLDMAPCAVES", "放大時顯示洞穴內部")

@@ -1158,7 +1158,26 @@ function QG.FormatFollowUpLine(questID, quest, indent)
 	return (indent or QG.CHAIN_INDENT) .. colored .. QG.FormatInstanceTags(questID, quest), loaded
 end
 
+function QG.HasFollowUps(questID)
+	if questID == nil or INFO == nil then return false end
+	if player.side == nil then QG.ReadPlayer() end
+	local list = MapUtils.GetQuestFollowUps and MapUtils:GetQuestFollowUps(questID)
+	if list == nil then
+		local nextID = INFO[questID] and INFO[questID][18]
+		if type(nextID) == "table" then nextID = nextID[1] end
+
+		return nextID ~= nil and nextID ~= questID and INFO[nextID] ~= nil and QG.MatchesPlayer(INFO[nextID])
+	end
+
+	for _, childID in ipairs(list) do
+		if childID ~= questID and INFO[childID] ~= nil and QG.MatchesPlayer(INFO[childID]) then return true end
+	end
+
+	return false
+end
+
 function QG.CollectFollowUpLines(questID, headerIndent, itemIndent)
+	if IsShiftKeyDown == nil or not IsShiftKeyDown() then return nil end
 	if questID == nil or INFO == nil then return nil end
 	if player.side == nil then QG.ReadPlayer() end
 	local queue = {}
@@ -1240,6 +1259,10 @@ function QG.AddFollowUps(tooltip, questID, headerIndent, itemIndent, watchLines,
 	end
 
 	return true
+end
+
+function MapUtils:HasQuestFollowUps(questID)
+	return QG.HasFollowUps(questID)
 end
 
 function MapUtils:AddQuestFollowUpLines(tooltip, questID, headerIndent, itemIndent, watchLines, onUpdated)
@@ -1478,6 +1501,7 @@ function QG.OnEnter(pin)
 
 	QG.hovered = pin
 	local hasQuests = false
+	local hasFollowUps = false
 	local first = true
 	local shown = 0
 	local hidden = 0
@@ -1502,7 +1526,11 @@ function QG.OnEnter(pin)
 			for _, questID in ipairs(entry.turnins) do
 				local quest = INFO[questID]
 				GameTooltip:AddLine(format("%s%s: %s%s", QG.INDENT, MapUtils:Trans("LID_QUESTTURNIN"), QG.GetColoredTitle(questID, quest), QG.FormatInstanceTags(questID, quest)), 0.25, 1, 0.25, true)
-				QG.AddFollowUps(GameTooltip, questID, QG.INDENT, QG.CHAIN_INDENT)
+				if QG.AddFollowUps(GameTooltip, questID, QG.INDENT, QG.CHAIN_INDENT) then
+					hasFollowUps = true
+				elseif not hasFollowUps and QG.HasFollowUps(questID) then
+					hasFollowUps = true
+				end
 			end
 
 			if QG.AddQuestLines(entry.quests) then hasQuests = true end
@@ -1514,7 +1542,7 @@ function QG.OnEnter(pin)
 		GameTooltip:AddLine(format("+%d", hidden), 0.6, 0.6, 0.6)
 	end
 
-	local shiftHint = hasQuests and not IsShiftKeyDown()
+	local shiftHint = (hasQuests or hasFollowUps) and not IsShiftKeyDown()
 	if shiftHint or hasQuests or MapUtils:HasWaypointSupport() then GameTooltip:AddLine(" ") end
 	if shiftHint then GameTooltip:AddLine(format("|cffffd100%s|r %s", MapUtils:Trans("LID_SHIFT"), MapUtils:Trans("LID_QUESTMOREINFO")), 1, 1, 1) end
 	if MapUtils:HasWaypointSupport() then GameTooltip:AddLine(format("|cffffd100%s|r %s", MapUtils:Trans("LID_LEFTCLICK"), MapUtils:Trans("LID_SETWAYPOINT")), 1, 1, 1) end
@@ -2286,7 +2314,14 @@ updater:SetScript(
 		end
 
 		local pin = QG.hovered
-		if pin and pin:IsShown() and GameTooltip:IsOwned(pin) then QG.OnEnter(pin) end
+		if pin and pin:IsShown() and GameTooltip:IsOwned(pin) then
+			QG.OnEnter(pin)
+		elseif IsShiftKeyDown ~= nil and IsShiftKeyDown() and QG.nativeTooltipOwner ~= nil and QG.nativeTooltipQuestID ~= nil and not QG.nativeFollowUpsAdded and GameTooltip ~= nil and GameTooltip:IsShown() and GameTooltip:IsOwned(QG.nativeTooltipOwner) then
+			if QG.AddFollowUps(GameTooltip, QG.nativeTooltipQuestID, "", QG.INDENT, true) then
+				QG.nativeFollowUpsAdded = true
+				GameTooltip:Show()
+			end
+		end
 	end
 )
 updater:SetScript(
@@ -2807,6 +2842,9 @@ function QG.ClearMinimapTooltipSig(tooltip)
 	QG.minimapExpectedLines = 0
 	QG.lastMinimapCursorX = nil
 	QG.lastMinimapCursorY = nil
+	QG.nativeTooltipOwner = nil
+	QG.nativeTooltipQuestID = nil
+	QG.nativeFollowUpsAdded = nil
 	if tooltip ~= nil then
 		QG.unitStamped[tooltip] = nil
 	else
@@ -3109,7 +3147,10 @@ if EventRegistry ~= nil and EventRegistry.RegisterCallback ~= nil then
 		if GameTooltip == nil or not GameTooltip:IsShown() then return end
 		if type(questID) ~= "number" or MapUtils:IsSecret(questID) then return end
 		if C_QuestLog == nil or C_QuestLog.ReadyForTurnIn == nil or not C_QuestLog.ReadyForTurnIn(questID) then return end
-		if QG.AddFollowUps(GameTooltip, questID, "", QG.INDENT, true) then GameTooltip:Show() end
+		QG.nativeTooltipOwner = GameTooltip:GetOwner()
+		QG.nativeTooltipQuestID = questID
+		QG.nativeFollowUpsAdded = QG.AddFollowUps(GameTooltip, questID, "", QG.INDENT, true)
+		if QG.nativeFollowUpsAdded then GameTooltip:Show() end
 	end), MapUtils)
 end
 

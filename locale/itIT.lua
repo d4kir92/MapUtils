@@ -566,6 +566,8 @@ MapUtils:AddTrans("itIT", "LID_WIZARDSTEP2DESC", "Scegli un preset per pin e det
 MapUtils:AddTrans("itIT", "LID_WIZARDSTEP2TITLE", "Livello di dettaglio e Modalità modifica")
 MapUtils:AddTrans("itIT", "LID_WIZARDTITLE", "MapUtils - Configurazione rapida")
 MapUtils:AddTrans("itIT", "LID_WORLDMAP", "Mappa del mondo")
+MapUtils:AddTrans("itIT", "LID_WORLDMAPAZEROTHNOTEXT", "Nascondi testo sulla mappa di Azeroth")
+MapUtils:AddTrans("itIT", "LID_WORLDMAPAZEROTHNOTEXTDESC", "Usa grafica senza testo per la mappa del mondo di Azeroth. Kalimdor e i Regni Orientali restano sempre senza testo per evitare etichette duplicate.")
 MapUtils:AddTrans("itIT", "LID_WORLDMAPBUILDINGS", "Mostra gli interni degli edifici con lo zoom")
 MapUtils:AddTrans("itIT", "LID_WORLDMAPBUILDINGSDESC", "Mostra gradualmente le texture della minimappa degli interni degli edifici sulla mappa del mondo quando si ingrandisce da vicino.")
 MapUtils:AddTrans("itIT", "LID_WORLDMAPCAVES", "Mostra gli interni delle grotte con lo zoom")

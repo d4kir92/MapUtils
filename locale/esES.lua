@@ -566,6 +566,8 @@ MapUtils:AddTrans("esES", "LID_WIZARDSTEP2DESC", "Elige un ajuste predefinido pa
 MapUtils:AddTrans("esES", "LID_WIZARDSTEP2TITLE", "Nivel de detalle y Modo edición")
 MapUtils:AddTrans("esES", "LID_WIZARDTITLE", "MapUtils - Configuración rápida")
 MapUtils:AddTrans("esES", "LID_WORLDMAP", "Mapa del mundo")
+MapUtils:AddTrans("esES", "LID_WORLDMAPAZEROTHNOTEXT", "Ocultar texto en el mapa de Azeroth")
+MapUtils:AddTrans("esES", "LID_WORLDMAPAZEROTHNOTEXTDESC", "Usa gráficos sin texto para el mapa del mundo de Azeroth. Kalimdor y los Reinos del Este permanecen siempre sin texto para evitar etiquetas duplicadas.")
 MapUtils:AddTrans("esES", "LID_WORLDMAPBUILDINGS", "Mostrar interiores de edificios al acercar")
 MapUtils:AddTrans("esES", "LID_WORLDMAPBUILDINGSDESC", "Muestra gradualmente las texturas de minimapa de interiores de edificios en el mapa del mundo al acercar mucho.")
 MapUtils:AddTrans("esES", "LID_WORLDMAPCAVES", "Mostrar interiores de cuevas al acercar")

@@ -566,6 +566,8 @@ MapUtils:AddTrans("zhCN", "LID_WIZARDSTEP2DESC", "选择标记与细节预设。
 MapUtils:AddTrans("zhCN", "LID_WIZARDSTEP2TITLE", "细节程度与编辑模式")
 MapUtils:AddTrans("zhCN", "LID_WIZARDTITLE", "MapUtils - 快速设置")
 MapUtils:AddTrans("zhCN", "LID_WORLDMAP", "世界地图")
+MapUtils:AddTrans("zhCN", "LID_WORLDMAPAZEROTHNOTEXT", "隐藏艾泽拉斯地图文字")
+MapUtils:AddTrans("zhCN", "LID_WORLDMAPAZEROTHNOTEXTDESC", "艾泽拉斯世界地图使用无文字贴图。卡利姆多和东部王国始终保持无文字，以避免标签重复。")
 MapUtils:AddTrans("zhCN", "LID_WORLDMAPBUILDINGS", "放大时显示建筑内部")
 MapUtils:AddTrans("zhCN", "LID_WORLDMAPBUILDINGSDESC", "在世界地图上近距离放大时，渐显建筑内部的小地图纹理。")
 MapUtils:AddTrans("zhCN", "LID_WORLDMAPCAVES", "放大时显示洞穴内部")

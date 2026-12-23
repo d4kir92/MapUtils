@@ -566,6 +566,8 @@ MapUtils:AddTrans("ruRU", "LID_WIZARDSTEP2DESC", "Выберите пресет 
 MapUtils:AddTrans("ruRU", "LID_WIZARDSTEP2TITLE", "Детализация и режим редактирования")
 MapUtils:AddTrans("ruRU", "LID_WIZARDTITLE", "MapUtils — Быстрая настройка")
 MapUtils:AddTrans("ruRU", "LID_WORLDMAP", "Карта мира")
+MapUtils:AddTrans("ruRU", "LID_WORLDMAPAZEROTHNOTEXT", "Скрыть надписи на карте Азерота")
+MapUtils:AddTrans("ruRU", "LID_WORLDMAPAZEROTHNOTEXTDESC", "Использует карту мира Азерота без надписей. Калимдор и Восточные королевства всегда остаются без надписей, чтобы избежать дублирования.")
 MapUtils:AddTrans("ruRU", "LID_WORLDMAPBUILDINGS", "Показывать интерьеры зданий при приближении")
 MapUtils:AddTrans("ruRU", "LID_WORLDMAPBUILDINGSDESC", "Плавно отображает текстуры миникарты интерьеров зданий на карте мира при сильном приближении.")
 MapUtils:AddTrans("ruRU", "LID_WORLDMAPCAVES", "Показывать интерьеры пещер при приближении")

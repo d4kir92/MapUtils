@@ -1224,10 +1224,12 @@ local function CreatePin(canvas)
 	pin:SetPushedTexture(pin.pushed)
 	pin:SetHighlightTexture(pin.highlight, "ADD")
 	local function ShowPinTooltip(self)
+		updater.hoveredPin = self
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		MapUtils:BeginQuestTitleTooltip(GameTooltip, function()
 			if self:IsShown() and GameTooltip:IsOwned(self) then ShowPinTooltip(self) end
 		end)
+		local hasFollowUps = false
 		for index, item in ipairs(self.cluster) do
 			local entry = item.entry
 			if index > 1 then GameTooltip:AddLine(" ") end
@@ -1239,7 +1241,15 @@ local function CreatePin(canvas)
 			end
 			GameTooltip:AddLine(title, r, g, b)
 			GameTooltip:AddLine(entry.name or "", 1, 1, 1)
-			if MapUtils.AddQuestFollowUpLines then MapUtils:AddQuestFollowUpLines(GameTooltip, entry.questID, "", "  ") end
+			if MapUtils.AddQuestFollowUpLines and MapUtils:AddQuestFollowUpLines(GameTooltip, entry.questID, "", "  ") then
+				hasFollowUps = true
+			elseif not hasFollowUps and MapUtils.HasQuestFollowUps ~= nil and MapUtils:HasQuestFollowUps(entry.questID) then
+				hasFollowUps = true
+			end
+		end
+		if hasFollowUps and (IsShiftKeyDown == nil or not IsShiftKeyDown()) then
+			GameTooltip:AddLine(" ")
+			GameTooltip:AddLine(format("|cffffd100%s|r %s", MapUtils:Trans("LID_SHIFT"), MapUtils:Trans("LID_QUESTMOREINFO")), 1, 1, 1)
 		end
 		GameTooltip:Show()
 		MapUtils:EndQuestTitleTooltip(GameTooltip)
@@ -1247,8 +1257,14 @@ local function CreatePin(canvas)
 
 	pin:SetScript("OnEnter", ShowPinTooltip)
 
-	pin:SetScript("OnLeave", function(self) GameTooltip:Hide() end)
-	pin:SetScript("OnHide", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
+	pin:SetScript("OnLeave", function(self)
+		if updater.hoveredPin == self then updater.hoveredPin = nil end
+		GameTooltip:Hide()
+	end)
+	pin:SetScript("OnHide", function(self)
+		if updater.hoveredPin == self then updater.hoveredPin = nil end
+		if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+	end)
 	pin:SetScript("OnClick", function(self, button)
 		if button == "RightButton" then
 			local info = C_Map.GetMapInfo(WorldMapFrame:GetMapID())
@@ -1435,8 +1451,19 @@ end
 updater:RegisterEvent("QUEST_LOG_UPDATE")
 updater:RegisterEvent("QUEST_POI_UPDATE")
 updater:RegisterEvent("CVAR_UPDATE")
+updater:RegisterEvent("MODIFIER_STATE_CHANGED")
 pcall(updater.RegisterEvent, updater, "SUPER_TRACKING_CHANGED")
-updater:SetScript("OnEvent", function()
+updater:SetScript("OnEvent", function(_, event)
+	if event == "MODIFIER_STATE_CHANGED" then
+		local pin = updater.hoveredPin
+		if pin ~= nil and pin:IsShown() and GameTooltip:IsOwned(pin) then
+			local onEnter = pin:GetScript("OnEnter")
+			if onEnter ~= nil then onEnter(pin) end
+		end
+
+		return
+	end
+
 	dirty = true
 	updater.nativeDirty = true
 	updater.loadRetryCount = 0

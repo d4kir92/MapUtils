@@ -566,6 +566,8 @@ MapUtils:AddTrans("deDE", "LID_WIZARDSTEP2DESC", "Wähle eine Vorlage für Pins 
 MapUtils:AddTrans("deDE", "LID_WIZARDSTEP2TITLE", "Detailgrad & Bearbeitungsmodus")
 MapUtils:AddTrans("deDE", "LID_WIZARDTITLE", "MapUtils – Schnelleinrichtung")
 MapUtils:AddTrans("deDE", "LID_WORLDMAP", "Weltkarte")
+MapUtils:AddTrans("deDE", "LID_WORLDMAPAZEROTHNOTEXT", "Azeroth-Karte ohne Schrift")
+MapUtils:AddTrans("deDE", "LID_WORLDMAPAZEROTHNOTEXTDESC", "Verwendet Kartengrafiken ohne Schrift für die Azeroth-Weltkarte. Kalimdor und die Östlichen Königreiche bleiben immer ohne Schrift, um doppelte Beschriftungen zu vermeiden.")
 MapUtils:AddTrans("deDE", "LID_WORLDMAPBUILDINGS", "Gebäude-Innenräume beim Hineinzoomen zeigen")
 MapUtils:AddTrans("deDE", "LID_WORLDMAPBUILDINGSDESC", "Blendet die Minimap-Texturen von Gebäude-Innenräumen auf der Weltkarte ein, wenn nah herangezoomt wird.")
 MapUtils:AddTrans("deDE", "LID_WORLDMAPCAVES", "Höhlen-Innenräume beim Hineinzoomen zeigen")

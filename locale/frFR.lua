@@ -566,6 +566,8 @@ MapUtils:AddTrans("frFR", "LID_WIZARDSTEP2DESC", "Choisissez un préréglage pou
 MapUtils:AddTrans("frFR", "LID_WIZARDSTEP2TITLE", "Niveau de détail et Mode édition")
 MapUtils:AddTrans("frFR", "LID_WIZARDTITLE", "MapUtils - Configuration rapide")
 MapUtils:AddTrans("frFR", "LID_WORLDMAP", "Carte du monde")
+MapUtils:AddTrans("frFR", "LID_WORLDMAPAZEROTHNOTEXT", "Masquer le texte sur la carte d'Azeroth")
+MapUtils:AddTrans("frFR", "LID_WORLDMAPAZEROTHNOTEXTDESC", "Utilise des textures sans texte pour la carte du monde d'Azeroth. Kalimdor et les Royaumes de l'Est restent toujours sans texte afin d'éviter les libellés en double.")
 MapUtils:AddTrans("frFR", "LID_WORLDMAPBUILDINGS", "Afficher l'intérieur des bâtiments en zoomant")
 MapUtils:AddTrans("frFR", "LID_WORLDMAPBUILDINGSDESC", "Fait apparaître progressivement les textures de minicarte des intérieurs de bâtiments sur la carte du monde lors d'un zoom rapproché.")
 MapUtils:AddTrans("frFR", "LID_WORLDMAPCAVES", "Afficher l'intérieur des grottes en zoomant")

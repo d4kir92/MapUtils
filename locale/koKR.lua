@@ -566,6 +566,8 @@ MapUtils:AddTrans("koKR", "LID_WIZARDSTEP2DESC", "핀과 세부 정보 프리셋
 MapUtils:AddTrans("koKR", "LID_WIZARDSTEP2TITLE", "세부 수준 및 편집 모드")
 MapUtils:AddTrans("koKR", "LID_WIZARDTITLE", "MapUtils - 빠른 설정")
 MapUtils:AddTrans("koKR", "LID_WORLDMAP", "세계 지도")
+MapUtils:AddTrans("koKR", "LID_WORLDMAPAZEROTHNOTEXT", "아제로스 지도 글자 숨기기")
+MapUtils:AddTrans("koKR", "LID_WORLDMAPAZEROTHNOTEXTDESC", "아제로스 세계 지도에 글자가 없는 지도 그래픽을 사용합니다. 칼림도어와 동부 왕국은 중복 표시를 방지하기 위해 항상 글자 없이 유지됩니다.")
 MapUtils:AddTrans("koKR", "LID_WORLDMAPBUILDINGS", "확대 시 건물 내부 표시")
 MapUtils:AddTrans("koKR", "LID_WORLDMAPBUILDINGSDESC", "세계 지도를 가까이 확대하면 건물 내부의 미니맵 텍스처를 서서히 표시합니다.")
 MapUtils:AddTrans("koKR", "LID_WORLDMAPCAVES", "확대 시 동굴 내부 표시")
