@@ -1403,6 +1403,7 @@ function MapUtils:InitSetting()
 	end
 
 	if MapUtils.FullscreenButton ~= nil then AddTooltip(AddCheckbox("WORLDMAPFULLSCREEN", true, function() MapUtils:RefreshWorldMapFrame() end, nil, "2026-12-17"), "LID_WORLDMAPFULLSCREEN", "LID_WORLDMAPFULLSCREENDESC") end
+	if MapUtils.HasZephrasShortcut ~= nil and MapUtils:HasZephrasShortcut() then AddTooltip(AddCheckbox("WORLDMAPZEPHRAS", false, function() if MapUtils.RefreshZoneDetail ~= nil then MapUtils:RefreshZoneDetail() end end, nil, "2026-12-23"), "LID_WORLDMAPZEPHRAS", "LID_WORLDMAPZEPHRASDESC") end
 	if wheelZoomAvailable then AddCheckbox("WORLDMAPZOOM", true, nil, nil, "2026-10-08") end
 	MapUtils:GetMapViewMode()
 	AddTooltip(
@@ -1643,7 +1644,6 @@ function MapUtils:InitSetting()
 		AddCheckbox("NPCSERVICEMINIMAPPINS", true, refreshNpc, "LID_MINIMAPPINS", "2026-12-22")
 		AddPinMinimapSize("NPCSERVICEWORLDMAPPINS", "NPCSERVICEMINIMAPPINS", refreshNpc)
 		AddTooltip(Requires(AddCheckbox("NPCSERVICEALLCLASSES", false, refreshNpc, nil, "2026-12-22"), "NPCSERVICEWORLDMAPPINS_ENABLED"), "LID_NPCSERVICEALLCLASSES", "LID_NPCSERVICEALLCLASSESDESC")
-		AddTooltip(Requires(AddCheckbox("NPCSERVICEOPPOSITEFACTION", false, refreshNpc, nil, "2026-12-22"), "NPCSERVICEWORLDMAPPINS_ENABLED"), "LID_NPCSERVICEOPPOSITEFACTION", "LID_NPCSERVICEOPPOSITEFACTIONDESC")
 		local function AddNpcServiceNodes(nodes, level)
 			for _, node in ipairs(nodes or {}) do
 				if MapUtils:IsNpcServiceNodeAvailable(node) then

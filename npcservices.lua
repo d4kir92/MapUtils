@@ -3,7 +3,6 @@ local Services = {
 	pinsKey = "NPCSERVICEWORLDMAPPINS",
 	minimapKey = "NPCSERVICEMINIMAPPINS",
 	allClassesKey = "NPCSERVICEALLCLASSES",
-	oppositeKey = "NPCSERVICEOPPOSITEFACTION",
 	version = 0,
 	worldCache = {},
 	minimapCache = {},
@@ -576,9 +575,9 @@ function Services.FindPrimaryLeaf(matched)
 	return nil
 end
 
-function Services.BuildRowEntry(mapID, row, activeMask, playerFaction, oppositeOn, playerClass, allClasses)
+function Services.BuildRowEntry(mapID, row, activeMask, playerFaction, playerClass, allClasses)
 	local faction = row[5]
-	if not oppositeOn and faction ~= nil and playerFaction ~= nil and faction ~= playerFaction then return nil end
+	if faction ~= nil and faction ~= playerFaction then return nil end
 	local rowMask = row[6] or 0
 	local matched = BitAnd(rowMask, activeMask)
 	if matched == 0 then return nil end
@@ -605,7 +604,6 @@ function Services.BuildRowEntry(mapID, row, activeMask, playerFaction, oppositeO
 		sourceMapID = mapID,
 		pinMapID = mapID,
 		faction = faction,
-		oppositeFaction = faction ~= nil and playerFaction ~= nil and faction ~= playerFaction,
 		mask = rowMask,
 		matchedMask = matched,
 		classFile = row[7],
@@ -617,14 +615,14 @@ function Services.BuildRowEntry(mapID, row, activeMask, playerFaction, oppositeO
 	}
 end
 
-function Services.BuildEntriesForMap(mapID, activeMask, playerFaction, oppositeOn, playerClass, allClasses)
+function Services.BuildEntriesForMap(mapID, activeMask, playerFaction, playerClass, allClasses)
 	local data = MapUtils.NPCSERVICES
 	if type(data) ~= "table" then return nil end
 	local rows = data[mapID]
 	if rows == nil or #rows == 0 then return nil end
 	local list = nil
 	for _, row in ipairs(rows) do
-		local entry = Services.BuildRowEntry(mapID, row, activeMask, playerFaction, oppositeOn, playerClass, allClasses)
+		local entry = Services.BuildRowEntry(mapID, row, activeMask, playerFaction, playerClass, allClasses)
 		if entry ~= nil then
 			list = list or {}
 			tinsert(list, entry)
@@ -735,12 +733,11 @@ function MapUtils:GetNpcServicesWorldState(mapID)
 	local activeMask = Services.GetActiveMask()
 	if activeMask == 0 then return "" end
 	local faction = Services.GetPlayerFaction() or ""
-	local opposite = MapUtils:GetConfig(Services.oppositeKey, false) and "1" or "0"
 	local classFile = Services.GetPlayerClass() or ""
 	local allClasses = MapUtils:GetConfig(Services.allClassesKey, false) and "1" or "0"
 	local oneMap = MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap() and MapUtils.IsZoneDetailArtFull ~= nil and MapUtils:IsZoneDetailArtFull() and "1" or "0"
 
-	return format("%d:%s:%s:%s:%s:%s:%d", activeMask, faction, opposite, classFile, allClasses, oneMap, Services.version)
+	return format("%d:%s:%s:%s:%s:%d", activeMask, faction, classFile, allClasses, oneMap, Services.version)
 end
 
 function MapUtils:GetNpcServicesMinimapState()
@@ -748,18 +745,17 @@ function MapUtils:GetNpcServicesMinimapState()
 	local activeMask = Services.GetActiveMask()
 	if activeMask == 0 then return "" end
 	local faction = Services.GetPlayerFaction() or ""
-	local opposite = MapUtils:GetConfig(Services.oppositeKey, false) and "1" or "0"
 	local classFile = Services.GetPlayerClass() or ""
 	local allClasses = MapUtils:GetConfig(Services.allClassesKey, false) and "1" or "0"
 
-	return format("%d:%s:%s:%s:%s:%d", activeMask, faction, opposite, classFile, allClasses, Services.version)
+	return format("%d:%s:%s:%s:%d", activeMask, faction, classFile, allClasses, Services.version)
 end
 
-function Services.AppendProjectedSource(items, sourceID, space, hostLeft, hostTop, hostW, hostH, activeMask, playerFaction, oppositeOn, playerClass, allClasses)
+function Services.AppendProjectedSource(items, sourceID, space, hostLeft, hostTop, hostW, hostH, activeMask, playerFaction, playerClass, allClasses)
 	local left, right, top, bottom = C_Map.GetMapRectOnMap(sourceID, space)
 	if left == nil or right <= left or bottom <= top then return end
 	local w, h = right - left, bottom - top
-	for _, entry in ipairs(Services.BuildEntriesForMap(sourceID, activeMask, playerFaction, oppositeOn, playerClass, allClasses) or {}) do
+	for _, entry in ipairs(Services.BuildEntriesForMap(sourceID, activeMask, playerFaction, playerClass, allClasses) or {}) do
 		local u = left + entry.x * w
 		local v = top + entry.y * h
 		tinsert(items, {
@@ -779,11 +775,10 @@ function MapUtils:GetNpcServiceWorldItems(mapID)
 	if cached ~= nil then return cached or nil end
 	local activeMask = Services.GetActiveMask()
 	local playerFaction = Services.GetPlayerFaction()
-	local oppositeOn = MapUtils:GetConfig(Services.oppositeKey, false) == true
 	local playerClass = Services.GetPlayerClass()
 	local allClasses = MapUtils:GetConfig(Services.allClassesKey, false) == true
 	local items = {}
-	for _, entry in ipairs(Services.BuildEntriesForMap(mapID, activeMask, playerFaction, oppositeOn, playerClass, allClasses) or {}) do
+	for _, entry in ipairs(Services.BuildEntriesForMap(mapID, activeMask, playerFaction, playerClass, allClasses) or {}) do
 		tinsert(items, {entry = entry, mapID = mapID, x = entry.x, y = entry.y})
 	end
 
@@ -795,7 +790,7 @@ function MapUtils:GetNpcServiceWorldItems(mapID)
 		if hostLeft ~= nil and hostRight > hostLeft and hostBottom > hostTop then
 			local hostW, hostH = hostRight - hostLeft, hostBottom - hostTop
 			for _, sourceID in ipairs(MapUtils:GetZoneDetailSources() or {}) do
-				if sourceID ~= mapID then Services.AppendProjectedSource(items, sourceID, space, hostLeft, hostTop, hostW, hostH, activeMask, playerFaction, oppositeOn, playerClass, allClasses) end
+				if sourceID ~= mapID then Services.AppendProjectedSource(items, sourceID, space, hostLeft, hostTop, hostW, hostH, activeMask, playerFaction, playerClass, allClasses) end
 			end
 		end
 	end
@@ -822,7 +817,6 @@ function MapUtils:GetNpcServiceMinimapPins(mapID)
 		mapID,
 		Services.GetActiveMask(),
 		Services.GetPlayerFaction(),
-		MapUtils:GetConfig(Services.oppositeKey, false) == true,
 		Services.GetPlayerClass(),
 		MapUtils:GetConfig(Services.allClassesKey, false) == true
 	)
@@ -854,14 +848,6 @@ function MapUtils:AddNpcServiceTooltip(entry, mapID)
 
 		if #roles > 0 then GameTooltip:AddLine(table.concat(roles, ", "), 1, 0.82, 0, true) end
 		if entry.subName ~= nil and entry.subName ~= "" then GameTooltip:AddLine("<" .. entry.subName .. ">", 0.65, 0.65, 0.65) end
-	end
-
-	if entry.oppositeFaction then
-		if entry.faction == "A" then
-			GameTooltip:AddLine(FACTION_ALLIANCE or "Alliance", 0.29, 0.59, 1)
-		elseif entry.faction == "H" then
-			GameTooltip:AddLine(FACTION_HORDE or "Horde", 1, 0.25, 0.25)
-		end
 	end
 
 	if entry.sourceMapID ~= nil and entry.sourceMapID ~= mapID and C_Map ~= nil and C_Map.GetMapInfo ~= nil then

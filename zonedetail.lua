@@ -3745,6 +3745,17 @@ function base.UpdateHover()
 	texture:Show()
 end
 
+function MapUtils:HasZephrasShortcut()
+	return MapUtils.GetFlavor ~= nil and MapUtils:GetFlavor() == "forever" and MapUtils.WORLDARTZEPHRAS ~= nil
+end
+
+function MapUtils:IsZephrasShortcutShown()
+	if not MapUtils:HasZephrasShortcut() then return false end
+	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPWINDOW") then return false end
+
+	return MapUtils:GetConfig("WORLDMAPZEPHRAS", false) == true
+end
+
 function base.ClearWorldShortcutHover(btn, refresh)
 	if btn == nil then return end
 	local wasHovered = btn.hovered == true
@@ -3819,13 +3830,14 @@ function base.EnsureWorldShortcut()
 end
 
 function base.UpdateWorldShortcut()
-	local btn = base.EnsureWorldShortcut()
-	if btn == nil then return end
-	if WorldMapFrame == nil or not WorldMapFrame:IsShown() or (MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPWINDOW")) or (MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown()) then
-		if btn:IsShown() then btn:Hide() end
+	if not MapUtils:IsZephrasShortcutShown() or WorldMapFrame == nil or not WorldMapFrame:IsShown() or (MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown()) then
+		if base.worldShortcut ~= nil and base.worldShortcut:IsShown() then base.worldShortcut:Hide() end
 
 		return
 	end
+
+	local btn = base.EnsureWorldShortcut()
+	if btn == nil then return end
 
 	local child = WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.Child
 	local width, height = child and child:GetWidth(), child and child:GetHeight()
