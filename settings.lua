@@ -1107,6 +1107,10 @@ local function HandleSlash(args)
 		MapUtils:ToggleTransportLog()
 	elseif sub == "taint" and MapUtils.PrintTaintReport ~= nil then
 		MapUtils:PrintTaintReport()
+	elseif sub == "mute" and MapUtils.CommDebug ~= nil then
+		MapUtils.CommDebug:Toggle()
+	elseif sub == "netreport" and MapUtils.CommDebug ~= nil then
+		MapUtils.CommDebug:ShowReport()
 	elseif sub == "preset" then
 		MapUtils:ShowPresetDialog(true)
 	elseif sub == "raretest" or sub:match("^raretest%s") then

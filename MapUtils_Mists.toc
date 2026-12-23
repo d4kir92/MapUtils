@@ -103,5 +103,6 @@ discoveryareas.lua
 zonedetail.lua
 citylabels.lua
 debug.lua
+commdebug.lua
 importexport.lua
 settings.lua

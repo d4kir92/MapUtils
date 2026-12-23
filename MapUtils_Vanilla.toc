@@ -107,5 +107,6 @@ data\era\minimaplod.lua
 data\era\minimapcoarse.lua
 citylabels.lua
 debug.lua
+commdebug.lua
 importexport.lua
 settings.lua

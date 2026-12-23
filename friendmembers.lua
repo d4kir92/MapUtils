@@ -124,6 +124,7 @@ function Friends.QueueScan()
 end
 
 function Friends.Deliver(name, prefix, message)
+	if Comm.IsMuted ~= nil and Comm.IsMuted("friends") then return end
 	local how = Friends.online[name]
 	if how == nil then return end
 	if prefix == Comm.prefix and message:sub(2, 2):match("%d") and not Friends.IsSharing() then return end

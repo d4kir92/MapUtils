@@ -44,6 +44,12 @@ local Guild = MapUtils:CreateGuildMap({
 })
 
 if Guild == nil then return end
+local baseSend = Guild.Send
+Guild.Send = function(message)
+	if MapUtils.Comm ~= nil and MapUtils.Comm.IsMuted ~= nil and MapUtils.Comm.IsMuted("mapmu") then return false end
+
+	return baseSend(message)
+end
 MapUtils.GuildMembers = Guild
 function MapUtils:RefreshGuildMembers()
 	Guild.Refresh()

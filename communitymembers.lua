@@ -185,6 +185,7 @@ function Community.QueueScan()
 end
 
 function Community.Deliver(name, message)
+	if Comm.IsMuted ~= nil and Comm.IsMuted("community") then return end
 	local how = Community.online[name]
 	if how == nil then return end
 	if message:sub(2, 2):match("%d") and not Community.IsSharing() then return end

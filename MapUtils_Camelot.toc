@@ -116,5 +116,6 @@ data\forever\minimapcoarse.lua
 data\forever\extraart.lua
 citylabels.lua
 debug.lua
+commdebug.lua
 importexport.lua
 settings.lua

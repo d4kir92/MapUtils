@@ -109,5 +109,6 @@ data\tbc\minimaplod.lua
 data\tbc\minimapcoarse.lua
 citylabels.lua
 debug.lua
+commdebug.lua
 importexport.lua
 settings.lua

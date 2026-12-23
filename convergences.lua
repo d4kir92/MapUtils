@@ -385,6 +385,7 @@ function Convergence.AddReceived(mapID, variant, x, y, rect, weight, sender)
 end
 
 function Convergence.Send(message, chatType, target)
+	if MapUtils.Comm ~= nil and MapUtils.Comm.IsMuted ~= nil and MapUtils.Comm.IsMuted("convergences") then return false end
 	if C_ChatInfo == nil or C_ChatInfo.SendAddonMessage == nil then return false end
 	local ok, result = pcall(C_ChatInfo.SendAddonMessage, Convergence.prefix, message, chatType, target)
 
