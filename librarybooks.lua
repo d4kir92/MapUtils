@@ -217,14 +217,23 @@ function LibraryBooks.CheckChanged()
 	MapUtils:RefreshExploredPins()
 end
 
+function LibraryBooks.ShouldDeferCheck()
+	if InCombatLockdown ~= nil and InCombatLockdown() then return true end
+	if (WorldMapFrame == nil or not WorldMapFrame:IsShown()) and IsInInstance ~= nil and IsInInstance() then return true end
+
+	return false
+end
+
 function LibraryBooks.MarkDirty()
 	LibraryBooks.dirty = true
+	if LibraryBooks.ShouldDeferCheck() then return end
 	if LibraryBooks.checkPending then return end
 	LibraryBooks.checkPending = true
 	C_Timer.After(
 		LibraryBooks.eventDelay,
 		function()
 			LibraryBooks.checkPending = false
+			if LibraryBooks.ShouldDeferCheck() then return end
 			LibraryBooks.RunCheck(false)
 		end
 	)
@@ -246,6 +255,7 @@ function LibraryBooks.OnMapShow()
 		LibraryBooks.showDelay,
 		function()
 			LibraryBooks.showPending = false
+			if WorldMapFrame == nil or not WorldMapFrame:IsShown() then return end
 			LibraryBooks.RunCheck(true)
 		end
 	)
@@ -262,12 +272,23 @@ MapUtils:RegisterSharedSettings({
 	end,
 })
 
-LibraryBooks.frame = CreateFrame("Frame")
-LibraryBooks.frame:RegisterEvent("PLAYER_ENTERING_WORLD")
-LibraryBooks.frame:RegisterEvent("QUEST_TURNED_IN")
-LibraryBooks.frame:RegisterEvent("BAG_UPDATE_DELAYED")
-LibraryBooks.frame:RegisterEvent("BANKFRAME_OPENED")
-LibraryBooks.frame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
-LibraryBooks.frame:SetScript("OnEvent", MapUtils.ProfileEvent("librarybooks OnEvent", function() LibraryBooks.MarkDirty() end))
-if WorldMapFrame ~= nil then WorldMapFrame:HookScript("OnShow", function() LibraryBooks.OnMapShow() end) end
+if MapUtils:LibraryBookPinsAvailable() then
+	LibraryBooks.frame = CreateFrame("Frame")
+	LibraryBooks.frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+	LibraryBooks.frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+	LibraryBooks.frame:RegisterEvent("QUEST_TURNED_IN")
+	LibraryBooks.frame:RegisterEvent("BAG_UPDATE_DELAYED")
+	LibraryBooks.frame:RegisterEvent("BANKFRAME_OPENED")
+	LibraryBooks.frame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
+	LibraryBooks.frame:SetScript("OnEvent", MapUtils.ProfileEvent("librarybooks OnEvent", function(_, event)
+		if event == "PLAYER_REGEN_ENABLED" then
+			if LibraryBooks.dirty then LibraryBooks.MarkDirty() end
+
+			return
+		end
+
+		LibraryBooks.MarkDirty()
+	end))
+	if WorldMapFrame ~= nil then WorldMapFrame:HookScript("OnShow", function() LibraryBooks.OnMapShow() end) end
+end
 MapUtils.ProfileTable("LibraryBooks", LibraryBooks)

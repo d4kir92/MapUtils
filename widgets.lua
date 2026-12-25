@@ -1852,6 +1852,60 @@ function Party.Layout(entries, align, vertical)
 	Party.RefreshGlow()
 end
 
+local PARTY_UNITS = {
+	player = true,
+	party1 = true,
+	party2 = true,
+	party3 = true,
+	party4 = true,
+}
+local PARTY_ROSTER_EVENTS = {"GROUP_ROSTER_UPDATE", "PARTY_MEMBERS_CHANGED"}
+local PARTY_UNIT_EVENTS = {"UNIT_NAME_UPDATE", "UNIT_FLAGS", "UNIT_AURA", "UNIT_CONNECTION"}
+local PARTY_UNIT_PAIRS = {{"player", "party1"}, {"party2", "party3"}, {"party4"}}
+
+function Party.SetEvents(active)
+	local events = Party.eventsFrame
+	if events == nil then return end
+	if active == Party.eventsActive then return end
+	Party.eventsActive = active
+	local unitFrames = Party.unitEventFrames
+	if active then
+		for _, event in ipairs(PARTY_ROSTER_EVENTS) do
+			pcall(events.RegisterEvent, events, event)
+		end
+
+		if unitFrames ~= nil and unitFrames[1].RegisterUnitEvent ~= nil then
+			for _, event in ipairs(PARTY_UNIT_EVENTS) do
+				local okAll = true
+				for i, pair in ipairs(PARTY_UNIT_PAIRS) do
+					local ok
+					if pair[2] ~= nil then
+						ok = pcall(unitFrames[i].RegisterUnitEvent, unitFrames[i], event, pair[1], pair[2])
+					else
+						ok = pcall(unitFrames[i].RegisterUnitEvent, unitFrames[i], event, pair[1])
+					end
+					if not ok then okAll = false end
+				end
+
+				if not okAll then pcall(events.RegisterEvent, events, event) end
+			end
+		else
+			for _, event in ipairs(PARTY_UNIT_EVENTS) do
+				pcall(events.RegisterEvent, events, event)
+			end
+		end
+	else
+		events:UnregisterAllEvents()
+		if unitFrames ~= nil then
+			for i = 1, #unitFrames do
+				unitFrames[i]:UnregisterAllEvents()
+			end
+		end
+
+		Party.dirty = false
+	end
+end
+
 function Party.Create()
 	Party.frame = Widgets.CreateFrame()
 	Party.element = {
@@ -1872,19 +1926,35 @@ function Party.Create()
 
 	MapUtils:RegisterMapEditElement(Party.element)
 	local events = CreateFrame("Frame", nil, map)
-	for _, event in ipairs({"GROUP_ROSTER_UPDATE", "PARTY_MEMBERS_CHANGED", "UNIT_NAME_UPDATE", "UNIT_FLAGS", "UNIT_AURA", "UNIT_CONNECTION"}) do
-		pcall(events.RegisterEvent, events, event)
+	Party.eventsFrame = events
+	Party.eventsActive = false
+	Party.dirty = false
+	local onPartyEvent = MapUtils.Profile("widgets party events", function(_, event, unit)
+		if not map:IsShown() then return end
+		if event ~= "GROUP_ROSTER_UPDATE" and event ~= "PARTY_MEMBERS_CHANGED" then
+			if MapUtils:IsSecret(unit) or not PARTY_UNITS[unit] then return end
+		end
+
+		Party.dirty = true
+	end)
+	events:SetScript("OnEvent", onPartyEvent)
+	Party.unitEventFrames = {}
+	for i = 1, #PARTY_UNIT_PAIRS do
+		local uf = CreateFrame("Frame", nil, map)
+		uf:SetScript("OnEvent", onPartyEvent)
+		Party.unitEventFrames[i] = uf
 	end
 
-	events:SetScript("OnEvent", MapUtils.Profile("widgets party events", function() if map:IsShown() then Party.Update() end end))
 	local elapsed = 0
 	events:SetScript("OnUpdate", MapUtils.Profile("widgets party OnUpdate", function(_, delta)
 		if not map:IsShown() then return end
 		elapsed = elapsed + delta
-		if elapsed < Party.interval then return end
+		if not Party.dirty and elapsed < Party.interval then return end
 		elapsed = 0
+		Party.dirty = false
 		Party.Update()
 	end))
+	if map:IsShown() then Party.SetEvents(true) end
 end
 
 function Player.AddClickLines(unit)
@@ -2286,7 +2356,12 @@ function Widgets.Init()
 	map:HookScript("OnShow", function()
 		Toggles.Layout()
 		MapSettings.Refresh()
+		Party.SetEvents(true)
+		Party.dirty = false
 		Party.Update(true)
+	end)
+	map:HookScript("OnHide", function()
+		Party.SetEvents(false)
 	end)
 end
 

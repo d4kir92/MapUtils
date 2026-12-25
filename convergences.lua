@@ -923,15 +923,36 @@ function MapUtils:GetConvergencePins(mapID)
 	return list
 end
 
+local profiledMaybeScan = nil
+
+function Convergence.SyncScanTicker()
+	if Convergence.scanFrame == nil or C_Timer == nil or C_Timer.NewTicker == nil then return end
+	local want = MapUtils:IsSkyborne() and Convergence.CanScan() and not (IsInInstance ~= nil and IsInInstance())
+	if want then
+		if Convergence.scanTicker == nil then Convergence.scanTicker = C_Timer.NewTicker(Convergence.scanInterval, profiledMaybeScan) end
+	else
+		if Convergence.scanTicker ~= nil then
+			Convergence.scanTicker:Cancel()
+			Convergence.scanTicker = nil
+		end
+
+		Convergence.StopScan()
+	end
+end
+
 Convergence.loginFrame = CreateFrame("FRAME")
 Convergence.loginFrame:RegisterEvent("PLAYER_LOGIN")
-Convergence.loginFrame:SetScript("OnEvent", Convergence.MergeWowhead)
+Convergence.loginFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+Convergence.loginFrame:SetScript("OnEvent", function(_, event)
+	if event == "PLAYER_LOGIN" then Convergence.MergeWowhead() end
+	Convergence.SyncScanTicker()
+end)
 if GameTooltip ~= nil and GameTooltip.SetMinimapMouseover ~= nil then hooksecurefunc(GameTooltip, "SetMinimapMouseover", MapUtils.Profile("convergences minimap mouseover", Convergence.OnMinimapMouseover)) end
 if MapUtils:IsForever() and Minimap ~= nil and C_Timer ~= nil and C_Timer.NewTicker ~= nil then
 	Convergence.scanFrame = CreateFrame("FRAME")
 	Convergence.scanFrame:Hide()
 	Convergence.scanFrame:SetScript("OnUpdate", MapUtils.Profile("convergences OnScanUpdate", Convergence.OnScanUpdate))
-	C_Timer.NewTicker(Convergence.scanInterval, MapUtils.Profile("convergences MaybeScan", Convergence.MaybeScan))
+	profiledMaybeScan = MapUtils.Profile("convergences MaybeScan", Convergence.MaybeScan)
 end
 
 if MapUtils:IsForever() and C_ChatInfo ~= nil and C_ChatInfo.RegisterAddonMessagePrefix ~= nil then

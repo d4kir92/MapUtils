@@ -225,6 +225,36 @@ function Transport.DecodeNext()
 	C_Timer.After(0, Transport.DecodeNext)
 end
 
+function Transport.IsPausedInstance()
+	if GetInstanceInfo == nil then return false end
+	local _, instanceType = GetInstanceInfo()
+
+	return instanceType == "party" or instanceType == "raid" or instanceType == "arena" or instanceType == "pvp"
+end
+
+function Transport.SyncInstanceState()
+	if Transport.IsPausedInstance() then
+		if Transport.triggerTicker ~= nil then
+			Transport.triggerTicker:Cancel()
+			Transport.triggerTicker = nil
+		end
+
+		Transport.ClearSamples()
+		if Transport.minimapUpdater ~= nil then Transport.minimapUpdater:Hide() end
+		Transport.HideFrom(Transport.minimapPins, 1)
+		Transport.minimapIdle = true
+	else
+		if Transport.triggerTicker == nil and Transport.profiledCheckTriggers ~= nil and C_Timer ~= nil and C_Timer.NewTicker ~= nil then
+			Transport.triggerTicker = C_Timer.NewTicker(Transport.triggerInterval, Transport.profiledCheckTriggers)
+		end
+
+		if Transport.minimapUpdater ~= nil then
+			Transport.minimapUpdater.elapsed = Transport.idleInterval
+			Transport.minimapUpdater:Show()
+		end
+	end
+end
+
 function Transport.Init()
 	local queue = {}
 	for id in pairs(Transport.GetRoutes()) do
@@ -235,10 +265,11 @@ function Transport.Init()
 	Transport.decodeQueue = queue
 	C_Timer.After(0, Transport.DecodeNext)
 	Transport.CalibrateClock()
-	C_Timer.NewTicker(Transport.triggerInterval, MapUtils.Profile("transports CheckTriggers", Transport.CheckTriggers))
+	Transport.profiledCheckTriggers = MapUtils.Profile("transports CheckTriggers", Transport.CheckTriggers)
 	if MapUtils.Comm ~= nil then MapUtils.Comm.Register("T", Transport.OnMessage) end
 	C_Timer.After(25 + math.random() * 25, function() Transport.Query(true) end)
 	Transport.CreateUpdaters()
+	Transport.SyncInstanceState()
 end
 
 function Transport.GetStore()
@@ -921,7 +952,7 @@ function Transport.CreateUpdaters()
 		)
 	end
 
-	if Minimap ~= nil then Transport.CreateUpdater(Minimap, MapUtils.Profile("transports UpdateMinimap", Transport.UpdateMinimap), Transport.GetMinimapInterval) end
+	if Minimap ~= nil then Transport.minimapUpdater = Transport.CreateUpdater(Minimap, MapUtils.Profile("transports UpdateMinimap", Transport.UpdateMinimap), Transport.GetMinimapInterval) end
 end
 
 function MapUtils:RefreshTransports()
@@ -1585,4 +1616,14 @@ end
 
 Transport.loader = CreateFrame("FRAME")
 Transport.loader:RegisterEvent("PLAYER_LOGIN")
-Transport.loader:SetScript("OnEvent", Transport.Init)
+Transport.loader:RegisterEvent("PLAYER_ENTERING_WORLD")
+Transport.loader:SetScript("OnEvent", function(_, event)
+	if event == "PLAYER_LOGIN" then
+		if not Transport.initialized then
+			Transport.initialized = true
+			Transport.Init()
+		end
+	elseif Transport.initialized then
+		Transport.SyncInstanceState()
+	end
+end)
