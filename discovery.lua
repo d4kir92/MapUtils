@@ -143,17 +143,28 @@ function Discovery.Scan()
 	end
 end
 
+local profiledScan = MapUtils.Profile("discovery Scan", Discovery.Scan)
+
+function Discovery.SyncTicker()
+	if not Discovery.ready or C_Timer == nil or C_Timer.NewTicker == nil then return end
+	if IsInInstance ~= nil and IsInInstance() then
+		if Discovery.ticker ~= nil then
+			Discovery.ticker:Cancel()
+			Discovery.ticker = nil
+		end
+	elseif Discovery.ticker == nil then
+		Discovery.ticker = C_Timer.NewTicker(Discovery.interval, profiledScan)
+	end
+end
+
 Discovery.frame = CreateFrame("FRAME")
 Discovery.frame:RegisterEvent("PLAYER_LOGIN")
 Discovery.frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 Discovery.frame:SetScript(
 	"OnEvent",
 	function(_, event)
-		if event == "PLAYER_LOGIN" then
-			Discovery.ready = true
-			if C_Timer ~= nil and C_Timer.NewTicker ~= nil then Discovery.ticker = C_Timer.NewTicker(Discovery.interval, MapUtils.Profile("discovery Scan", Discovery.Scan)) end
-		end
-
+		if event == "PLAYER_LOGIN" then Discovery.ready = true end
+		Discovery.SyncTicker()
 		Discovery.last = nil
 		Discovery.Scan()
 	end
