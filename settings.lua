@@ -1401,10 +1401,9 @@ function MapUtils:InitSetting()
 	AddCategory("MAPWINDOWOPTS", 2, "LID_MAPWINDOW", ADDED_0927)
 	local mover = MapUtils:GetWorldMapMover()
 	local moverSuffix = mover and function() return "|cffff8000(" .. MapUtils:Trans("LID_HANDLEDBYADDON", nil, mover) .. ")|r" end or nil
-	for _, key in ipairs({"WORLDMAPMOVE", "WORLDMAPSCALE"}) do
-		local checkbox = AddCheckbox(key, true, function() MapUtils:RefreshWorldMapFrame() end, nil, ADDED_0927, nil, moverSuffix)
-		if mover then maset:AddDependency(checkbox, function() return false end, 0) end
-	end
+	local moveCheckbox = AddCheckbox("WORLDMAPMOVE", true, function() MapUtils:RefreshWorldMapFrame() end, nil, ADDED_0927, nil, moverSuffix)
+	if mover then maset:AddDependency(moveCheckbox, function() return false end, 0) end
+	AddCheckbox("WORLDMAPSCALE", true, function() MapUtils:RefreshWorldMapFrame() end, nil, ADDED_0927)
 
 	if MapUtils.FullscreenButton ~= nil then AddTooltip(AddCheckbox("WORLDMAPFULLSCREEN", true, function() MapUtils:RefreshWorldMapFrame() end, nil, "2026-12-17"), "LID_WORLDMAPFULLSCREEN", "LID_WORLDMAPFULLSCREENDESC") end
 	if MapUtils.HasAzerothNoText ~= nil and MapUtils:HasAzerothNoText() then AddTooltip(AddCheckbox("WORLDMAPAZEROTHNOTEXT", true, function() if MapUtils.RefreshZoneDetail ~= nil then MapUtils:RefreshZoneDetail() end end, nil, "2026-12-23"), "LID_WORLDMAPAZEROTHNOTEXT", "LID_WORLDMAPAZEROTHNOTEXTDESC") end
@@ -1418,6 +1417,7 @@ function MapUtils:InitSetting()
 			{
 				{["value"] = "PLAYER", ["label"] = MapUtils:Trans("LID_MAPVIEWPLAYER")},
 				{["value"] = "CENTERED", ["label"] = MapUtils:Trans("LID_MAPVIEWCENTERED")},
+				{["value"] = "CENTEREDZOOM", ["label"] = MapUtils:Trans("LID_MAPVIEWCENTEREDZOOM")},
 				{["value"] = "ZOOM", ["label"] = MapUtils:Trans("LID_MAPVIEWZOOM")},
 				{["value"] = "LOCATION", ["label"] = MapUtils:Trans("LID_MAPVIEWLOCATION")}
 			}, nil, nil, "2026-11-14"
