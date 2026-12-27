@@ -3935,6 +3935,30 @@ function SmoothZoom.SyncSidePanelToggle(catcher, targetLevel, want)
 	end
 end
 
+function SmoothZoom.IsPvPReportContext()
+	if GetCVarBool ~= nil and not GetCVarBool("enablePVPNotifyAFK") then return false end
+	if IsInInstance ~= nil then
+		local _, instanceType = IsInInstance()
+		if instanceType == "pvp" then return true end
+	end
+	if IsInActiveWorldPVP ~= nil and IsInActiveWorldPVP() then return true end
+
+	return false
+end
+
+function SmoothZoom.SyncCatcherRightPassThrough(catcher)
+	if catcher == nil or catcher.SetPassThroughButtons == nil or InCombatLockdown() then return end
+	local passRight = SmoothZoom.IsPvPReportContext()
+	if SmoothZoom.catcherPassRight == passRight or (SmoothZoom.catcherPassRight == nil and not passRight) then return end
+	if passRight then
+		catcher:SetPassThroughButtons("RightButton")
+		SmoothZoom.rightDown = nil
+	else
+		catcher:SetPassThroughButtons()
+	end
+	SmoothZoom.catcherPassRight = passRight
+end
+
 function SmoothZoom.SyncCatcher(container)
 	if not SmoothZoom.taintFree or container == nil then return end
 	local want = MapUtils:IsOneMap() and not SmoothZoom.IsGamepad()
@@ -3979,6 +4003,7 @@ function SmoothZoom.SyncCatcher(container)
 	local targetLevel = math.max(childLevel, container:GetFrameLevel() + 1)
 	if catcher:GetFrameLevel() ~= targetLevel then catcher:SetFrameLevel(targetLevel) end
 	if not catcher:IsShown() then catcher:Show() end
+	SmoothZoom.SyncCatcherRightPassThrough(catcher)
 	SmoothZoom.SyncSidePanelToggle(catcher, targetLevel, true)
 end
 
@@ -4123,7 +4148,7 @@ function SmoothZoom.OnTaintFreeMouseUp(container, button)
 		end
 
 		local ncx, ncy = SmoothZoom.CanvasCursor(container)
-		if ncx ~= nil and ncy ~= nil and frame ~= nil and frame.ProcessCanvasClickHandlers ~= nil and frame:ProcessCanvasClickHandlers(button, Clamp(ncx, 0, 1), Clamp(ncy, 0, 1)) then return end
+		if not SmoothZoom.IsPvPReportContext() and ncx ~= nil and ncy ~= nil and frame ~= nil and frame.ProcessCanvasClickHandlers ~= nil and frame:ProcessCanvasClickHandlers(button, Clamp(ncx, 0, 1), Clamp(ncy, 0, 1)) then return end
 		if not SmoothZoom.OnCanvasClick(frame, "RightButton") then
 			local info = container.mapID and C_Map.GetMapInfo(container.mapID)
 			if info ~= nil and info.parentMapID ~= nil and info.parentMapID > 0 then MapUtils:SetWorldMapID(info.parentMapID) end
@@ -4156,7 +4181,21 @@ end
 function SmoothZoom.InstallTaintFreeMouse(container)
 	if SmoothZoom.taintFreeMouseInstalled or container == nil then return end
 	SmoothZoom.taintFreeMouseInstalled = true
-	if SmoothZoom.taintFree then SmoothZoom.SyncCatcher(container) end
+	if SmoothZoom.taintFree then
+		SmoothZoom.SyncCatcher(container)
+		if SmoothZoom.pvpEvents == nil then
+			local ev = CreateFrame("Frame")
+			pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
+			pcall(ev.RegisterEvent, ev, "ZONE_CHANGED_NEW_AREA")
+			pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
+			pcall(ev.RegisterEvent, ev, "CVAR_UPDATE")
+			ev:SetScript("OnEvent", function(_, event, cvar)
+				if event == "CVAR_UPDATE" and cvar ~= "enablePVPNotifyAFK" then return end
+				SmoothZoom.SyncCatcherRightPassThrough(SmoothZoom.catcher)
+			end)
+			SmoothZoom.pvpEvents = ev
+		end
+	end
 	container:HookScript("OnHide", function()
 		SmoothZoom.drag = nil
 		SmoothZoom.rightDown = nil
