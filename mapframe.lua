@@ -87,8 +87,14 @@ end
 
 local function SetPos(left, top)
 	local k = ToUi()
+	if k == nil or k <= 0 then return end
+	local x, y = left / k, top / k
+	if frame:GetNumPoints() == 1 then
+		local point, relativeTo, relativePoint, curX, curY = frame:GetPoint(1)
+		if point == "TOPLEFT" and relativeTo == UIParent and relativePoint == "BOTTOMLEFT" and type(curX) == "number" and type(curY) == "number" and not MapUtils:IsSecret(curX) and not MapUtils:IsSecret(curY) and math.abs(curX - x) < 0.01 and math.abs(curY - y) < 0.01 then return end
+	end
 	frame:ClearAllPoints()
-	frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left / k, top / k)
+	frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
 end
 
 local function GetUnitSize()
@@ -578,7 +584,7 @@ local function UpdateGrip()
 end
 
 local function Apply()
-	if applying or sizing ~= nil or dragging then return end
+	if applying or sizing ~= nil or dragging or not frame:IsShown() then return end
 	if MapUtils:IsWorldMapFullscreen() then
 		if IsLocked() then return end
 		applying = true
