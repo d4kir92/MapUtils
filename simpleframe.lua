@@ -384,19 +384,13 @@ local function Layout()
 
 	if Place(maxButton, level, {"RIGHT", rightMost, rightPoint, rightOffset, 0}) then
 		maxButton:SetSize(BUTTON_SIZE, BUTTON_SIZE)
-		local fullscreen = MapUtils.IsWorldMapFullscreenButtonShown ~= nil and MapUtils:IsWorldMapFullscreenButtonShown() and MapUtils.FullscreenButton or nil
 		for _, child in ipairs({maxButton:GetChildren()}) do
 			if CanChange(child) then
-				if child == MapUtils.FullscreenButton then
-					Place(child, level + 1, {"RIGHT", maxButton, "LEFT", -2, 0})
-					child:SetSize(BUTTON_SIZE, BUTTON_SIZE)
-				else
-					child:SetFrameLevel(level + 1)
-				end
+				child:SetFrameLevel(level + 1)
 			end
 		end
 
-		rightMost, rightPoint, rightOffset = fullscreen or maxButton, "LEFT", -2
+		rightMost, rightPoint, rightOffset = maxButton, "LEFT", -2
 	end
 
 	local settingsButton = QuestScrollFrame and QuestScrollFrame.SettingsDropdown
@@ -523,7 +517,6 @@ local function Remove()
 
 	if MapUtils.LayoutQuestDetails ~= nil then MapUtils:LayoutQuestDetails(0) end
 
-	if MapUtils.LayoutWorldMapFullscreenButton ~= nil then MapUtils:LayoutWorldMapFullscreenButton() end
 	if MapUtils.LayoutMapMenuButton ~= nil then MapUtils:LayoutMapMenuButton() end
 	if MapUtils.RefreshQuestCountMenu ~= nil then MapUtils:RefreshQuestCountMenu() end
 end

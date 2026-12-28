@@ -27,8 +27,8 @@ local blizzardPoint = nil
 local grip = nil
 local scrollBarsShifted = false
 local fader = nil
-local fullscreenWasMaximized
-local fullscreenState = nil
+local fullscreenApplied = false
+local fullscreenRestore = nil
 local dragRegions = {"BorderFrame", "TitleCanvasSpacerFrame", "MiniBorderFrame"}
 function MapUtils:GetCursorUi()
 	local x, y = GetCursorPosition()
@@ -160,7 +160,7 @@ end
 
 function MAP_SIZE.CanResize()
 	if MAP_SIZE.ClassicUI() or MapUtils:IsGamepadUI() or MapUtils:IsWorldMapByDaylight() then return false end
-	if IsMaximized() then return frame.MiniBorderFrame == nil end
+	if IsMaximized() then return frame.MiniBorderFrame == nil and not MapUtils:IsWorldMapFullscreen() end
 
 	return frame.minimizedWidth ~= nil and frame.minimizedHeight ~= nil
 end
@@ -295,7 +295,6 @@ function MAP_SIZE.RaiseButtons(custom)
 	if arrow ~= nil then
 		tinsert(buttons, arrow.MaximizeButton)
 		tinsert(buttons, arrow.MinimizeButton)
-		tinsert(buttons, MapUtils.FullscreenButton)
 	end
 	for _, button in pairs(buttons) do
 		if button ~= nil and button:GetFrameLevel() < level and not (InCombatLockdown() and button:IsProtected()) then button:SetFrameLevel(level) end
@@ -306,7 +305,6 @@ end
 function MAP_SIZE.LayoutBorder()
 	if MapUtils:IsWorldMapByDaylight() then
 		if MAP_SIZE.border ~= nil then MAP_SIZE.border:Hide() end
-		if MapUtils.LayoutWorldMapFullscreenButton ~= nil then MapUtils:LayoutWorldMapFullscreenButton() end
 		if MapUtils.LayoutMapMenuButton ~= nil then MapUtils:LayoutMapMenuButton() end
 
 		return
@@ -607,23 +605,84 @@ local function UpdateGrip()
 	MAP_SIZE.LayoutToggle(true)
 end
 
+function MAP_SIZE.CaptureMaximizedDefault(w, h)
+	if type(w) ~= "number" or type(h) ~= "number" or MapUtils:IsSecret(w) or MapUtils:IsSecret(h) or w <= 0 or h <= 0 then return end
+	MAP_SIZE.maximizedDefaultW, MAP_SIZE.maximizedDefaultH = w, h
+end
+
+function MAP_SIZE.CaptureFullscreenRestore()
+	if fullscreenApplied then return end
+	local points = {}
+	for i = 1, frame:GetNumPoints() do
+		tinsert(points, {frame:GetPoint(i)})
+	end
+
+	local fw, fh = frame:GetWidth(), frame:GetHeight()
+	if not MAP_SIZE.maximizedCustom and (MAP_SIZE.maximizedDefaultW == nil or MAP_SIZE.maximizedDefaultH == nil) then
+		MAP_SIZE.CaptureMaximizedDefault(fw, fh)
+	end
+
+	fullscreenRestore = {
+		["width"] = MAP_SIZE.maximizedDefaultW or fw,
+		["height"] = MAP_SIZE.maximizedDefaultH or fh,
+		["scale"] = frame:GetScale(),
+		["points"] = points
+	}
+	fullscreenApplied = true
+end
+
+function MAP_SIZE.RestoreFromFullscreen()
+	if not fullscreenApplied then return end
+	if not IsMaximized() then
+		fullscreenApplied = false
+		fullscreenRestore = nil
+		return
+	end
+	if IsLocked() then return end
+	local restore = fullscreenRestore
+	fullscreenApplied = false
+	fullscreenRestore = nil
+	if restore == nil then return end
+	applying = true
+	SetScale(restore.scale or 1)
+	local w = MAP_SIZE.maximizedDefaultW or restore.width
+	local h = MAP_SIZE.maximizedDefaultH or restore.height
+	if type(w) == "number" and type(h) == "number" and not MapUtils:IsSecret(w) and not MapUtils:IsSecret(h) and w > 0 and h > 0 then
+		frame:SetSize(w, h)
+	end
+	MAP_SIZE.maximizedCustom = false
+	if restore.points ~= nil and #restore.points > 0 then
+		frame:ClearAllPoints()
+		for _, point in ipairs(restore.points) do
+			frame:SetPoint(unpack(point))
+		end
+	end
+	MAP_SIZE.SyncCanvas()
+	applying = false
+end
+
 local function Apply()
 	if applying or sizing ~= nil or dragging or not frame:IsShown() then return end
 	if MapUtils:IsWorldMapFullscreen() then
 		if IsLocked() then return end
+		MAP_SIZE.CaptureFullscreenRestore()
 		applying = true
-		if MapUtils.smoothZoomTaintFree then SetScale(1) end
+		local scaleChanged = math.abs(frame:GetScale() - 1) > SCALE_EPSILON
+		SetScale(1)
 		UpdateTopClamp()
 		local k = ToUi()
-		local width, height = UIParent:GetWidth() / k, UIParent:GetHeight() / k
-		local sizeChanged = math.abs(frame:GetWidth() - width) > SCALE_EPSILON or math.abs(frame:GetHeight() - height) > SCALE_EPSILON
-		if sizeChanged then frame:SetSize(width, height) end
-		SetPos(0, UIParent:GetHeight())
-		if sizeChanged then MAP_SIZE.SyncCanvas() end
+		if k ~= nil and k > 0 then
+			local width, height = UIParent:GetWidth() / k, UIParent:GetHeight() / k
+			local sizeChanged = math.abs(frame:GetWidth() - width) > SCALE_EPSILON or math.abs(frame:GetHeight() - height) > SCALE_EPSILON
+			if sizeChanged then frame:SetSize(width, height) end
+			SetPos(0, UIParent:GetHeight())
+			if sizeChanged or scaleChanged then MAP_SIZE.SyncCanvas() end
+		end
 		applying = false
 		UpdateGrip()
 		return
 	end
+	if fullscreenApplied then MAP_SIZE.RestoreFromFullscreen() end
 	if MapUtils:IsWorldMapByDaylight() then
 		UpdateGrip()
 
@@ -675,6 +734,9 @@ end
 local function OnBlizzardPoint(_, ...)
 	if applying or sizing ~= nil or dragging then return end
 	blizzardPoint = {NormalizePoint(...)}
+	if fullscreenApplied and fullscreenRestore ~= nil and IsMaximized() then
+		fullscreenRestore.points = {blizzardPoint}
+	end
 	Apply()
 end
 
@@ -1055,441 +1117,24 @@ end
 
 function MapUtils:RefreshWorldMapFrame()
 	MapUtils:SyncWorldMapMover()
-	if MapUtils.RefreshFullscreenButton ~= nil then MapUtils:RefreshFullscreenButton() end
 	Apply()
+	MAP_SIZE.LayoutBorder()
+	if MapUtils.IsSimpleMapFrameActive ~= nil and MapUtils:IsSimpleMapFrameActive() and MapUtils.RefreshSimpleMapFrame ~= nil then MapUtils:RefreshSimpleMapFrame() end
 	if fader ~= nil then fader:Reset() end
 end
 
+function MapUtils:HasWorldMapFullscreen()
+	local arrow = frame ~= nil and (frame.BorderFrame and frame.BorderFrame.MaximizeMinimizeFrame or frame.MaximizeMinimizeFrame)
+
+	return arrow ~= nil and arrow.Maximize ~= nil and arrow.Minimize ~= nil and frame.IsMaximized ~= nil and frame.SynchronizeDisplayState ~= nil
+end
+
 function MapUtils:IsWorldMapFullscreen()
-	if MapUtils.smoothZoomTaintFree then return fullscreenState ~= nil end
-
-	return fullscreenWasMaximized ~= nil and IsMaximized()
-end
-
-local function ApplyFullscreenSpacer(state)
-	local spacer = frame.TitleCanvasSpacerFrame
-	if spacer == nil or (InCombatLockdown() and spacer:IsProtected()) then return end
-	local savedPoints = {}
-	local changed = false
-	for i = 1, spacer:GetNumPoints() do
-		local point, relativeTo, relativePoint, x, y = spacer:GetPoint(i)
-		tinsert(savedPoints, {point, relativeTo, relativePoint, x, y})
-		if point == "BOTTOMRIGHT" and relativeTo == frame and relativePoint == "TOPRIGHT" and x ~= -3 then
-			spacer:SetPoint(point, relativeTo, relativePoint, -3, y)
-			changed = true
-		end
-	end
-
-	if changed then state.spacerPoints = savedPoints end
-end
-
-local function RestoreFullscreenSpacer(state)
-	local spacer = frame.TitleCanvasSpacerFrame
-	if spacer == nil or state == nil or state.spacerPoints == nil or (InCombatLockdown() and spacer:IsProtected()) then return end
-	spacer:ClearAllPoints()
-	for _, point in ipairs(state.spacerPoints) do
-		spacer:SetPoint(unpack(point))
-	end
-
-	state.spacerPoints = nil
-end
-
-local function EnterTaintFreeFullscreen()
-	if fullscreenState ~= nil or IsLocked() then return end
-	local points = {}
-	for i = 1, frame:GetNumPoints() do
-		tinsert(points, {frame:GetPoint(i)})
-	end
-
-	local state = {
-		["wasMaximized"] = IsMaximized(),
-		["width"] = frame:GetWidth(),
-		["height"] = frame:GetHeight(),
-		["scale"] = frame:GetScale(),
-		["points"] = points,
-		["questLogShown"] = frame.QuestLog ~= nil and frame.QuestLog:IsShown() == true,
-	}
-	if state.questLogShown and not (InCombatLockdown() and frame.QuestLog:IsProtected()) then
-		frame.QuestLog:Hide()
-		ApplyFullscreenSpacer(state)
-	end
-
-	fullscreenState = state
-end
-
-local function ExitTaintFreeFullscreen()
-	if fullscreenState == nil or IsLocked() then return end
-	local state = fullscreenState
-	fullscreenState = nil
-	RestoreFullscreenSpacer(state)
-	if state.questLogShown and frame.QuestLog ~= nil and not (InCombatLockdown() and frame.QuestLog:IsProtected()) then
-		frame.QuestLog:Show()
-	end
-
-	applying = true
-	SetScale(state.scale or 1)
-	if state.width ~= nil and state.height ~= nil and state.width > 0 and state.height > 0 then
-		frame:SetSize(state.width, state.height)
-	end
-
-	if state.points ~= nil and #state.points > 0 then
-		frame:ClearAllPoints()
-		for _, point in ipairs(state.points) do
-			frame:SetPoint(unpack(point))
-		end
-	end
-
-	MAP_SIZE.SyncCanvas()
-	applying = false
-end
-
-function MapUtils:IsWorldMapFullscreenButtonShown()
-	return MapUtils.FullscreenButton ~= nil and IsEnabled("WORLDMAPFULLSCREEN")
+	return IsMaximized() and MapUtils:HasWorldMapFullscreen() and (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("MAPWINDOW")) and type(MAUTTAB) == "table" and MAUTTAB["WORLDMAPMAXIMIZEFULLSCREEN"] == true
 end
 
 function MapUtils:IsClassicWorldMapSkinned()
 	return frame ~= nil and frame.BorderFrame ~= nil and frame.BorderFrame.fcui ~= nil and MapUtils:IsAddOnActive("ClassicUIForever")
-end
-
-local function CreateFullscreenButton()
-	local arrow = frame.BorderFrame and frame.BorderFrame.MaximizeMinimizeFrame or frame.MaximizeMinimizeFrame
-	if not arrow or not arrow.Maximize or not arrow.Minimize or not frame.SynchronizeDisplayState then return end
-
-	local button = CreateFrame("Button", nil, arrow, "UIPanelCloseButton")
-	MapUtils.FullscreenButton = button
-	function MapUtils:LayoutWorldMapFullscreenButton()
-		if self.IsSimpleMapFrameActive ~= nil and self:IsSimpleMapFrameActive() then return end
-		if self:IsWorldMapByDaylight() then
-			local visible = self:GetWorldMapBoxSource() or arrow
-			button:SetSize(visible:GetSize())
-			button:ClearAllPoints()
-			button:SetPoint("RIGHT", visible, "LEFT", -self:GetWorldMapBoxGap(), 0)
-			local nav = frame.NavBar
-			if nav ~= nil and button:GetFrameLevel() <= nav:GetFrameLevel() + 5 then button:SetFrameLevel(nav:GetFrameLevel() + 6) end
-
-			return
-		end
-		local gap = self:IsClassicWorldMapSkinned() and 8 or -2
-		local anchor = arrow
-		button:SetSize(arrow:GetSize())
-		if frame.MiniBorderFrame ~= nil then
-			local visible = arrow.MaximizeButton
-			if visible == nil or not visible:IsShown() then visible = arrow.MinimizeButton or visible end
-			local close = WorldMapFrameCloseButton
-			if visible ~= nil and close ~= nil then
-				local w, h = close:GetSize()
-				local pad = w * (1 - MAP_SIZE.buttonInner) / 2
-				local spacing = 4
-				if close:GetLeft() ~= nil and visible:GetRight() ~= nil then spacing = max(0, close:GetLeft() - visible:GetRight() + pad * 2) end
-				anchor = visible
-				button:SetSize(w * MAP_SIZE.buttonInner, h * MAP_SIZE.buttonInner)
-				gap = pad - spacing
-			end
-		end
-		button:ClearAllPoints()
-		button:SetPoint("RIGHT", anchor, "LEFT", gap, 0)
-	end
-
-	MapUtils:LayoutWorldMapFullscreenButton()
-	local atlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("RedButton-MiniCondense")
-	local pressedAtlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("RedButton-MiniCondense-Pressed")
-	local hasNativeDash = atlas and (atlas.file or atlas.filename)
-	local face, art, pressed
-	local classicSkin = false
-	local daylightSkin = false
-	local daylightDim = {0.78, 0.78, 0.76}
-	local gold = {1, 0.82, 0.2}
-	local white = {1, 1, 1}
-	local wash = button:CreateTexture(nil, "HIGHLIGHT")
-	wash:SetColorTexture(1, 1, 1, 0.08)
-	wash:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2)
-	wash:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
-	wash:Hide()
-	local classicFace = button:CreateTexture(nil, "ARTWORK")
-	classicFace:SetAllPoints(button)
-	classicFace:Hide()
-	local classicCenter = button:CreateTexture(nil, "ARTWORK", nil, 1)
-	classicCenter:SetPoint("CENTER", button, "CENTER", 0, 0)
-	classicCenter:SetColorTexture(0.075, 0.075, 0.075, 1)
-	classicCenter:Hide()
-	local function LayoutFace(self, width, height)
-		classicCenter:SetSize(width * 0.52, height * 0.52)
-		if art then
-			art.top:SetHeight(height * 0.49)
-			art.middle:SetHeight(height * 0.29)
-			art.bottom:SetHeight(height * 0.22)
-		else
-			face:SetSize(width * 0.56, height * 0.46)
-			face:SetPoint("CENTER", self, "CENTER", 0, -height * 0.05)
-		end
-	end
-
-	local function PaintArt()
-		local info = pressed and pressedAtlas and (pressedAtlas.file or pressedAtlas.filename) and pressedAtlas or atlas
-		local file = info.file or info.filename
-		local left, right, top, bottom = info.leftTexCoord, info.rightTexCoord, info.topTexCoord, info.bottomTexCoord
-		local function V(share) return top + (bottom - top) * share end
-		for _, piece in ipairs({art.full, art.top, art.middle, art.bottom}) do
-			piece:SetTexture(file)
-		end
-
-		art.full:SetTexCoord(left, right, top, bottom)
-		art.top:SetTexCoord(left, right, top, V(0.49))
-		art.middle:SetTexCoord(left, right, V(0.27), V(0.49))
-		art.bottom:SetTexCoord(left, right, V(0.78), bottom)
-	end
-
-	if hasNativeDash then
-		for _, texture in ipairs({button:GetNormalTexture(), button:GetPushedTexture()}) do
-			texture:SetTexture(nil)
-		end
-
-		art = {}
-		for _, key in ipairs({"full", "top", "middle", "bottom"}) do
-			art[key] = button:CreateTexture(nil, "ARTWORK")
-		end
-
-		art.full:SetAllPoints(button)
-		art.top:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
-		art.top:SetPoint("TOPRIGHT", button, "TOPRIGHT", 0, 0)
-		art.middle:SetPoint("TOPLEFT", art.top, "BOTTOMLEFT", 0, 0)
-		art.middle:SetPoint("TOPRIGHT", art.top, "BOTTOMRIGHT", 0, 0)
-		art.bottom:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
-		art.bottom:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
-		PaintArt()
-
-	else
-		face = button:CreateTexture(nil, "ARTWORK")
-		face:SetColorTexture(0.4, 0.06, 0.02)
-	end
-
-	button:SetScript("OnSizeChanged", LayoutFace)
-	LayoutFace(button, button:GetSize())
-
-	local corners = {}
-	for _, corner in ipairs({"TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT"}) do
-		local horizontal = button:CreateTexture(nil, "OVERLAY", nil, 7)
-		horizontal:SetColorTexture(1, 0.82, 0.2)
-		local vertical = button:CreateTexture(nil, "OVERLAY", nil, 7)
-		vertical:SetColorTexture(1, 0.82, 0.2)
-		corners[corner] = {horizontal, vertical}
-	end
-
-	local dash = button:CreateTexture(nil, "OVERLAY", nil, 7)
-	dash:SetColorTexture(1, 0.82, 0.2)
-	dash:SetSize(8, 1)
-	dash:SetPoint("BOTTOM", 0, 5)
-	dash:Hide()
-	local cornerMode
-	local function LayoutCorners(mode)
-		cornerMode = mode
-		local width = min(button:GetWidth() or 0, button:GetHeight() or 0)
-		if width <= 0 then width = 18 end
-		local offset = mode == "classic" and 5 or max(mode == "daylight" and 5 or 4, floor(width * 0.22 + 0.5))
-		local thickness = mode == "classic" and 1 or max(1, floor(width / 22))
-		local length = offset + thickness
-		if mode == "daylight" then
-			dash:ClearAllPoints()
-			dash:SetSize(offset * 2, thickness)
-			dash:SetPoint("CENTER", button, "CENTER", 0, -floor(width * 0.12 + 0.5))
-		end
-
-		for corner, pieces in pairs(corners) do
-			local x = corner:find("LEFT") and -offset or offset
-			local y = corner:find("TOP") and offset or -offset
-			pieces[1]:SetSize(length, thickness)
-			pieces[2]:SetSize(thickness, length)
-			for _, piece in ipairs(pieces) do
-				piece:ClearAllPoints()
-				piece:SetPoint(corner, button, "CENTER", x, y)
-			end
-		end
-	end
-
-	LayoutCorners(nil)
-	button:HookScript("OnSizeChanged", function() LayoutCorners(cornerMode) end)
-	local function PaintMarks(color)
-		for _, pieces in pairs(corners) do
-			pieces[1]:SetColorTexture(color[1], color[2], color[3])
-			pieces[2]:SetColorTexture(color[1], color[2], color[3])
-		end
-
-		dash:SetColorTexture(color[1], color[2], color[3])
-	end
-
-	local function ApplyDaylight(on)
-		PaintMarks(on and daylightDim or gold)
-		for _, getter in ipairs({"GetNormalTexture", "GetPushedTexture", "GetHighlightTexture"}) do
-			local texture = button[getter](button)
-			if texture ~= nil then texture:SetAlpha(on and 0 or 1) end
-		end
-
-		wash:SetShown(on)
-		if not on then
-			dash:ClearAllPoints()
-			dash:SetSize(8, 1)
-			dash:SetPoint("BOTTOM", 0, 5)
-		end
-	end
-
-	local function RefreshClassicFace()
-		local source = arrow.MaximizeButton
-		local texture = source and (pressed and source:GetPushedTexture() or source:GetNormalTexture())
-		local file = texture and texture:GetTexture()
-		local shown = classicSkin and file ~= nil
-		if shown then
-			classicFace:SetTexture(file)
-			classicFace:SetTexCoord(texture:GetTexCoord())
-			classicFace:SetVertexColor(texture:GetVertexColor())
-		end
-
-		classicFace:SetShown(shown)
-		classicCenter:SetShown(shown)
-
-		return shown
-	end
-	local function ShowTooltip()
-		local key = MapUtils:IsWorldMapFullscreen() and "LID_FULLSCREENEXIT" or "LID_FULLSCREENENTER"
-		GameTooltip:SetText(MapUtils:Trans(key))
-		GameTooltip:Show()
-	end
-
-	local function ExitFullscreen()
-		if MapUtils.smoothZoomTaintFree then
-			ExitTaintFreeFullscreen()
-
-			return
-		end
-
-		if fullscreenWasMaximized == nil or IsLocked() then return end
-		local wasMaximized = fullscreenWasMaximized
-		fullscreenWasMaximized = nil
-		if wasMaximized then
-			if frame.UpdateMaximizedSize ~= nil then
-				frame:UpdateMaximizedSize()
-			else
-				frame:SynchronizeDisplayState()
-			end
-		else
-			arrow:Minimize()
-		end
-	end
-
-	local function RefreshArtwork()
-		local enabled = IsEnabled("WORLDMAPFULLSCREEN")
-		if not (InCombatLockdown() and button:IsProtected()) then button:SetShown(enabled) end
-		local fullscreen = MapUtils:IsWorldMapFullscreen()
-		local classic = MapUtils:IsClassicWorldMapSkinned()
-		local daylight = MapUtils:IsWorldMapByDaylight()
-		if enabled and (classic or classicSkin or daylight or daylightSkin or frame.MiniBorderFrame ~= nil) then MapUtils:LayoutWorldMapFullscreenButton() end
-		local skinChanged = classicSkin ~= classic or daylightSkin ~= daylight
-		if skinChanged then
-			if daylightSkin ~= daylight then ApplyDaylight(daylight) end
-			classicSkin = classic
-			daylightSkin = daylight
-			LayoutCorners(daylight and "daylight" or classic and "classic" or nil)
-		end
-		if (skinChanged or (not enabled and (daylight or frame.MiniBorderFrame ~= nil))) and MapUtils.LayoutMapMenuButton ~= nil then MapUtils:LayoutMapMenuButton() end
-		if not enabled then
-			if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
-
-			return
-		end
-
-		MapUtils:SetNativeBox(button, daylight, pressed)
-		local classicFaceShown = not daylight and RefreshClassicFace()
-		local plain = classicFaceShown or daylight
-		if face then face:SetShown(not plain) end
-		if art then
-			art.full:SetShown(not plain and fullscreen)
-			art.top:SetShown(not plain and not fullscreen)
-			art.middle:SetShown(not plain and not fullscreen)
-			art.bottom:SetShown(not plain and not fullscreen)
-		end
-		for _, pieces in pairs(corners) do
-			pieces[1]:SetShown(not fullscreen)
-			pieces[2]:SetShown(not fullscreen)
-		end
-		dash:SetShown(fullscreen and (plain or not hasNativeDash))
-		if GameTooltip:IsOwned(button) then ShowTooltip() end
-	end
-
-	function MapUtils:RefreshFullscreenButton()
-		local enabled = IsEnabled("WORLDMAPFULLSCREEN")
-		if not enabled and (fullscreenWasMaximized ~= nil or fullscreenState ~= nil) then
-			ExitFullscreen()
-			Apply()
-			MAP_SIZE.LayoutBorder()
-		end
-		if not (InCombatLockdown() and button:IsProtected()) then button:SetShown(enabled) end
-		if enabled then
-			MapUtils:LayoutWorldMapFullscreenButton()
-			RefreshArtwork()
-		elseif GameTooltip:IsOwned(button) then
-			GameTooltip:Hide()
-		end
-		if MapUtils.LayoutMapMenuButton ~= nil then MapUtils:LayoutMapMenuButton() end
-		if MapUtils.IsSimpleMapFrameActive ~= nil and MapUtils:IsSimpleMapFrameActive() and MapUtils.RefreshSimpleMapFrame ~= nil then MapUtils:RefreshSimpleMapFrame() end
-	end
-
-	button:SetScript("OnEnter", function(self)
-		if daylightSkin then PaintMarks(white) end
-		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-		ShowTooltip()
-	end)
-	local artworkQueued
-	local function QueueArtwork()
-		if artworkQueued or not frame:IsShown() then return end
-		artworkQueued = true
-		C_Timer.After(0, function()
-			artworkQueued = nil
-			if frame:IsShown() then RefreshArtwork() end
-		end)
-	end
-
-	local function RefreshPressed(down)
-		pressed = down
-		if art then PaintArt() end
-		if daylightSkin then
-			MapUtils:SetNativeBox(button, true, pressed)
-		else
-			RefreshClassicFace()
-		end
-	end
-
-	button:HookScript("OnMouseDown", function() RefreshPressed(true) end)
-	button:HookScript("OnMouseUp", function() RefreshPressed(false) end)
-	button:HookScript("OnShow", QueueArtwork)
-	hooksecurefunc(arrow, "SetPoint", QueueArtwork)
-	hooksecurefunc(arrow, "SetSize", QueueArtwork)
-	hooksecurefunc(frame, "SynchronizeDisplayState", MapUtils.Profile("mapframe RefreshArtwork", RefreshArtwork))
-	button:SetScript("OnLeave", function()
-		if daylightSkin then PaintMarks(daylightDim) end
-		GameTooltip:Hide()
-	end)
-	button:SetScript("OnClick", function()
-		if IsLocked() then return end
-		if MapUtils.smoothZoomTaintFree then
-			if fullscreenState ~= nil then
-				ExitTaintFreeFullscreen()
-			else
-				EnterTaintFreeFullscreen()
-			end
-		elseif fullscreenWasMaximized ~= nil then
-			ExitFullscreen()
-		else
-			fullscreenWasMaximized = IsMaximized()
-			if not fullscreenWasMaximized then arrow:Maximize() end
-		end
-		Apply()
-		MAP_SIZE.LayoutBorder()
-		RefreshArtwork()
-	end)
-	if frame.UpdateMaximizedSize ~= nil then
-		hooksecurefunc(frame, "UpdateMaximizedSize", function()
-			if fullscreenWasMaximized ~= nil or fullscreenState ~= nil or IsMaximized() then Apply() end
-		end)
-	end
 end
 
 if frame ~= nil then
@@ -1500,15 +1145,22 @@ if frame ~= nil then
 	CreateGrip()
 	MAP_SIZE.InstallSizeFallback()
 	hooksecurefunc(frame, "SetPoint", OnBlizzardPoint)
-	CreateFullscreenButton()
+	if frame.UpdateMaximizedSize ~= nil then
+		hooksecurefunc(frame, "UpdateMaximizedSize", function()
+			if not applying and sizing == nil and not fullscreenApplied and not MAP_SIZE.maximizedCustom and IsMaximized() then
+				MAP_SIZE.CaptureMaximizedDefault(frame:GetWidth(), frame:GetHeight())
+			end
+			if IsMaximized() then
+				Apply()
+				MAP_SIZE.LayoutBorder()
+			end
+		end)
+	end
 	if frame.SynchronizeDisplayState ~= nil then
 		hooksecurefunc(frame, "SynchronizeDisplayState", function()
-			if fullscreenState ~= nil then
-				RestoreFullscreenSpacer(fullscreenState)
-				fullscreenState = nil
-			end
-			if fullscreenWasMaximized ~= nil and not IsMaximized() then
-				fullscreenWasMaximized = nil
+			if not IsMaximized() then
+				fullscreenApplied = false
+				fullscreenRestore = nil
 			end
 			if IsMaximized() then
 				MAP_SIZE.maximizedCustom = false
@@ -1535,8 +1187,8 @@ if frame ~= nil then
 	end)
 	if frame.ScrollContainer ~= nil then frame.ScrollContainer:HookScript("OnSizeChanged", MAP_SIZE.CheckCanvas) end
 	frame:HookScript("OnSizeChanged", function(_, w, h)
-		if not applying and sizing == nil and not MapUtils:IsWorldMapFullscreen() and IsMaximized() and type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then
-			MAP_SIZE.maximizedDefaultW, MAP_SIZE.maximizedDefaultH = w, h
+		if not applying and sizing == nil and IsMaximized() then
+			MAP_SIZE.CaptureMaximizedDefault(w, h)
 		end
 		Apply()
 	end)
@@ -1575,9 +1227,15 @@ if frame ~= nil then
 	frame:HookScript("OnHide", OnDragStop)
 	local loader = CreateFrame("FRAME")
 	MapUtils:RegisterEvent(loader, "PLAYER_LOGIN")
+	MapUtils:RegisterEvent(loader, "DISPLAY_SIZE_CHANGED")
+	MapUtils:RegisterEvent(loader, "UI_SCALE_CHANGED")
 	loader:SetScript(
 		"OnEvent",
-		function()
+		function(_, event)
+			if event ~= "PLAYER_LOGIN" then
+				if ready and frame:IsShown() and MapUtils:IsWorldMapFullscreen() then Apply() end
+				return
+			end
 			MAUTTAB = MAUTTAB or {}
 			HookDrag(frame)
 			for _, key in ipairs(dragRegions) do
@@ -1587,7 +1245,6 @@ if frame ~= nil then
 			if frame.BorderFrame ~= nil then HookDrag(frame.BorderFrame.TitleContainer) end
 			HookDrag(WorldMapTitleButton)
 			MapUtils:SyncWorldMapMover()
-			if MapUtils.RefreshFullscreenButton ~= nil then MapUtils:RefreshFullscreenButton() end
 			ready = true
 			if frame:IsShown() then Apply() end
 		end
@@ -4024,7 +3681,7 @@ end
 
 function SmoothZoom.IsBlizzardMapFrame(obj, container)
 	if obj == nil or obj == frame or obj == container or obj == (container and container.Child) then return true end
-	if obj == grip or obj == MAP_SIZE.border or obj == MapUtils.FullscreenButton or SmoothZoom.IsOwnCanvasFrame(obj) then return true end
+	if obj == grip or obj == MAP_SIZE.border or SmoothZoom.IsOwnCanvasFrame(obj) then return true end
 	if obj == QuestMapFrame or obj == frame.QuestLog or obj == frame.BorderFrame or obj == frame.BlackoutFrame or obj == frame.TitleCanvasSpacerFrame or obj == frame.NavBar or obj == frame.SidePanelToggle or obj == frame.MiniBorderFrame or obj == frame.OverlayFrames or obj == frame.NineSlice or obj == frame.TitleContainer or obj == frame.CloseButton or obj == frame.MaximizeMinimizeFrame or obj == frame.PortraitContainer or obj == frame.Bg then return true end
 	if obj.owningMap == frame or obj.SetPinSize ~= nil or obj.DrawBlob ~= nil or obj.SetBorderScalar ~= nil or obj.insetIndex ~= nil then return true end
 

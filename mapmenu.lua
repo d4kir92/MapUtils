@@ -313,24 +313,13 @@ function MapMenu.RestoreFilter()
 	MapMenu.filterOffset = nil
 end
 
-function MapMenu.GetFullscreenAnchor()
-	if MapUtils.IsWorldMapFullscreenButtonShown ~= nil then
-		if MapUtils:IsWorldMapFullscreenButtonShown() then return MapUtils.FullscreenButton end
-
-		return nil
-	end
-
-	return MapUtils.FullscreenButton
-end
-
 function MapMenu.ReserveNav()
 	local nav = map.NavBar
 	local button = MapMenu.button
 	if not MapMenu.daylightLayout or MapMenu.reserving or nav == nil or button == nil then return end
 	if map.QuestLog ~= nil and map.QuestLog:IsShown() then return end
-	local fullscreen = MapMenu.GetFullscreenAnchor()
 	local gap = MapUtils:GetWorldMapBoxGap()
-	local reserve = button:GetWidth() + MapMenu.navGap + (fullscreen and (fullscreen:GetWidth() + gap) or 0) + gap
+	local reserve = button:GetWidth() + MapMenu.navGap + gap
 	for index = 1, nav:GetNumPoints() do
 		local point, relativeFrame, relativePoint, x, y = nav:GetPoint(index)
 		if point == "BOTTOMRIGHT" then
@@ -371,7 +360,7 @@ function MapUtils:LayoutMapMenuButton()
 	MapMenu.daylightLayout = false
 	if MapUtils.IsWorldMapByDaylight ~= nil and MapUtils:IsWorldMapByDaylight() and map.BorderFrame ~= nil then
 		local arrow = map.BorderFrame.MaximizeMinimizeFrame
-		local anchor = MapMenu.GetFullscreenAnchor() or (MapUtils.GetWorldMapBoxSource ~= nil and MapUtils:GetWorldMapBoxSource()) or arrow or map.BorderFrame.CloseButton
+		local anchor = (MapUtils.GetWorldMapBoxSource ~= nil and MapUtils:GetWorldMapBoxSource()) or arrow or map.BorderFrame.CloseButton
 		if anchor ~= nil then
 			MapMenu.RestoreFilter()
 			button:SetSize(anchor:GetSize())
@@ -388,7 +377,7 @@ function MapUtils:LayoutMapMenuButton()
 	MapMenu.SetDaylightLook(false)
 	if MapUtils:IsClassicWorldMapSkinned() then
 		local arrow = map.BorderFrame.MaximizeMinimizeFrame
-		local anchor = MapMenu.GetFullscreenAnchor() or arrow or map.BorderFrame.CloseButton
+		local anchor = arrow or map.BorderFrame.CloseButton
 		if anchor ~= nil then
 			button:SetSize(MapMenu.navSize, MapMenu.navSize)
 			button:SetPoint("RIGHT", anchor, "LEFT", 2, 0)
@@ -422,8 +411,7 @@ function MapUtils:LayoutMapMenuButton()
 
 	local border = map.BorderFrame
 	local arrow = border and border.MaximizeMinimizeFrame or map.MaximizeMinimizeFrame
-	local fullscreen = MapMenu.GetFullscreenAnchor()
-	if fullscreen == nil and map.MiniBorderFrame ~= nil then
+	if map.MiniBorderFrame ~= nil then
 		local visible = MapUtils.GetWorldMapBoxSource ~= nil and MapUtils:GetWorldMapBoxSource() or arrow
 		local close = WorldMapFrameCloseButton
 		if visible ~= nil and close ~= nil then
@@ -439,7 +427,7 @@ function MapUtils:LayoutMapMenuButton()
 			return
 		end
 	end
-	local anchor = fullscreen or arrow or (border and border.CloseButton) or WorldMapFrameCloseButton or MapMenu.anchor
+	local anchor = arrow or (border and border.CloseButton) or WorldMapFrameCloseButton or MapMenu.anchor
 	if anchor == nil then return end
 	button:SetSize(anchor:GetSize())
 	button:SetPoint("RIGHT", anchor, "LEFT", -2, 0)
@@ -476,7 +464,7 @@ function MapMenu.Create()
 	local parent = map
 	if map.NavBar == nil then
 		parent = arrow or border
-		MapMenu.anchor = MapUtils.FullscreenButton or arrow or (border and border.CloseButton) or WorldMapFrameCloseButton
+		MapMenu.anchor = arrow or (border and border.CloseButton) or WorldMapFrameCloseButton
 		if parent == nil or MapMenu.anchor == nil then return end
 	end
 
@@ -1511,7 +1499,12 @@ if QuestMenu.IsAvailable() then
 	QuestMenu.AttachBlizzard()
 	map:HookScript("OnShow", function() MapUtils:RefreshQuestCountMenu() end)
 	map:HookScript("OnHide", function() if QuestMenu.dialog ~= nil and QuestMenu.dialog:IsShown() then QuestMenu.dialog:Hide() end end)
-	if map.SynchronizeDisplayState ~= nil then hooksecurefunc(map, "SynchronizeDisplayState", function() MapUtils:RefreshQuestCountMenu() end) end
+	if map.SynchronizeDisplayState ~= nil then
+		hooksecurefunc(map, "SynchronizeDisplayState", function()
+			MapUtils:LayoutMapMenuButton()
+			MapUtils:RefreshQuestCountMenu()
+		end)
+	end
 	if QuestMapFrame ~= nil then
 		QuestMapFrame:HookScript("OnShow", function() MapUtils:RefreshQuestCountMenu() end)
 		QuestMapFrame:HookScript("OnHide", function() MapUtils:RefreshQuestCountMenu() end)
