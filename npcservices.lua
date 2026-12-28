@@ -9,10 +9,11 @@ local Services = {
 	mapEntriesCache = {},
 	primaryByMask = {},
 	availableBits = nil,
+	availableBits2 = nil,
 	localNames = {},
 	missingNames = {},
 	byKey = {},
-	byBit = {},
+	byBit = {{}, {}},
 	leaves = {},
 }
 
@@ -60,19 +61,20 @@ Services.tree = {
 		file = "Interface\\GossipFrame\\VendorGossipIcon",
 		children = {
 			{
-				id = "vendor",
-				key = "NPCSERVICE_VENDOR",
-				bit = 1,
-				priority = 15,
-				default = false,
-				label = "LID_NPCSERVICE_VENDOR",
-				file = "Interface\\GossipFrame\\VendorGossipIcon",
+				id = "repair",
+				key = "NPCSERVICE_REPAIR",
+				bit = 4,
+				priority = 13,
+				default = true,
+				label = "LID_NPCSERVICE_REPAIR",
+				atlas = {"Repair"},
+				file = "Interface\\Minimap\\Tracking\\Repair",
 			},
 			{
 				id = "ammo",
 				key = "NPCSERVICE_AMMO",
 				bit = 2,
-				priority = 13,
+				priority = 18,
 				default = false,
 				label = "LID_NPCSERVICE_AMMO",
 				atlas = {"Ammunition"},
@@ -81,14 +83,101 @@ Services.tree = {
 				ringColor = {0.85, 0.72, 0.4},
 			},
 			{
-				id = "repair",
-				key = "NPCSERVICE_REPAIR",
+				id = "tradegoods",
+				key = "NPCSERVICE_TRADEGOODS",
+				bit = 1,
+				maskSlot = 2,
+				priority = 21,
+				default = false,
+				added = "2026-12-28",
+				label = "LID_NPCSERVICE_TRADEGOODS",
+				file = "Interface\\Icons\\INV_Crate_01",
+				ringed = true,
+				ringColor = {0.86, 0.68, 0.38},
+			},
+			{
+				id = "reagents",
+				key = "NPCSERVICE_REAGENTS",
+				bit = 2,
+				maskSlot = 2,
+				priority = 15,
+				default = false,
+				added = "2026-12-28",
+				label = "LID_NPCSERVICE_REAGENTS",
+				atlas = {"Reagents"},
+				file = "Interface\\Minimap\\Tracking\\Reagents",
+			},
+			{
+				id = "poisons",
+				key = "NPCSERVICE_POISONS",
 				bit = 4,
+				maskSlot = 2,
 				priority = 14,
-				default = true,
-				label = "LID_NPCSERVICE_REPAIR",
-				atlas = {"Repair"},
-				file = "Interface\\Minimap\\Tracking\\Repair",
+				default = false,
+				added = "2026-12-28",
+				label = "LID_NPCSERVICE_POISONS",
+				atlas = {"Poisons"},
+				file = "Interface\\Minimap\\Tracking\\Poisons",
+			},
+			{
+				id = "bags",
+				key = "NPCSERVICE_BAGS",
+				bit = 8,
+				maskSlot = 2,
+				priority = 17,
+				default = false,
+				added = "2026-12-28",
+				label = "LID_NPCSERVICE_BAGS",
+				file = "Interface\\Icons\\INV_Misc_Bag_08",
+				ringed = true,
+				ringColor = {0.78, 0.56, 0.34},
+			},
+			{
+				id = "potions",
+				key = "NPCSERVICE_POTIONS",
+				bit = 16,
+				maskSlot = 2,
+				priority = 16,
+				default = false,
+				added = "2026-12-28",
+				label = "LID_NPCSERVICE_POTIONS",
+				file = "Interface\\Icons\\INV_Potion_51",
+				ringed = true,
+				ringColor = {0.9, 0.32, 0.32},
+			},
+			{
+				id = "food",
+				key = "NPCSERVICE_FOOD",
+				bit = 32,
+				maskSlot = 2,
+				priority = 19,
+				default = false,
+				added = "2026-12-28",
+				label = "LID_NPCSERVICE_FOOD",
+				atlas = {"Food"},
+				file = "Interface\\Minimap\\Tracking\\Food",
+			},
+			{
+				id = "drinks",
+				key = "NPCSERVICE_DRINKS",
+				bit = 64,
+				maskSlot = 2,
+				priority = 20,
+				default = false,
+				added = "2026-12-28",
+				label = "LID_NPCSERVICE_DRINKS",
+				file = "Interface\\Icons\\INV_Drink_07",
+				ringed = true,
+				ringColor = {0.35, 0.72, 1},
+			},
+			{
+				id = "vendor",
+				key = "NPCSERVICE_VENDOR",
+				bit = 1,
+				priority = 22,
+				default = false,
+				label = "LID_NPCSERVICE_VENDOR",
+				file = "Interface\\GossipFrame\\VendorGossipIcon",
 			},
 		},
 	},
@@ -405,8 +494,9 @@ local function IndexTree(nodes)
 		if node.children ~= nil then
 			IndexTree(node.children)
 		elseif node.key ~= nil then
+			node.maskSlot = node.maskSlot or 1
 			Services.byKey[node.key] = node
-			Services.byBit[node.bit] = node
+			Services.byBit[node.maskSlot][node.bit] = node
 			tinsert(Services.leaves, node)
 		end
 	end
@@ -420,30 +510,39 @@ end
 
 table.sort(Services.byPriority, function(a, b)
 	if a.priority ~= b.priority then return a.priority < b.priority end
+	if a.maskSlot ~= b.maskSlot then return a.maskSlot < b.maskSlot end
 
 	return a.bit < b.bit
 end)
 
 function Services.GetAvailableBits()
-	if Services.availableBits ~= nil then return Services.availableBits end
-	local bits = 0
+	if Services.availableBits ~= nil then return Services.availableBits, Services.availableBits2 end
+	local bits1, bits2 = 0, 0
 	local data = MapUtils.NPCSERVICES
 	if type(data) == "table" then
 		for _, rows in pairs(data) do
 			for _, row in ipairs(rows) do
-				bits = BitOr(bits, row[6] or 0)
+				bits1 = BitOr(bits1, row[6] or 0)
+				local vm = row[8]
+				if vm ~= nil and vm ~= 0 then bits2 = BitOr(bits2, vm) end
 			end
 		end
 	end
 
-	Services.availableBits = bits
+	Services.availableBits = bits1
+	Services.availableBits2 = bits2
 
-	return bits
+	return bits1, bits2
 end
 
 function Services.IsNodeAvailable(node)
 	if node == nil then return false end
-	if node.bit ~= nil then return HasBit(Services.GetAvailableBits(), node.bit) end
+	if node.bit ~= nil then
+		local avail1, avail2 = Services.GetAvailableBits()
+
+		return HasBit(node.maskSlot == 2 and avail2 or avail1, node.bit)
+	end
+
 	if node.children ~= nil then
 		for _, child in ipairs(node.children) do
 			if Services.IsNodeAvailable(child) then return true end
@@ -490,13 +589,17 @@ function Services.GetOption(key, default)
 end
 
 function Services.GetActiveMask()
-	local avail = Services.GetAvailableBits()
-	local mask = 0
+	local avail1, avail2 = Services.GetAvailableBits()
+	local mask1, mask2 = 0, 0
 	for _, leaf in ipairs(Services.leaves) do
-		if HasBit(avail, leaf.bit) and Services.GetOption(leaf.key, leaf.default) then mask = BitOr(mask, leaf.bit) end
+		if leaf.maskSlot == 2 then
+			if HasBit(avail2, leaf.bit) and Services.GetOption(leaf.key, leaf.default) then mask2 = BitOr(mask2, leaf.bit) end
+		elseif HasBit(avail1, leaf.bit) and Services.GetOption(leaf.key, leaf.default) then
+			mask1 = BitOr(mask1, leaf.bit)
+		end
 	end
 
-	return mask
+	return mask1, mask2
 end
 
 function Services.GetGroupState(node)
@@ -569,38 +672,41 @@ function Services.GetCreatureName(npcID, fallback)
 	return fallback
 end
 
-function Services.FindPrimaryLeaf(matched)
-	local cached = Services.primaryByMask[matched]
+function Services.FindPrimaryLeaf(matched1, matched2)
+	local key = matched1 + matched2 * 536870912
+	local cached = Services.primaryByMask[key]
 	if cached ~= nil then return cached or nil end
 	for _, leaf in ipairs(Services.byPriority) do
-		if HasBit(matched, leaf.bit) then
-			Services.primaryByMask[matched] = leaf
+		if HasBit(leaf.maskSlot == 2 and matched2 or matched1, leaf.bit) then
+			Services.primaryByMask[key] = leaf
 
 			return leaf
 		end
 	end
 
-	Services.primaryByMask[matched] = false
+	Services.primaryByMask[key] = false
 
 	return nil
 end
 
-function Services.BuildRowEntry(mapID, row, activeMask, playerFaction, playerClass, allClasses)
+function Services.BuildRowEntry(mapID, row, activeMask1, activeMask2, playerFaction, playerClass, allClasses)
 	local faction = row[5]
 	if faction ~= nil and faction ~= playerFaction then return nil end
 	local rowMask = row[6] or 0
-	local matched = BitAnd(rowMask, activeMask)
-	if matched == 0 then return nil end
-	if HasBit(matched, 1024) and not allClasses and playerClass ~= nil and row[7] ~= nil and row[7] ~= playerClass then matched = matched - 1024 end
-	if matched == 0 then return nil end
-	local primary = Services.FindPrimaryLeaf(matched)
+	local rowVendorMask = row[8] or 0
+	local matched1 = BitAnd(rowMask, activeMask1)
+	local matched2 = BitAnd(rowVendorMask, activeMask2)
+	if matched1 == 0 and matched2 == 0 then return nil end
+	if HasBit(matched1, 1024) and not allClasses and playerClass ~= nil and row[7] ~= nil and row[7] ~= playerClass then matched1 = matched1 - 1024 end
+	if matched1 == 0 and matched2 == 0 then return nil end
+	local primary = Services.FindPrimaryLeaf(matched1, matched2)
 	if primary == nil then return nil end
 	local icon, ringed = Services.ResolveIcon(primary)
 	local packed = row[4] or 0
 	local x = math.floor(packed / 1000) / 1000
 	local y = (packed % 1000) / 1000
 	local npcID = row[1] or 0
-	local isMailbox = npcID == 0 and HasBit(matched, 32)
+	local isMailbox = npcID == 0 and HasBit(matched1, 32)
 	local name = isMailbox and MapUtils:Trans("LID_NPCSERVICE_MAILBOX") or row[2] or MapUtils:Trans(primary.label)
 
 	return {
@@ -615,7 +721,9 @@ function Services.BuildRowEntry(mapID, row, activeMask, playerFaction, playerCla
 		pinMapID = mapID,
 		faction = faction,
 		mask = rowMask,
-		matchedMask = matched,
+		vendorMask = rowVendorMask,
+		matchedMask = matched1,
+		matchedVendorMask = matched2,
 		classFile = row[7],
 		primary = primary,
 		icon = icon,
@@ -625,13 +733,14 @@ function Services.BuildRowEntry(mapID, row, activeMask, playerFaction, playerCla
 	}
 end
 
-function Services.BuildEntriesForMap(mapID, activeMask, playerFaction, playerClass, allClasses)
+function Services.BuildEntriesForMap(mapID, activeMask1, activeMask2, playerFaction, playerClass, allClasses)
 	local data = MapUtils.NPCSERVICES
 	if type(data) ~= "table" then return nil end
-	if Services.mapEntriesData ~= data or Services.mapEntriesMask ~= activeMask or Services.mapEntriesFaction ~= playerFaction or Services.mapEntriesClass ~= playerClass or Services.mapEntriesAllClasses ~= allClasses then
+	if Services.mapEntriesData ~= data or Services.mapEntriesMask ~= activeMask1 or Services.mapEntriesMask2 ~= activeMask2 or Services.mapEntriesFaction ~= playerFaction or Services.mapEntriesClass ~= playerClass or Services.mapEntriesAllClasses ~= allClasses then
 		wipe(Services.mapEntriesCache)
 		Services.mapEntriesData = data
-		Services.mapEntriesMask = activeMask
+		Services.mapEntriesMask = activeMask1
+		Services.mapEntriesMask2 = activeMask2
 		Services.mapEntriesFaction = playerFaction
 		Services.mapEntriesClass = playerClass
 		Services.mapEntriesAllClasses = allClasses
@@ -648,7 +757,7 @@ function Services.BuildEntriesForMap(mapID, activeMask, playerFaction, playerCla
 
 	local list = nil
 	for _, row in ipairs(rows) do
-		local entry = Services.BuildRowEntry(mapID, row, activeMask, playerFaction, playerClass, allClasses)
+		local entry = Services.BuildRowEntry(mapID, row, activeMask1, activeMask2, playerFaction, playerClass, allClasses)
 		if entry ~= nil then
 			list = list or {}
 			tinsert(list, entry)
@@ -701,7 +810,9 @@ function Services.BuildMenuNodes(nodes)
 end
 
 function MapUtils:HasNpcServicesData()
-	return Services.GetAvailableBits() ~= 0
+	local bits1, bits2 = Services.GetAvailableBits()
+
+	return bits1 ~= 0 or bits2 ~= 0
 end
 
 function MapUtils:GetNpcServiceTree()
@@ -758,29 +869,29 @@ end
 
 function MapUtils:GetNpcServicesWorldState(mapID)
 	if mapID == nil or not MapUtils:NpcServicesPinsEnabled(false, mapID) then return "" end
-	local activeMask = Services.GetActiveMask()
-	if activeMask == 0 then return "" end
+	local activeMask1, activeMask2 = Services.GetActiveMask()
+	if activeMask1 == 0 and activeMask2 == 0 then return "" end
 	local faction = Services.GetPlayerFaction() or ""
 	local classFile = Services.GetPlayerClass() or ""
 	local allClasses = MapUtils:GetConfig(Services.allClassesKey, false) and "1" or "0"
 	local oneMap = MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap() and MapUtils.IsZoneDetailArtFull ~= nil and MapUtils:IsZoneDetailArtFull() and "1" or "0"
 
-	return format("%d:%s:%s:%s:%s:%d", activeMask, faction, classFile, allClasses, oneMap, Services.version)
+	return format("%d:%d:%s:%s:%s:%s:%d", activeMask1, activeMask2, faction, classFile, allClasses, oneMap, Services.version)
 end
 
 function MapUtils:GetNpcServicesMinimapState()
 	if not MapUtils:NpcServicesPinsEnabled(true) then return "" end
-	local activeMask = Services.GetActiveMask()
-	if activeMask == 0 then return "" end
+	local activeMask1, activeMask2 = Services.GetActiveMask()
+	if activeMask1 == 0 and activeMask2 == 0 then return "" end
 	local faction = Services.GetPlayerFaction() or ""
 	local classFile = Services.GetPlayerClass() or ""
 	local allClasses = MapUtils:GetConfig(Services.allClassesKey, false) and "1" or "0"
 
-	return format("%d:%s:%s:%s:%d", activeMask, faction, classFile, allClasses, Services.version)
+	return format("%d:%d:%s:%s:%s:%d", activeMask1, activeMask2, faction, classFile, allClasses, Services.version)
 end
 
-function Services.AppendProjectedSource(items, sourceID, space, hostLeft, hostTop, hostW, hostH, activeMask, playerFaction, playerClass, allClasses)
-	local entries = Services.BuildEntriesForMap(sourceID, activeMask, playerFaction, playerClass, allClasses)
+function Services.AppendProjectedSource(items, sourceID, space, hostLeft, hostTop, hostW, hostH, activeMask1, activeMask2, playerFaction, playerClass, allClasses)
+	local entries = Services.BuildEntriesForMap(sourceID, activeMask1, activeMask2, playerFaction, playerClass, allClasses)
 	if entries == nil then return end
 	local left, right, top, bottom = C_Map.GetMapRectOnMap(sourceID, space)
 	if left == nil or right <= left or bottom <= top then return end
@@ -803,12 +914,12 @@ function MapUtils:GetNpcServiceWorldItems(mapID)
 	local cacheKey = format("%d:%s", mapID, state)
 	local cached = Services.worldCache[cacheKey]
 	if cached ~= nil then return cached or nil end
-	local activeMask = Services.GetActiveMask()
+	local activeMask1, activeMask2 = Services.GetActiveMask()
 	local playerFaction = Services.GetPlayerFaction()
 	local playerClass = Services.GetPlayerClass()
 	local allClasses = MapUtils:GetConfig(Services.allClassesKey, false) == true
 	local items = {}
-	local direct = Services.BuildEntriesForMap(mapID, activeMask, playerFaction, playerClass, allClasses)
+	local direct = Services.BuildEntriesForMap(mapID, activeMask1, activeMask2, playerFaction, playerClass, allClasses)
 	if direct ~= nil then
 		for _, entry in ipairs(direct) do
 			tinsert(items, {entry = entry, mapID = mapID, x = entry.x, y = entry.y})
@@ -823,7 +934,7 @@ function MapUtils:GetNpcServiceWorldItems(mapID)
 		if hostLeft ~= nil and hostRight > hostLeft and hostBottom > hostTop then
 			local hostW, hostH = hostRight - hostLeft, hostBottom - hostTop
 			for _, sourceID in ipairs(MapUtils:GetZoneDetailSources() or {}) do
-				if sourceID ~= mapID then Services.AppendProjectedSource(items, sourceID, space, hostLeft, hostTop, hostW, hostH, activeMask, playerFaction, playerClass, allClasses) end
+				if sourceID ~= mapID then Services.AppendProjectedSource(items, sourceID, space, hostLeft, hostTop, hostW, hostH, activeMask1, activeMask2, playerFaction, playerClass, allClasses) end
 			end
 		end
 	end
@@ -846,9 +957,11 @@ function MapUtils:GetNpcServiceMinimapPins(mapID)
 	local cacheKey = format("%d:%s", mapID, state)
 	local cached = Services.minimapCache[cacheKey]
 	if cached ~= nil then return cached or nil end
+	local activeMask1, activeMask2 = Services.GetActiveMask()
 	local list = Services.BuildEntriesForMap(
 		mapID,
-		Services.GetActiveMask(),
+		activeMask1,
+		activeMask2,
 		Services.GetPlayerFaction(),
 		Services.GetPlayerClass(),
 		MapUtils:GetConfig(Services.allClassesKey, false) == true
@@ -869,10 +982,13 @@ function MapUtils:AddNpcServiceTooltip(entry, mapID)
 	GameTooltip:AddLine(title or "", 1, 1, 1)
 	if not entry.isMailbox then
 		local roles = {}
+		local vendorMask = entry.vendorMask or 0
+		local hasSpecificVendor = vendorMask ~= 0 or HasBit(entry.mask, 2) or HasBit(entry.mask, 4)
 		for _, leaf in ipairs(Services.byPriority) do
-			if HasBit(entry.mask, leaf.bit) then
+			local hasRole = HasBit(leaf.maskSlot == 2 and vendorMask or entry.mask, leaf.bit)
+			if hasRole and not (hasSpecificVendor and leaf.maskSlot == 1 and leaf.bit == 1) then
 				local label = MapUtils:Trans(leaf.label)
-				if leaf.bit == 1024 and entry.classFile ~= nil and LOCALIZED_CLASS_NAMES_MALE ~= nil and LOCALIZED_CLASS_NAMES_MALE[entry.classFile] ~= nil then
+				if leaf.maskSlot == 1 and leaf.bit == 1024 and entry.classFile ~= nil and LOCALIZED_CLASS_NAMES_MALE ~= nil and LOCALIZED_CLASS_NAMES_MALE[entry.classFile] ~= nil then
 					label = label .. " (" .. LOCALIZED_CLASS_NAMES_MALE[entry.classFile] .. ")"
 				end
 				tinsert(roles, label)

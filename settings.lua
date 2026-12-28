@@ -1664,7 +1664,7 @@ function MapUtils:InitSetting()
 						AddNpcServiceNodes(node.children, level + 1)
 					elseif node.key ~= nil then
 						local icon = node.atlas ~= nil and {["atlas"] = node.atlas[1], ["fallback"] = node.file} or node.file
-						Requires(AddCheckbox(node.key, node.default, refreshNpc, node.label, nil, icon), "NPCSERVICEWORLDMAPPINS_ENABLED")
+						Requires(AddCheckbox(node.key, node.default, refreshNpc, node.label, node.added, icon), "NPCSERVICEWORLDMAPPINS_ENABLED")
 					end
 				end
 			end
