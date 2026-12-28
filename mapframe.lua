@@ -3010,8 +3010,9 @@ function SmoothZoom.ScanExternalChildren(canvas)
 				end
 				if objType == nil or objType == "Frame" or objType == "Button" then
 					local numPts = child.GetNumPoints ~= nil and child:GetNumPoints() or 0
-					local w, h = child.GetSize ~= nil and child:GetSize() or 0, 0
-					if numPts ~= 1 or (type(w) == "number" and type(h) == "number" and (w >= 128 or h >= 128)) then
+					local w, h = 0, 0
+					if child.GetSize ~= nil then w, h = child:GetSize() end
+					if numPts >= 2 or (type(w) == "number" and type(h) == "number" and not MapUtils:IsSecret(w) and not MapUtils:IsSecret(h) and (w >= 128 or h >= 128)) then
 						overlays[#overlays + 1] = child
 					end
 				end
@@ -4024,58 +4025,54 @@ end
 function SmoothZoom.IsBlizzardMapFrame(obj, container)
 	if obj == nil or obj == frame or obj == container or obj == (container and container.Child) then return true end
 	if obj == grip or obj == MAP_SIZE.border or obj == MapUtils.FullscreenButton or SmoothZoom.IsOwnCanvasFrame(obj) then return true end
-	if obj == QuestMapFrame or obj == frame.QuestLog or obj == frame.BorderFrame or obj == frame.BlackoutFrame or obj == frame.TitleCanvasSpacerFrame or obj == frame.NavBar or obj == frame.SidePanelToggle or obj == frame.MiniBorderFrame or obj == frame.OverlayFrames then return true end
+	if obj == QuestMapFrame or obj == frame.QuestLog or obj == frame.BorderFrame or obj == frame.BlackoutFrame or obj == frame.TitleCanvasSpacerFrame or obj == frame.NavBar or obj == frame.SidePanelToggle or obj == frame.MiniBorderFrame or obj == frame.OverlayFrames or obj == frame.NineSlice or obj == frame.TitleContainer or obj == frame.CloseButton or obj == frame.MaximizeMinimizeFrame or obj == frame.PortraitContainer or obj == frame.Bg then return true end
 	if obj.owningMap == frame or obj.SetPinSize ~= nil or obj.DrawBlob ~= nil or obj.SetBorderScalar ~= nil or obj.insetIndex ~= nil then return true end
 
 	return false
 end
 
-function SmoothZoom.IsOverlayMouseClickEnabled(obj)
-	if obj.IsMouseClickEnabled ~= nil then return obj:IsMouseClickEnabled() == true end
-	if obj.IsMouseEnabled ~= nil then return obj:IsMouseEnabled() == true end
-
-	return false
-end
-
-function SmoothZoom.IsForeignMouseOverlay(obj, container, minW, minH)
-	if SmoothZoom.IsBlizzardMapFrame(obj, container) then return false end
-	if obj.IsForbidden ~= nil and obj:IsForbidden() then return false end
-	if obj.IsShown == nil or not obj:IsShown() then return false end
-	if not SmoothZoom.IsOverlayMouseClickEnabled(obj) then return false end
-	if obj.GetSize == nil then return false end
-	local w, h = obj:GetSize()
-	if type(w) ~= "number" or type(h) ~= "number" or MapUtils:IsSecret(w) or MapUtils:IsSecret(h) then return false end
-	local objScale = obj.GetEffectiveScale ~= nil and obj:GetEffectiveScale() or 1
-	local contScale = container.GetEffectiveScale ~= nil and container:GetEffectiveScale() or 1
-	if type(objScale) == "number" and type(contScale) == "number" and not MapUtils:IsSecret(objScale) and not MapUtils:IsSecret(contScale) and objScale > 0 and contScale > 0 then
-		local ratio = objScale / contScale
-		w, h = w * ratio, h * ratio
+function SmoothZoom.CollectForeignOverlayCandidates(parent, container, cacheKey)
+	if parent == nil or parent.GetChildren == nil then return nil end
+	local hasCount = parent.GetNumChildren ~= nil
+	local num = hasCount and (parent:GetNumChildren() or 0) or nil
+	local cache = SmoothZoom[cacheKey]
+	if hasCount and cache ~= nil and cache.parent == parent and cache.count == num then return cache.list end
+	if cache == nil then
+		cache = {
+			list = {}
+		}
+		SmoothZoom[cacheKey] = cache
+	else
+		wipe(cache.list)
 	end
 
-	return w >= minW and h >= minH
-end
-
-function SmoothZoom.HasForeignOverlayInList(container, minW, minH, ...)
-	for i = 1, select("#", ...) do
-		if SmoothZoom.IsForeignMouseOverlay(select(i, ...), container, minW, minH) then return true end
+	cache.parent = parent
+	cache.count = num
+	local list = cache.list
+	local children = {parent:GetChildren()}
+	for i = 1, #children do
+		local obj = children[i]
+		if not SmoothZoom.IsBlizzardMapFrame(obj, container) and not (obj.IsForbidden ~= nil and obj:IsForbidden()) then list[#list + 1] = obj end
 	end
 
-	return false
+	return list
 end
 
-function SmoothZoom.HasForeignMouseOverlay(container)
-	if container == nil or container.GetSize == nil then return false end
-	local cw, ch = container:GetSize()
-	if type(cw) ~= "number" or type(ch) ~= "number" or MapUtils:IsSecret(cw) or MapUtils:IsSecret(ch) or cw <= 0 or ch <= 0 then return false end
-	local minW, minH = cw * 0.5, ch * 0.5
-	if container.GetChildren ~= nil and SmoothZoom.HasForeignOverlayInList(container, minW, minH, container:GetChildren()) then return true end
-	if frame ~= nil and frame.GetChildren ~= nil and SmoothZoom.HasForeignOverlayInList(container, minW, minH, frame:GetChildren()) then return true end
-	if container.Child ~= nil then
-		SmoothZoom.ScanExternalChildren(container.Child)
-		local overlays = SmoothZoom.externalOverlays
-		if overlays ~= nil then
-			for i = 1, #overlays do
-				if SmoothZoom.IsForeignMouseOverlay(overlays[i], container, minW, minH) then return true end
+function SmoothZoom.CheckForeignOverlayList(list, minW, minH, contScale)
+	if list == nil then return false end
+	for i = 1, #list do
+		local obj = list[i]
+		local clickEnabled = obj.IsShown ~= nil and obj:IsShown() and ((obj.IsMouseClickEnabled ~= nil and obj:IsMouseClickEnabled() == true) or (obj.IsMouseClickEnabled == nil and obj.IsMouseEnabled ~= nil and obj:IsMouseEnabled() == true))
+		if clickEnabled and obj.GetSize ~= nil then
+			local w, h = obj:GetSize()
+			if type(w) == "number" and type(h) == "number" and not MapUtils:IsSecret(w) and not MapUtils:IsSecret(h) then
+				local objScale = contScale ~= nil and obj.GetEffectiveScale ~= nil and obj:GetEffectiveScale() or nil
+				if type(objScale) == "number" and not MapUtils:IsSecret(objScale) and objScale > 0 then
+					local ratio = objScale / contScale
+					w, h = w * ratio, h * ratio
+				end
+
+				if w >= minW and h >= minH and not SmoothZoom.IsOwnCanvasFrame(obj) and not (obj.IsForbidden ~= nil and obj:IsForbidden()) then return true end
 			end
 		end
 	end
@@ -4083,9 +4080,48 @@ function SmoothZoom.HasForeignMouseOverlay(container)
 	return false
 end
 
-function SmoothZoom.SyncCatcher(container)
+function SmoothZoom.HasForeignMouseOverlay(container, forceScan)
+	if container == nil or container.GetSize == nil then return false end
+	local cList = SmoothZoom.CollectForeignOverlayCandidates(container, container, "containerOverlayCache")
+	local fList = frame ~= nil and SmoothZoom.CollectForeignOverlayCandidates(frame, container, "frameOverlayCache") or nil
+	local overlays = nil
+	if container.Child ~= nil then
+		local now = GetTime()
+		if forceScan or SmoothZoom.externalCanvas ~= container.Child or SmoothZoom.lastExternalOverlayScan == nil or now - SmoothZoom.lastExternalOverlayScan >= 0.2 then
+			SmoothZoom.lastExternalOverlayScan = now
+			SmoothZoom.ScanExternalChildren(container.Child)
+		end
+
+		overlays = SmoothZoom.externalOverlays
+	end
+
+	if (cList == nil or #cList == 0) and (fList == nil or #fList == 0) and (overlays == nil or #overlays == 0) then return false end
+	local cw, ch = container:GetSize()
+	if type(cw) ~= "number" or type(ch) ~= "number" or MapUtils:IsSecret(cw) or MapUtils:IsSecret(ch) or cw <= 0 or ch <= 0 then return false end
+	local minW, minH = cw * 0.5, ch * 0.5
+	local contScale = container.GetEffectiveScale ~= nil and container:GetEffectiveScale() or 1
+	if type(contScale) ~= "number" or MapUtils:IsSecret(contScale) or contScale <= 0 then contScale = nil end
+	if SmoothZoom.CheckForeignOverlayList(cList, minW, minH, contScale) then return true end
+	if SmoothZoom.CheckForeignOverlayList(fList, minW, minH, contScale) then return true end
+	if SmoothZoom.CheckForeignOverlayList(overlays, minW, minH, contScale) then return true end
+
+	return false
+end
+
+function SmoothZoom.SyncCatcher(container, throttled)
 	if not SmoothZoom.taintFree or container == nil then return end
-	local want = MapUtils:IsOneMap() and not SmoothZoom.IsGamepad() and not SmoothZoom.HasForeignMouseOverlay(container)
+	local want = MapUtils:IsOneMap() and not SmoothZoom.IsGamepad()
+	if want then
+		local now = GetTime()
+		local hasOverlay = SmoothZoom.foreignOverlayActive
+		if not throttled or SmoothZoom.lastForeignOverlayCheck == nil or now - SmoothZoom.lastForeignOverlayCheck >= 0.1 then
+			SmoothZoom.lastForeignOverlayCheck = now
+			hasOverlay = SmoothZoom.HasForeignMouseOverlay(container, not throttled)
+			SmoothZoom.foreignOverlayActive = hasOverlay
+		end
+
+		if hasOverlay then want = false end
+	end
 	local catcher = SmoothZoom.catcher
 	if not want then
 		if catcher ~= nil and catcher:IsShown() then catcher:Hide() end
@@ -4741,7 +4777,7 @@ function SmoothZoom.OnUpdate(container, elapsed)
 	if not MapUtils.combatPinsInstalled then MapUtils:InstallCombatPins() end
 	if not taintFree and not SmoothZoom.clickHandlerInstalled then SmoothZoom.InstallClickHandler() end
 	if taintFree then
-		SmoothZoom.SyncCatcher(container)
+		SmoothZoom.SyncCatcher(container, true)
 		if SmoothZoom.view ~= nil then SmoothZoom.EnforceView(container) end
 	end
 
@@ -5936,6 +5972,8 @@ if frame ~= nil and WheelZoom.container ~= nil then
 		SmoothZoom.rightDown = nil
 		SmoothZoom.minDrag = nil
 		SmoothZoom.scaleAppliedMapID = nil
+		SmoothZoom.lastForeignOverlayCheck = nil
+		SmoothZoom.foreignOverlayActive = nil
 		SmoothZoom.RestoreQuestBlobs(WheelZoom.container)
 		WaypointOverlay.Hide()
 	end)

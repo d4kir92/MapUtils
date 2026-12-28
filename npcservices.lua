@@ -6,6 +6,8 @@ local Services = {
 	version = 0,
 	worldCache = {},
 	minimapCache = {},
+	mapEntriesCache = {},
+	primaryByMask = {},
 	availableBits = nil,
 	localNames = {},
 	missingNames = {},
@@ -568,9 +570,17 @@ function Services.GetCreatureName(npcID, fallback)
 end
 
 function Services.FindPrimaryLeaf(matched)
+	local cached = Services.primaryByMask[matched]
+	if cached ~= nil then return cached or nil end
 	for _, leaf in ipairs(Services.byPriority) do
-		if HasBit(matched, leaf.bit) then return leaf end
+		if HasBit(matched, leaf.bit) then
+			Services.primaryByMask[matched] = leaf
+
+			return leaf
+		end
 	end
+
+	Services.primaryByMask[matched] = false
 
 	return nil
 end
@@ -618,8 +628,24 @@ end
 function Services.BuildEntriesForMap(mapID, activeMask, playerFaction, playerClass, allClasses)
 	local data = MapUtils.NPCSERVICES
 	if type(data) ~= "table" then return nil end
+	if Services.mapEntriesData ~= data or Services.mapEntriesMask ~= activeMask or Services.mapEntriesFaction ~= playerFaction or Services.mapEntriesClass ~= playerClass or Services.mapEntriesAllClasses ~= allClasses then
+		wipe(Services.mapEntriesCache)
+		Services.mapEntriesData = data
+		Services.mapEntriesMask = activeMask
+		Services.mapEntriesFaction = playerFaction
+		Services.mapEntriesClass = playerClass
+		Services.mapEntriesAllClasses = allClasses
+	end
+
+	local cached = Services.mapEntriesCache[mapID]
+	if cached ~= nil then return cached or nil end
 	local rows = data[mapID]
-	if rows == nil or #rows == 0 then return nil end
+	if rows == nil or #rows == 0 then
+		Services.mapEntriesCache[mapID] = false
+
+		return nil
+	end
+
 	local list = nil
 	for _, row in ipairs(rows) do
 		local entry = Services.BuildRowEntry(mapID, row, activeMask, playerFaction, playerClass, allClasses)
@@ -628,6 +654,8 @@ function Services.BuildEntriesForMap(mapID, activeMask, playerFaction, playerCla
 			tinsert(list, entry)
 		end
 	end
+
+	Services.mapEntriesCache[mapID] = list or false
 
 	return list
 end
@@ -752,10 +780,12 @@ function MapUtils:GetNpcServicesMinimapState()
 end
 
 function Services.AppendProjectedSource(items, sourceID, space, hostLeft, hostTop, hostW, hostH, activeMask, playerFaction, playerClass, allClasses)
+	local entries = Services.BuildEntriesForMap(sourceID, activeMask, playerFaction, playerClass, allClasses)
+	if entries == nil then return end
 	local left, right, top, bottom = C_Map.GetMapRectOnMap(sourceID, space)
 	if left == nil or right <= left or bottom <= top then return end
 	local w, h = right - left, bottom - top
-	for _, entry in ipairs(Services.BuildEntriesForMap(sourceID, activeMask, playerFaction, playerClass, allClasses) or {}) do
+	for _, entry in ipairs(entries) do
 		local u = left + entry.x * w
 		local v = top + entry.y * h
 		tinsert(items, {
@@ -778,8 +808,11 @@ function MapUtils:GetNpcServiceWorldItems(mapID)
 	local playerClass = Services.GetPlayerClass()
 	local allClasses = MapUtils:GetConfig(Services.allClassesKey, false) == true
 	local items = {}
-	for _, entry in ipairs(Services.BuildEntriesForMap(mapID, activeMask, playerFaction, playerClass, allClasses) or {}) do
-		tinsert(items, {entry = entry, mapID = mapID, x = entry.x, y = entry.y})
+	local direct = Services.BuildEntriesForMap(mapID, activeMask, playerFaction, playerClass, allClasses)
+	if direct ~= nil then
+		for _, entry in ipairs(direct) do
+			tinsert(items, {entry = entry, mapID = mapID, x = entry.x, y = entry.y})
+		end
 	end
 
 	local oneMap = MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap() and MapUtils.IsZoneDetailMap ~= nil and MapUtils:IsZoneDetailMap(mapID) == true and (MapUtils.IsZoneDetailArtFull == nil or MapUtils:IsZoneDetailArtFull())
@@ -860,6 +893,7 @@ function MapUtils:RefreshNpcServices()
 	Services.version = Services.version + 1
 	wipe(Services.worldCache)
 	wipe(Services.minimapCache)
+	wipe(Services.mapEntriesCache)
 	if MapUtils.RefreshPins ~= nil then MapUtils:RefreshPins() end
 	if MapUtils.RefreshPinToggleIcons ~= nil then MapUtils:RefreshPinToggleIcons() end
 end
