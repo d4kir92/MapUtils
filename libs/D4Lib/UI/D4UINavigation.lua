@@ -415,6 +415,7 @@ function UI.WindowMixin:EnableNavigation()
     toggle:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
     toggle:SetScript("OnClick", function() win:SetNavCollapsed(not win.navCollapsed) end)
     win.navToggle = toggle
+    if win.SkinNavToggle then win:SkinNavToggle(toggle) end
     if win.scrollBox and win.scrollBox.RegisterCallback and BaseScrollBoxEvents and BaseScrollBoxEvents.OnScroll then
         win.scrollBox:RegisterCallback(BaseScrollBoxEvents.OnScroll, function() win:UpdateNavSelection() end, nav)
     elseif win.scroll then

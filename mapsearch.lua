@@ -666,8 +666,16 @@ local function PositionDropdown()
 	if dd == nil or bar == nil then return end
 	dd:ClearAllPoints()
 	local bottom = bar:GetBottom() or 400
-	if bottom < 260 then
+	local up = bottom < 260
+	local mapRight = (map.GetRight ~= nil and map:GetRight()) or (UIParent ~= nil and UIParent.GetWidth ~= nil and UIParent:GetWidth()) or 1000
+	local barLeft = (bar.GetLeft ~= nil and bar:GetLeft()) or 0
+	local alignRight = (barLeft + DROP_WIDTH) > (mapRight - 8)
+	if up and alignRight then
+		dd:SetPoint("BOTTOMRIGHT", bar, "TOPRIGHT", 0, 3)
+	elseif up then
 		dd:SetPoint("BOTTOMLEFT", bar, "TOPLEFT", 0, 3)
+	elseif alignRight then
+		dd:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -3)
 	else
 		dd:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -3)
 	end
@@ -700,6 +708,24 @@ local function CloseDropdown(dropFocus)
 	end
 end
 
+local function ClearSearchInput()
+	if Search.debounceTimer ~= nil and Search.debounceTimer.Cancel ~= nil then
+		Search.debounceTimer:Cancel()
+		Search.debounceTimer = nil
+	end
+
+	Search.query = ""
+	Search.scrollOffset = 0
+	Search.selectedIdx = 1
+	wipe(Search.results)
+	if Search.editbox ~= nil then
+		Search.editbox:SetText("")
+		if Search.editbox.hint ~= nil then Search.editbox.hint:Show() end
+	end
+
+	if Search.clearBtn ~= nil then Search.clearBtn:Hide() end
+end
+
 local function ActivateResult(item, skipWaypoint)
 	if item == nil or item.mapID == nil then return end
 	if MapUtils.SetWorldMapID ~= nil then MapUtils:SetWorldMapID(item.mapID) end
@@ -711,6 +737,7 @@ local function ActivateResult(item, skipWaypoint)
 		end
 	end
 
+	ClearSearchInput()
 	CloseDropdown(true)
 end
 
@@ -998,9 +1025,7 @@ function Search.Create()
 	Search.editbox = eb
 
 	clearBtn:SetScript("OnClick", function()
-		eb:SetText("")
-		Search.query = ""
-		wipe(Search.results)
+		ClearSearchInput()
 		RenderResults()
 		CloseDropdown(true)
 	end)
@@ -1051,8 +1076,8 @@ function Search.Create()
 		key = "SEARCHWIDGET",
 		title = "LID_SEARCHWIDGET",
 		frame = frame,
-		defaultPoint = {"TOPLEFT", 14, -14},
-		defaultAlign = "LEFT",
+		defaultPoint = {"TOPRIGHT", -50, -14},
+		defaultAlign = "RIGHT",
 		options = {
 			scale = true,
 		},

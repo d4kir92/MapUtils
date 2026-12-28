@@ -1197,6 +1197,7 @@ function MapUtils:InitSetting()
 		importBtn:SetPoint("RIGHT", maset.header, "RIGHT", -2, 1)
 		importBtn:SetText(MapUtils:Trans("LID_IMPORTEXPORT"))
 		importBtn:SetScript("OnClick", function() MapUtils:ToggleImportExport() end)
+		if maset.SkinButton then maset:SkinButton(importBtn) end
 	end
 
 	local wheelZoomAvailable = MapUtils.IsWorldMapWheelZoomAvailable and MapUtils:IsWorldMapWheelZoomAvailable()

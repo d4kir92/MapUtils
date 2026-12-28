@@ -124,7 +124,25 @@ local function FindSteppers(control)
     return dec or found[1], inc or found[2]
 end
 
-local function CreateStepper(holder, name, tab, choices, width, Pick)
+local function StyleListItem(label, selected, hasPreview, p)
+    if selected then
+        if hasPreview or p.native then
+            label:SetTextColor(1, 0.82, 0)
+        else
+            label:SetTextColor(unpack(p.accent))
+        end
+
+        return
+    end
+
+    if hasPreview or p.native then
+        label:SetTextColor(1, 1, 1)
+    else
+        label:SetTextColor(unpack(p.text))
+    end
+end
+
+local function CreateStepper(win, holder, name, tab, choices, width, Pick)
     local control = CreateFrame("Frame", name .. "Control", holder, "SettingsDropdownWithButtonsTemplate")
     control:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
     control:SetWidth(width + STEPPERPAD)
@@ -135,6 +153,7 @@ local function CreateStepper(holder, name, tab, choices, width, Pick)
     local buttonPreview = nil
     if hasPreview and control.Dropdown then
         buttonPreview = control.Dropdown:CreateTexture(nil, "BORDER")
+        buttonPreview.d4KeepTexture = true
         buttonPreview:SetPoint("TOPLEFT", control.Dropdown, "TOPLEFT", 4, -4)
         buttonPreview:SetPoint("BOTTOMRIGHT", control.Dropdown, "BOTTOMRIGHT", -24, 4)
         StylePreviewFont(control.Dropdown.Text)
@@ -229,7 +248,7 @@ local function CreateStepper(holder, name, tab, choices, width, Pick)
                 if not UseCustomPopup() then return end
                 if button ~= nil and button ~= "LeftButton" then return end
                 if fallbackList == nil then
-                    local list, content, itemWidth = CreateList(name .. "GP", sel, width, #choices, tab.maxVisible or MAXVISIBLE)
+                    local list, content, itemWidth = CreateList(win, name .. "GP", sel, width, #choices, tab.maxVisible or MAXVISIBLE)
                     fallbackList = list
                     fallbackItems = {}
                     for i, choice in ipairs(choices) do
@@ -265,13 +284,11 @@ local function CreateStepper(holder, name, tab, choices, width, Pick)
                 local wasShown = fallbackList:IsShown()
                 UI:CloseDropdowns()
                 if not wasShown then
+                    local p = UI:GetPalette(win)
+                    if fallbackList.ApplyTheme then fallbackList:ApplyTheme(p) end
                     for i, item in ipairs(fallbackItems) do
                         item.Label:SetText(UI:Text(choices[i].label))
-                        if i == index then
-                            item.Label:SetTextColor(1, 0.82, 0)
-                        else
-                            item.Label:SetTextColor(1, 1, 1)
-                        end
+                        StyleListItem(item.Label, i == index, hasPreview, p)
                     end
 
                     UI:OpenDropdown(fallbackList, sel)
@@ -285,6 +302,8 @@ local function CreateStepper(holder, name, tab, choices, width, Pick)
             end
         )
     end
+
+    if win.SkinDropdown then win:SkinDropdown(control, dec, inc) end
 
     local function SetIndex(newIndex)
         index = newIndex
@@ -305,7 +324,7 @@ local function CreateStepper(holder, name, tab, choices, width, Pick)
     return control, SetIndex, SetEnabled
 end
 
-CreateList = function(name, button, width, count, maxVisible)
+CreateList = function(win, name, button, width, count, maxVisible)
     local visible = math.min(count, maxVisible)
     local list = CreateFrame("Frame", name .. "List", UIParent)
     list:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
@@ -316,7 +335,38 @@ CreateList = function(name, button, width, count, maxVisible)
     list:Hide()
     local bg = list:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(list)
-    UI:SetSolidColor(bg, 0.05, 0.05, 0.05, 0.95)
+    local function Edge(p1, p2, w, h)
+        local t = list:CreateTexture(nil, "BORDER")
+        t:SetPoint(p1, list, p1, 0, 0)
+        t:SetPoint(p2, list, p2, 0, 0)
+        if w then t:SetWidth(w) end
+        if h then t:SetHeight(h) end
+
+        return t
+    end
+
+    list.bg = bg
+    list.edges = {
+        Edge("TOPLEFT", "TOPRIGHT", nil, 1),
+        Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1),
+        Edge("TOPLEFT", "BOTTOMLEFT", 1, nil),
+        Edge("TOPRIGHT", "BOTTOMRIGHT", 1, nil),
+    }
+    function list:ApplyTheme(p)
+        p = p or UI:GetPalette(win)
+        if p.native then
+            UI:SetSolidColor(self.bg, 0.05, 0.05, 0.05, 0.95)
+        else
+            UI:SetSolidColor(self.bg, unpack(p.cardBg or p.windowBg))
+        end
+
+        local bc = p.cardBorder or p.windowBorder
+        for _, e in ipairs(self.edges) do
+            UI:SetSolidColor(e, unpack(bc))
+        end
+    end
+
+    list:ApplyTheme(UI:GetPalette(win))
     if count <= visible then
         local content = CreateFrame("Frame", name .. "Content", list)
         content:SetPoint("TOPLEFT", list, "TOPLEFT", 2, -2)
@@ -334,6 +384,10 @@ CreateList = function(name, button, width, count, maxVisible)
     local content = CreateFrame("Frame", name .. "Content", scroll)
     content:SetSize(itemWidth, count * ITEM)
     scroll:SetScrollChild(content)
+    if win.SkinScrollBar then
+        local bar = scroll.ScrollBar or _G[name .. "ScrollScrollBar"]
+        if bar then win:SkinScrollBar(bar) end
+    end
     if template == nil then
         scroll:EnableMouseWheel(true)
         scroll:SetScript(
@@ -349,7 +403,7 @@ CreateList = function(name, button, width, count, maxVisible)
     return list, content, itemWidth
 end
 
-local function CreateFallback(holder, name, tab, choices, width, Pick)
+local function CreateFallback(win, holder, name, tab, choices, width, Pick)
     local hasPreview = HasChoicePreview(choices)
     local selectedIndex = 1
     local button = D4:CreateButton(name .. "Button", holder)
@@ -358,12 +412,14 @@ local function CreateFallback(holder, name, tab, choices, width, Pick)
     local buttonPreview = nil
     if hasPreview then
         buttonPreview = button:CreateTexture(nil, "ARTWORK")
+        buttonPreview.d4KeepTexture = true
         buttonPreview:SetPoint("TOPLEFT", button, "TOPLEFT", 4, -4)
         buttonPreview:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -4, 4)
         StylePreviewFont(button.GetFontString and button:GetFontString())
     end
 
-    local list, content, itemWidth = CreateList(name, button, width, #choices, tab.maxVisible or MAXVISIBLE)
+    if win.SkinDropdown then win:SkinDropdown(button) end
+    local list, content, itemWidth = CreateList(win, name, button, width, #choices, tab.maxVisible or MAXVISIBLE)
     local items = {}
     for index, choice in ipairs(choices) do
         local item = CreateFrame("Button", name .. "Item" .. index, content)
@@ -400,15 +456,11 @@ local function CreateFallback(holder, name, tab, choices, width, Pick)
             local wasShown = list:IsShown()
             UI:CloseDropdowns()
             if not wasShown then
+                local p = UI:GetPalette(win)
+                if list.ApplyTheme then list:ApplyTheme(p) end
                 for index, item in ipairs(items) do
                     item.Label:SetText(UI:Text(choices[index].label))
-                    if hasPreview then
-                        if index == selectedIndex then
-                            item.Label:SetTextColor(1, 0.82, 0)
-                        else
-                            item.Label:SetTextColor(1, 1, 1)
-                        end
-                    end
+                    StyleListItem(item.Label, index == selectedIndex, hasPreview, p)
                 end
 
                 UI:OpenDropdown(list, button)
@@ -460,11 +512,11 @@ function UI.WindowMixin:AddDropdown(tab)
     local anchor = nil
     local height = UI.ROW
     if not D4:IsGamepadUI() and D4:CheckTemplates("SettingsDropdownWithButtonsTemplate") then
-        anchor, SetIndex, SetControlEnabled = CreateStepper(holder, name, tab, choices, width, Pick)
+        anchor, SetIndex, SetControlEnabled = CreateStepper(win, holder, name, tab, choices, width, Pick)
         height = anchor:GetHeight()
         if height == nil or height <= 0 then height = STEPPERHEIGHT end
     else
-        anchor, SetIndex, SetControlEnabled = CreateFallback(holder, name, tab, choices, width, Pick)
+        anchor, SetIndex, SetControlEnabled = CreateFallback(win, holder, name, tab, choices, width, Pick)
     end
 
     holder:SetHeight(height)

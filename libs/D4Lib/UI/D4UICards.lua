@@ -359,6 +359,7 @@ function UI.WindowMixin:AddActionRow(tab)
         btn.spec = spec
         btn:SetText(UI:Text(spec.label))
         btn:SetWidth(spec.width or math.max(130, (btn:GetTextWidth() or 100) + 26))
+        if win.SkinButton then win:SkinButton(btn) end
         btn:SetScript("OnClick", function(sel) if spec.func then spec.func(sel) end end)
         if spec.tooltip then
             btn:HookScript(
@@ -552,6 +553,7 @@ function UI.WindowMixin:AddModuleGrid(tab)
                     win:SyncModuleToggle(mod.pageKey or mod.key, val)
                 end
             )
+            if win.SkinCheckButton then win:SkinCheckButton(check) end
             card.check = check
         end
 
@@ -882,6 +884,7 @@ local function CreateExtraRow(parent, win, extra, refreshAll)
                 refreshAll()
             end
         )
+        if win.SkinCheckButton then win:SkinCheckButton(cb) end
         row.cb = cb
         row.lbl = lbl
         function row:Refresh()
@@ -1073,7 +1076,7 @@ function UI.WindowMixin:AddIconMatrix(tab)
         UI:SetSolidColor(head.bg, 0.1, 0.14, 0.21, 0.96)
         local headHl = head:CreateTexture(nil, "HIGHLIGHT")
         headHl:SetAllPoints(head)
-        UI:SetSolidColor(headHl, 0.35, 0.72, 1, 0.08)
+        head.hl = headHl
 
         head.chev = head:CreateTexture(nil, "OVERLAY")
         head.chev:SetSize(14, 14)
@@ -1082,6 +1085,7 @@ function UI.WindowMixin:AddIconMatrix(tab)
         head.check = D4:CreateCheckButton(UI:NextName(win, "MatGrpCB"), head)
         head.check:SetSize(20, 20)
         head.check:SetPoint("LEFT", head.chev, "RIGHT", 4, 0)
+        if win.SkinCheckButton then win:SkinCheckButton(head.check) end
         head.check:SetScript(
             "OnClick",
             function()
@@ -1361,6 +1365,7 @@ function UI.WindowMixin:AddIconMatrix(tab)
                             RefreshAll()
                         end
                     )
+                    if win.SkinCheckButton then win:SkinCheckButton(cb) end
 
                     return cb
                 end
@@ -1455,6 +1460,7 @@ function UI.WindowMixin:AddIconMatrix(tab)
             UI:SetSolidColor(gCard.bg, unpack(p.cardBg))
             gCard.border:SetColor(unpack(p.cardBorder))
             UI:SetSolidColor(gCard.head.bg, unpack(p.cardHead))
+            if gCard.head.hl then UI:SetSolidColor(gCard.head.hl, unpack(p.rowHover)) end
             gCard.head.title:SetTextColor(unpack(p.textActive))
             gCard.head.count:SetTextColor(unpack(p.accent))
             if gCard.head.actionBtn then gCard.head.actionBtn:ApplyTheme(p) end
@@ -1491,11 +1497,16 @@ function UI.WindowMixin:AddIconMatrix(tab)
         if summaryText and tab.summaryFunc then summaryText:SetText(tab.summaryFunc()) end
         for _, gCard in ipairs(self.groups) do
             local state, active, total = gCard:GetGroupState()
+            gCard.head.check.d4Partial = state == "some"
             gCard.head.check:SetChecked(state ~= "none")
-            local ct = gCard.head.check.GetCheckedTexture and gCard.head.check:GetCheckedTexture()
-            if ct then
-                ct:SetDesaturated(state == "some")
-                ct:SetAlpha(state == "some" and 0.55 or 1)
+            if p.native then
+                local ct = gCard.head.check.GetCheckedTexture and gCard.head.check:GetCheckedTexture()
+                if ct then
+                    ct:SetDesaturated(state == "some")
+                    ct:SetAlpha(state == "some" and 0.55 or 1)
+                end
+            elseif gCard.head.check.d4RefreshSkin then
+                gCard.head.check.d4RefreshSkin()
             end
 
             if total ~= nil and total > 0 then

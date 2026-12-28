@@ -33,6 +33,7 @@ function UI.WindowMixin:AddCategory(tab)
         back:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up")
         back:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Down")
         back:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        if win.SkinButton then win:SkinButton(back, "<") end
         header.BackButton = back
         header.Label:SetPoint("LEFT", back, "RIGHT", 4, 0)
     elseif isPageHeader then
@@ -111,6 +112,7 @@ function UI.WindowMixin:AddCategory(tab)
         check:SetPoint("TOPRIGHT", header, "TOPRIGHT", -2, -2)
         check:SetChecked(element.moduleEnabled)
         if tab.toggle.disabled then check:Disable() end
+        if win.SkinCheckButton then win:SkinCheckButton(check) end
         check:SetScript(
             "OnClick",
             function(sel)

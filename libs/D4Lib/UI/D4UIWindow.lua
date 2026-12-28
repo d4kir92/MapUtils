@@ -801,6 +801,16 @@ function D4:CreateUIWindow(tab)
     local escClose = tab.escClose
     if escClose == nil then escClose = tab.onClose == nil end
     if escClose and not D4:IsGamepadUI() and UISpecialFrames and not tContains(UISpecialFrames, name) then tinsert(UISpecialFrames, name) end
+    if win.CloseButton then
+        win:SkinCloseButton(win.CloseButton)
+    end
+
+    if win.scrollBar then
+        win:SkinScrollBar(win.scrollBar)
+    elseif win.scroll and _G[name .. "ScrollScrollBar"] then
+        win:SkinScrollBar(_G[name .. "ScrollScrollBar"])
+    end
+
     win:Hide()
     if win.design ~= "forever" then win:ApplyDesign() end
     if D4.MaybeRegisterBlizzOptions then D4:MaybeRegisterBlizzOptions(win, tab) end
