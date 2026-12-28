@@ -1172,8 +1172,8 @@ MapUtils.NPCSERVICES = {
 		{15315, "Mylini Frostmoon", "Weapon Merchant", 624258, "A", 5},
 		{5501, "Kaerbrus", "Hunter Trainer", 619236, "A", 1024, "HUNTER"},
 		{9465, "Golhine the Hooded", "Druid Trainer", 619245, "A", 1024, "DRUID"},
-		{259585, "Master Mycologist Shurome", "Emerald Circle", 515820, nil, 1024, "DRUID"},
 		{543, "Nalesette Wildbringer", "Pet Trainer", 622244, "A", 2048},
+		{259585, "Master Mycologist Shurome", "Emerald Circle", 515820, nil, 16384},
 	},
 	[1449] = {
 		{12959, "Nergal", "General Goods Vendor", 433077, nil, 3, nil, 105},
@@ -1977,7 +1977,7 @@ MapUtils.NPCSERVICES = {
 		{0, nil, nil, 692475, nil, 32},
 		{0, nil, nil, 709498, nil, 32},
 		{43408, "Aili Greenwillow", "Stable Master", 706499, nil, 128},
-		{249235, "Kaylaena Springwhisper", "Cenarion Circle", 601612, nil, 1024, "DRUID"},
+		{249235, "Kaylaena Springwhisper", "Cenarion Circle", 601612, nil, 131072},
 	},
 	[2521] = {
 		{254151, "Vayn Moongaze", nil, 638360, nil, 1},
