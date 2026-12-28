@@ -6,7 +6,7 @@ local MM_VERSION = 2
 local mmRegistry = _G["D4MinimapRegistry"]
 if type(mmRegistry) ~= "table" then
     mmRegistry = {
-        version = MM_VERSION,
+        version = 0,
         pos = {},
         buttons = {},
         isMouseDown = {},
@@ -38,6 +38,7 @@ if type(mmRegistry) ~= "table" then
     _G["D4MinimapRegistry"] = mmRegistry
 end
 
+mmRegistry.pos = mmRegistry.pos or {}
 mmRegistry.buttons = mmRegistry.buttons or {}
 mmRegistry.isMouseDown = mmRegistry.isMouseDown or {}
 mmRegistry.hoverButtons = mmRegistry.hoverButtons or {}
@@ -76,7 +77,7 @@ local BTNPREFIX = "MinimapButton_D4Lib_LibDBIcon_"
 local ALWAYSSHOWKEY = "D4MMBTNALWAYSSHOW"
 
 local function AddRegisteredButton(list, seen, child, skip)
-    if child == nil or child == skip or seen[child] then return end
+    if type(child) ~= "table" or child == skip or seen[child] then return end
     if child.IsForbidden ~= nil and child:IsForbidden() then return end
     if D4:GetParent(child) ~= Minimap then return end
     local nam = D4:GetName(child)
@@ -848,9 +849,8 @@ if mmRegistry.bagEvents == nil then
     bagEvents:RegisterEvent("PLAYER_ENTERING_WORLD")
 end
 
-if (mmRegistry.version or 0) < MM_VERSION or mmRegistry.bagEventsHooked ~= true then
+if (mmRegistry.version or 0) < MM_VERSION then
     mmRegistry.version = MM_VERSION
-    mmRegistry.bagEventsHooked = true
     mmRegistry.bagEvents:SetScript("OnEvent", function(sel, event)
         sel:UnregisterEvent(event)
         local movedAny = false
