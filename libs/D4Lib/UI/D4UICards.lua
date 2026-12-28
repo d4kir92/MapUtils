@@ -905,6 +905,29 @@ local function CreateCompactSizeBar(parent, cfg, onChange, win)
     return bar
 end
 
+local function ApplyNavButtonTheme(btn, p)
+    if btn == nil then return end
+    if p.native ~= true and UI.MEDIA ~= nil then
+        btn.tex:SetSize(14, 14)
+        btn.tex:SetTexture(UI.MEDIA .. "chevron")
+        pcall(btn.tex.SetRotation, btn.tex, math.pi / 2)
+        local nc = btn.hovered and p.accent or p.muted
+        btn.tex:SetVertexColor(nc[1], nc[2], nc[3], 1)
+
+        return
+    end
+
+    btn.tex:SetSize(16, 16)
+    if HasAtlas(NAV_ATLAS) and btn.tex.SetAtlas then
+        btn.tex:SetAtlas(NAV_ATLAS)
+    else
+        btn.tex:SetTexture(NAV_TEX)
+    end
+
+    pcall(btn.tex.SetRotation, btn.tex, 0)
+    btn.tex:SetVertexColor(1, 1, 1, 1)
+end
+
 local function CreateExtraRow(parent, win, extra, refreshAll, rightOff)
     local row = CreateFrame("Frame", nil, parent)
     row:SetHeight(MATRIX_EXTRA_H)
@@ -1606,34 +1629,8 @@ function UI.WindowMixin:AddIconMatrix(tab)
                 if rf.hl then UI:SetSolidColor(rf.hl, unpack(p.rowHover)) end
                 rf.title:SetTextColor(unpack(enabled and p.text or p.disabled))
                 if rf.sizeBar then rf.sizeBar:ApplyTheme(p) end
-                if rf.cfgBtn then
-                    if rWrap.expanded then
-                        rf.cfgBtn.tex:SetVertexColor(unpack(p.accent))
-                    else
-                        rf.cfgBtn.tex:SetVertexColor(1, 1, 1, 1)
-                    end
-                end
-
-                if rf.navBtn then
-                    if p.native ~= true and UI.MEDIA ~= nil then
-                        rf.navBtn.tex:SetSize(14, 14)
-                        rf.navBtn.tex:SetTexture(UI.MEDIA .. "chevron")
-                        pcall(rf.navBtn.tex.SetRotation, rf.navBtn.tex, math.pi / 2)
-                        local nc = rf.navBtn.hovered and p.accent or p.muted
-                        rf.navBtn.tex:SetVertexColor(nc[1], nc[2], nc[3], 1)
-                    else
-                        rf.navBtn.tex:SetSize(16, 16)
-                        if HasAtlas(NAV_ATLAS) and rf.navBtn.tex.SetAtlas then
-                            rf.navBtn.tex:SetAtlas(NAV_ATLAS)
-                        else
-                            rf.navBtn.tex:SetTexture(NAV_TEX)
-                        end
-
-                        pcall(rf.navBtn.tex.SetRotation, rf.navBtn.tex, 0)
-                        rf.navBtn.tex:SetVertexColor(1, 1, 1, 1)
-                    end
-                end
-
+                if rf.cfgBtn then rf.cfgBtn.tex:SetVertexColor(unpack(rWrap.expanded and p.accent or {1, 1, 1, 1})) end
+                ApplyNavButtonTheme(rf.navBtn, p)
                 if rWrap.drawer then
                     UI:SetSolidColor(rWrap.drawer.bg, unpack(p.drawerBg))
                     if rWrap.drawer.bar then UI:SetSolidColor(rWrap.drawer.bar, unpack(p.accent)) end
