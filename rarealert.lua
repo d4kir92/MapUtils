@@ -91,6 +91,8 @@ function MapUtils:SetDesign(value, fromShared)
 	MAUTTAB = MAUTTAB or {}
 	MapUtils:SV(MAUTTAB, "DESIGN", value)
 	RareAlert:ApplyDesign()
+	if MapUtils.SetUIDesign ~= nil then MapUtils:SetUIDesign(value) end
+	if MapUtils.MapSearch ~= nil and MapUtils.MapSearch.ApplyDesign ~= nil then MapUtils.MapSearch.ApplyDesign() end
 	if MapUtils.CommDebug ~= nil and MapUtils.CommDebug.OnDesignChanged ~= nil then MapUtils.CommDebug:OnDesignChanged() end
 	if not fromShared and MapUtils.SetSharedSetting ~= nil then MapUtils:SetSharedSetting("DESIGN", value) end
 	if MapUtils.SyncDesignControl ~= nil then MapUtils:SyncDesignControl(value) end

@@ -6,6 +6,161 @@ UI.SPACING = 5
 UI.ROW = 24
 UI.INDENT = 16
 UI.WindowMixin = {}
+UI.windows = setmetatable({}, {__mode = "k"})
+UI.PALETTES = {
+    ["forever"] = {
+        native = true,
+        light = false,
+        windowBg = {0.06, 0.05, 0.04, 0.96},
+        titleBg = {0.11, 0.09, 0.06, 0.98},
+        windowBorder = {0.45, 0.36, 0.22, 0.9},
+        navBg = {0.05, 0.04, 0.03, 0.45},
+        accent = {0.92, 0.75, 0.28, 1},
+        accentSoft = {0.85, 0.68, 0.22, 0.2},
+        cardBg = {0.07, 0.06, 0.05, 0.8},
+        cardBgOff = {0.05, 0.045, 0.04, 0.68},
+        cardSelected = {0.22, 0.18, 0.06, 0.85},
+        cardHead = {0.13, 0.1, 0.07, 0.92},
+        cardSubHead = {0.09, 0.075, 0.055, 0.9},
+        cardBorder = {0.44, 0.36, 0.22, 0.78},
+        cardBorderOff = {0.26, 0.23, 0.18, 0.7},
+        rowEven = {0.1, 0.085, 0.065, 0.45},
+        rowOdd = {0.055, 0.045, 0.035, 0.35},
+        rowHover = {1, 0.82, 0.3, 0.12},
+        drawerBg = {0.045, 0.038, 0.03, 0.92},
+        pillBg = {0.16, 0.125, 0.08, 0.94},
+        pillBorder = {0.5, 0.4, 0.24, 0.85},
+        pillText = {0.96, 0.9, 0.74},
+        trackBg = {0.18, 0.14, 0.1, 1},
+        trackFill = {0.86, 0.68, 0.24, 0.92},
+        thumb = {0.96, 0.86, 0.56, 1},
+        sectionText = {0.72, 0.62, 0.44},
+        sectionLine = {0.55, 0.44, 0.24, 0.35},
+        navLine = {1, 0.82, 0, 0.35},
+        text = {0.95, 0.92, 0.85},
+        textActive = {1, 0.86, 0.36},
+        muted = {0.7, 0.65, 0.54},
+        disabled = {0.5, 0.47, 0.42},
+    },
+    ["modern"] = {
+        native = false,
+        light = false,
+        windowBg = {0.067, 0.071, 0.082, 0.98},
+        titleBg = {0.094, 0.098, 0.114, 1},
+        windowBorder = {0.22, 0.25, 0.31, 1},
+        navBg = {0.055, 0.06, 0.072, 0.96},
+        accent = {0.36, 0.78, 0.98, 1},
+        accentSoft = {0.24, 0.56, 0.92, 0.22},
+        cardBg = {0.085, 0.095, 0.125, 0.92},
+        cardBgOff = {0.06, 0.065, 0.085, 0.78},
+        cardSelected = {0.11, 0.22, 0.32, 0.9},
+        cardHead = {0.11, 0.14, 0.2, 0.96},
+        cardSubHead = {0.09, 0.11, 0.16, 0.95},
+        cardBorder = {0.22, 0.28, 0.38, 0.85},
+        cardBorderOff = {0.16, 0.19, 0.25, 0.75},
+        rowEven = {0.095, 0.11, 0.145, 0.65},
+        rowOdd = {0.068, 0.078, 0.105, 0.5},
+        rowHover = {0.32, 0.68, 1, 0.14},
+        drawerBg = {0.05, 0.06, 0.09, 0.95},
+        pillBg = {0.12, 0.15, 0.21, 0.96},
+        pillBorder = {0.28, 0.36, 0.5, 0.88},
+        pillText = {0.9, 0.94, 1},
+        trackBg = {0.16, 0.19, 0.26, 1},
+        trackFill = {0.34, 0.72, 0.98, 0.92},
+        thumb = {0.88, 0.94, 1, 1},
+        sectionText = {0.56, 0.68, 0.82},
+        sectionLine = {0.42, 0.54, 0.7, 0.28},
+        navLine = {0.24, 0.3, 0.4, 0.8},
+        text = {0.93, 0.94, 0.96},
+        textActive = {0.95, 0.98, 1},
+        muted = {0.6, 0.66, 0.76},
+        disabled = {0.48, 0.52, 0.58},
+    },
+    ["materialdark"] = {
+        native = false,
+        light = false,
+        windowBg = {0.078, 0.071, 0.094, 0.98},
+        titleBg = {0.114, 0.106, 0.125, 1},
+        windowBorder = {0.286, 0.271, 0.31, 1},
+        navBg = {0.095, 0.088, 0.108, 0.97},
+        accent = {0.816, 0.737, 1, 1},
+        accentSoft = {0.31, 0.216, 0.545, 0.42},
+        cardBg = {0.114, 0.106, 0.125, 0.95},
+        cardBgOff = {0.085, 0.08, 0.096, 0.8},
+        cardSelected = {0.24, 0.18, 0.38, 0.92},
+        cardHead = {0.169, 0.161, 0.188, 0.98},
+        cardSubHead = {0.135, 0.128, 0.15, 0.96},
+        cardBorder = {0.286, 0.271, 0.31, 0.9},
+        cardBorderOff = {0.2, 0.19, 0.22, 0.75},
+        rowEven = {0.14, 0.132, 0.156, 0.75},
+        rowOdd = {0.105, 0.098, 0.118, 0.6},
+        rowHover = {0.9, 0.88, 0.92, 0.09},
+        drawerBg = {0.09, 0.084, 0.102, 0.96},
+        pillBg = {0.18, 0.17, 0.21, 0.96},
+        pillBorder = {0.36, 0.33, 0.42, 0.9},
+        pillText = {0.9, 0.88, 0.92},
+        trackBg = {0.22, 0.21, 0.25, 1},
+        trackFill = {0.816, 0.737, 1, 0.92},
+        thumb = {0.94, 0.9, 1, 1},
+        sectionText = {0.68, 0.65, 0.74},
+        sectionLine = {0.42, 0.39, 0.48, 0.35},
+        navLine = {0.286, 0.271, 0.31, 0.85},
+        text = {0.902, 0.878, 0.914},
+        textActive = {0.96, 0.94, 1},
+        muted = {0.62, 0.6, 0.66},
+        disabled = {0.46, 0.44, 0.48},
+    },
+    ["materiallight"] = {
+        native = false,
+        light = true,
+        windowBg = {0.95, 0.93, 0.97, 0.98},
+        titleBg = {0.91, 0.88, 0.94, 1},
+        windowBorder = {0.72, 0.68, 0.76, 1},
+        navBg = {0.92, 0.9, 0.95, 0.98},
+        accent = {0.404, 0.314, 0.643, 1},
+        accentSoft = {0.404, 0.314, 0.643, 0.18},
+        cardBg = {0.985, 0.975, 0.995, 0.98},
+        cardBgOff = {0.94, 0.925, 0.96, 0.92},
+        cardSelected = {0.88, 0.83, 0.95, 0.96},
+        cardHead = {0.915, 0.89, 0.945, 0.98},
+        cardSubHead = {0.945, 0.93, 0.965, 0.98},
+        cardBorder = {0.76, 0.73, 0.8, 0.95},
+        cardBorderOff = {0.82, 0.79, 0.85, 0.85},
+        rowEven = {0.955, 0.94, 0.97, 0.9},
+        rowOdd = {0.985, 0.978, 0.995, 0.9},
+        rowHover = {0.114, 0.106, 0.125, 0.08},
+        drawerBg = {0.93, 0.915, 0.955, 0.98},
+        pillBg = {0.9, 0.87, 0.94, 0.98},
+        pillBorder = {0.66, 0.62, 0.74, 0.95},
+        pillText = {0.12, 0.11, 0.15},
+        trackBg = {0.82, 0.79, 0.86, 1},
+        trackFill = {0.404, 0.314, 0.643, 0.92},
+        thumb = {0.32, 0.24, 0.54, 1},
+        sectionText = {0.42, 0.38, 0.48},
+        sectionLine = {0.7, 0.66, 0.76, 0.65},
+        navLine = {0.76, 0.73, 0.8, 0.9},
+        text = {0.114, 0.106, 0.125},
+        textActive = {0.24, 0.16, 0.46},
+        muted = {0.42, 0.39, 0.46},
+        disabled = {0.58, 0.56, 0.62},
+    },
+}
+
+function UI:GetPalette(win)
+    local key = type(win) == "table" and win.design or (type(win) == "string" and win or "forever")
+
+    return UI.PALETTES[key] or UI.PALETTES.forever
+end
+
+function D4:GetUIPalette(design)
+    return UI:GetPalette(design)
+end
+
+function D4:SetUIDesign(design)
+    for win in pairs(UI.windows) do
+        if win.SetDesign then win:SetDesign(design) end
+    end
+end
 local NEW_DAYS = 5
 local NEW_SECONDS = NEW_DAYS * 24 * 60 * 60
 
@@ -321,10 +476,41 @@ function UI.WindowMixin:UpdateDependencies()
     end
 end
 
+function UI.WindowMixin:RefreshIconMatrices()
+    for _, matrix in ipairs(self.iconMatrices or {}) do
+        if matrix.Refresh then matrix:Refresh() end
+    end
+end
+
+function UI.WindowMixin:ApplyThemeToElements()
+    local p = UI:GetPalette(self)
+    for _, element in ipairs(self.elements or {}) do
+        local f = element.frame
+        if f ~= nil then
+            if f.ApplyTheme ~= nil then
+                f:ApplyTheme(p)
+            elseif element.isCategory then
+                if f.Label then f.Label:SetTextColor(unpack(p.textActive)) end
+                if f.Desc then f.Desc:SetTextColor(unpack(p.muted)) end
+                if f.Line then UI:SetSolidColor(f.Line, unpack(p.navLine)) end
+            else
+                if f.Label then f.Label:SetTextColor(unpack(p.text)) end
+                if f.Low then f.Low:SetTextColor(unpack(p.muted)) end
+                if f.High then f.High:SetTextColor(unpack(p.muted)) end
+                if f.Text then f.Text:SetTextColor(unpack(p.text)) end
+            end
+        end
+    end
+
+    if self.RefreshNav then self:RefreshNav() end
+end
+
 function UI.WindowMixin:RefreshModuleGrids()
     for _, grid in ipairs(self.moduleGrids or {}) do
         if grid.Refresh then grid:Refresh() end
     end
+
+    self:RefreshIconMatrices()
 end
 
 function UI.WindowMixin:SyncModuleToggle(key, enabled)
@@ -486,9 +672,11 @@ function UI.WindowMixin:Filter(text)
     text = string.lower(strtrim(text or ""))
     self.searching = text ~= ""
     for _, element in ipairs(self.elements) do
+        if element.frame and element.frame.OnFilter ~= nil then element.frame:OnFilter(text) end
         if element.filter and self.searching then
             element.selfMatch = string.find(element.label, text, 1, true) ~= nil
             if not element.selfMatch and element.keywords ~= "" then element.selfMatch = string.find(element.keywords, text, 1, true) ~= nil end
+            if not element.selfMatch and element.frame and element.frame.HasFilterMatch ~= nil then element.selfMatch = element.frame:HasFilterMatch() == true end
         else
             element.selfMatch = true
         end

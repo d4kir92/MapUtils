@@ -91,6 +91,7 @@ instanceminimap.lua
 mapframe.lua
 editmode.lua
 widgets.lua
+mapsearch.lua
 mapmenu.lua
 simpleframe.lua
 coords.lua

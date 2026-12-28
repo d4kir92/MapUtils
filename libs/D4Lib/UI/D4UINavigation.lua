@@ -2,13 +2,42 @@ local _, D4 = ...
 local UI = D4.UI
 local NAV_WIDTH = 150
 local NAV_ROW = 20
+local NAV_ROW_ICON = 23
+local NAV_SECTION_ROW = 19
 local NAV_KEY = "D4UI_NAVIGATION"
 local ICON_OPEN = "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up"
 local ICON_CLOSED = "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up"
 
+local function ApplyNavIcon(tex, spec)
+    if tex == nil or spec == nil then return false end
+    if type(spec) == "table" then
+        if spec.atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(spec.atlas) and tex.SetAtlas then
+            tex:SetAtlas(spec.atlas, false)
+
+            return true
+        end
+
+        spec = spec.fallback or spec.file or spec.texture or spec.icon
+    end
+
+    if type(spec) == "string" and spec ~= "" then
+        tex:SetTexture(spec)
+        if string.find(string.lower(spec), "interface\\icons\\", 1, true) then
+            tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        else
+            tex:SetTexCoord(0, 1, 0, 1)
+        end
+
+        return true
+    end
+
+    return false
+end
+
 function UI.WindowMixin:GetNavWidth()
     if self.nav == nil or self.navCollapsed then return 0 end
-    return NAV_WIDTH
+
+    return self.navWidth or NAV_WIDTH
 end
 
 function UI.WindowMixin:UpdateContentWidth()
@@ -17,7 +46,7 @@ end
 
 local function IsNavEntry(win, element)
     if not element.isCategory then return false end
-    if element.hidden or not element.match then return false end
+    if element.hidden or element.hideInNav or not element.match then return false end
     local parent = element.category
     while parent do
         if parent.hidden then return false end
@@ -45,9 +74,18 @@ local function CreateNavButton(win, index)
     btn.Selected = btn:CreateTexture(nil, "BACKGROUND")
     btn.Selected:SetAllPoints(btn)
     UI:SetSolidColor(btn.Selected, 1, 0.82, 0, 0.2)
+    btn.Accent = btn:CreateTexture(nil, "ARTWORK")
+    btn.Accent:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, -2)
+    btn.Accent:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 2)
+    btn.Accent:SetWidth(3)
+    UI:SetSolidColor(btn.Accent, 0.35, 0.72, 1, 0.95)
+    btn.Accent:Hide()
     local highlight = btn:CreateTexture(nil, "HIGHLIGHT")
     highlight:SetAllPoints(btn)
     UI:SetSolidColor(highlight, 1, 1, 1, 0.1)
+    btn.Icon = btn:CreateTexture(nil, "OVERLAY")
+    btn.Icon:SetSize(15, 15)
+    btn.Icon:Hide()
     btn.Label = btn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     btn.Label:SetJustifyH("LEFT")
     btn.Label:SetWordWrap(false)
@@ -78,6 +116,26 @@ local function CreateNavButton(win, index)
     nav.buttons[index] = btn
 
     return btn
+end
+
+local function CreateNavSection(win, index)
+    local nav = win.nav
+    local sec = CreateFrame("Frame", nil, nav)
+    sec:SetHeight(NAV_SECTION_ROW)
+    sec.Line = sec:CreateTexture(nil, "ARTWORK")
+    sec.Line:SetPoint("TOPLEFT", sec, "TOPLEFT", 6, -1)
+    sec.Line:SetPoint("TOPRIGHT", sec, "TOPRIGHT", -8, -1)
+    sec.Line:SetHeight(1)
+    UI:SetSolidColor(sec.Line, 0.45, 0.56, 0.72, 0.25)
+    sec.Label = sec:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    sec.Label:SetPoint("BOTTOMLEFT", sec, "BOTTOMLEFT", 8, 2)
+    sec.Label:SetPoint("BOTTOMRIGHT", sec, "BOTTOMRIGHT", -6, 2)
+    sec.Label:SetJustifyH("LEFT")
+    sec.Label:SetWordWrap(false)
+    sec.Label:SetTextColor(0.56, 0.68, 0.82)
+    nav.sections[index] = sec
+
+    return sec
 end
 
 function UI.WindowMixin:GetScrollOffset()
@@ -175,14 +233,17 @@ function UI.WindowMixin:UpdateNavSelection(keep)
     self.navSelected = selected
     for i = 1, nav.count or 0 do
         local btn = nav.buttons[i]
-        btn.Selected:SetShown(btn.element == selected)
+        local isSel = btn.element == selected
+        btn.Selected:SetShown(isSel)
+        if btn.Accent ~= nil then btn.Accent:SetShown(isSel and nav.modernStyle == true) end
     end
 end
 
 function UI.WindowMixin:ScrollNav(delta)
     local nav = self.nav
     if nav == nil then return end
-    local maxOffset = math.max(0, (nav.count or 0) * NAV_ROW - nav:GetHeight())
+    local contentH = nav.totalHeight or ((nav.count or 0) * NAV_ROW)
+    local maxOffset = math.max(0, contentH - nav:GetHeight())
     nav.offset = math.max(0, math.min(maxOffset, (nav.offset or 0) + delta))
     self:RefreshNav()
 end
@@ -190,11 +251,20 @@ end
 function UI.WindowMixin:RefreshNav()
     local nav = self.nav
     if nav == nil then return end
+    nav.sections = nav.sections or {}
     local index = 0
+    local secIndex = 0
     local hasNew = {}
     local hasChildren = {}
+    local hasAnyIcon = false
+    local hasAnySection = false
     for _, element in ipairs(self.elements) do
-        if element.isCategory and not element.hidden and element.category and not (element.category.hideChildrenWhenOff and element.category.moduleEnabled == false) then hasChildren[element.category] = true end
+        if element.isCategory and not element.hidden and not element.hideInNav then
+            if element.navIcon ~= nil then hasAnyIcon = true end
+            if element.navSection ~= nil then hasAnySection = true end
+            if element.category and not (element.category.hideChildrenWhenOff and element.category.moduleEnabled == false) then hasChildren[element.category] = true end
+        end
+
         if not element.hidden and element.added and UI:IsNew(element.added) then
             local parent = element.isCategory and element or element.category
             while parent do
@@ -204,21 +274,46 @@ function UI.WindowMixin:RefreshNav()
         end
     end
 
+    nav.modernStyle = hasAnyIcon or hasAnySection
+    local p = UI:GetPalette(self)
+    if nav.Line then UI:SetSolidColor(nav.Line, unpack(p.navLine)) end
+    local rowHeight = hasAnyIcon and NAV_ROW_ICON or NAV_ROW
+    local y = 0
+    local lastSection = nil
     for _, element in ipairs(self.elements) do
         if element.isCategory then IsNavCollapsed(self, element) end
         if IsNavEntry(self, element) then
+            if element.level == 1 and element.navSection ~= nil and element.navSection ~= lastSection then
+                secIndex = secIndex + 1
+                local sec = nav.sections[secIndex] or CreateNavSection(self, secIndex)
+                local topGap = y > 0 and 6 or 2
+                y = y + topGap
+                sec.Line:SetShown(y > topGap)
+                UI:SetSolidColor(sec.Line, unpack(p.sectionLine))
+                sec.Label:SetTextColor(unpack(p.sectionText))
+                sec.Label:SetText(string.upper(UI:Text(element.navSection)))
+                sec:ClearAllPoints()
+                sec:SetPoint("TOPLEFT", nav, "TOPLEFT", 0, -y + (nav.offset or 0))
+                sec:SetPoint("RIGHT", nav, "RIGHT", -3, 0)
+                sec:Show()
+                y = y + NAV_SECTION_ROW
+                lastSection = element.navSection
+            end
+
             index = index + 1
             local btn = nav.buttons[index] or CreateNavButton(self, index)
+            btn:SetHeight(rowHeight)
             btn.element = element
+            UI:SetSolidColor(btn.Selected, unpack(p.accentSoft))
+            if btn.Accent then UI:SetSolidColor(btn.Accent, unpack(p.accent)) end
+
             if element.level == 1 then
                 btn.Label:SetFontObject("GameFontNormal")
             else
                 btn.Label:SetFontObject("GameFontHighlightSmall")
             end
 
-            btn.Label:ClearAllPoints()
             local indent = (element.level - 1) * 8
-            btn.Label:SetPoint("LEFT", btn, "LEFT", 18 + indent, 0)
             local canToggle = hasChildren[element] == true
             btn.Toggle:ClearAllPoints()
             btn.Toggle:SetPoint("LEFT", btn, "LEFT", 3 + indent, 0)
@@ -227,20 +322,41 @@ function UI.WindowMixin:RefreshNav()
                 local icon = element.navCollapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up"
                 btn.Toggle:SetNormalTexture(icon)
             end
+
+            local labelLeft = (canToggle or not hasAnyIcon) and (18 + indent) or (8 + indent)
+            if element.navIcon ~= nil and ApplyNavIcon(btn.Icon, element.navIcon) then
+                btn.Icon:ClearAllPoints()
+                btn.Icon:SetPoint("LEFT", btn, "LEFT", labelLeft, 0)
+                btn.Icon:SetDesaturated(element.hasModuleToggle and element.moduleEnabled == false)
+                btn.Icon:SetAlpha(element.hasModuleToggle and element.moduleEnabled == false and 0.45 or 1)
+                btn.Icon:Show()
+                labelLeft = labelLeft + 19
+            else
+                btn.Icon:Hide()
+            end
+
+            btn.Label:ClearAllPoints()
+            btn.Label:SetPoint("LEFT", btn, "LEFT", labelLeft, 0)
             btn.Label:SetPoint("RIGHT", btn, "RIGHT", -14, 0)
             btn.NewDot:SetShown(hasNew[element] == true)
             btn.Label:SetText(element.frame.Label and element.frame.Label:GetText() or "")
             if element.hasModuleToggle and element.moduleEnabled == false then
-                btn.Label:SetTextColor(0.5, 0.5, 0.5)
+                btn.Label:SetTextColor(unpack(p.disabled))
             elseif element.level == 1 then
-                btn.Label:SetTextColor(1, 0.82, 0)
+                if nav.modernStyle then
+                    btn.Label:SetTextColor(unpack(p.text))
+                else
+                    btn.Label:SetTextColor(unpack(p.textActive))
+                end
             else
-                btn.Label:SetTextColor(1, 1, 1)
+                btn.Label:SetTextColor(unpack(p.muted))
             end
+
             btn:ClearAllPoints()
-            btn:SetPoint("TOPLEFT", nav, "TOPLEFT", 0, -(index - 1) * NAV_ROW + (nav.offset or 0))
+            btn:SetPoint("TOPLEFT", nav, "TOPLEFT", 0, -y + (nav.offset or 0))
             btn:SetPoint("RIGHT", nav, "RIGHT", -3, 0)
             btn:Show()
+            y = y + rowHeight
         end
     end
 
@@ -248,7 +364,12 @@ function UI.WindowMixin:RefreshNav()
         nav.buttons[i]:Hide()
     end
 
+    for i = secIndex + 1, #nav.sections do
+        nav.sections[i]:Hide()
+    end
+
     nav.count = index
+    nav.totalHeight = y + 4
     self:UpdateNavSelection()
 end
 

@@ -151,6 +151,10 @@ local function GetPlayerFaction()
 	return pf
 end
 
+function MapUtils:GetTownData()
+	return AreaPOIs.data
+end
+
 function MapUtils:SetTownData(dataFlavor, data)
 	if dataFlavor ~= flavor or type(data) ~= "table" then return end
 	AreaPOIs.data = data

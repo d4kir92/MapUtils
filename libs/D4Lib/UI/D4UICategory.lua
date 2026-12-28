@@ -73,6 +73,9 @@ function UI.WindowMixin:AddCategory(tab)
     element.isPage = isPageHeader
     element.level = level
     element.key = tab.key or tab.search or text
+    element.navIcon = tab.navIcon
+    element.navSection = tab.navSection
+    element.hideInNav = tab.hideInNav == true
     if header.BackButton ~= nil then
         header.BackButton:SetScript("OnClick", function()
             if element.category ~= nil then win:SelectNavElement(element.category) end

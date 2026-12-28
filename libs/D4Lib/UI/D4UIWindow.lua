@@ -256,6 +256,19 @@ function UI.WindowMixin:UpdateBodyLayout()
         self.nav:SetWidth(math.max(1, navWidth - 8))
     end
 
+    if self.themeChrome ~= nil then
+        local navW = self.GetNavWidth and self:GetNavWidth() or 0
+        if self.themeChrome.navBg ~= nil then
+            self.themeChrome.navBg:SetShown(navW > 0)
+            if navW > 0 then
+                self.themeChrome.navBg:ClearAllPoints()
+                self.themeChrome.navBg:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -28)
+                self.themeChrome.navBg:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 1, 1)
+                self.themeChrome.navBg:SetWidth(self.leftInset + navW - 2)
+            end
+        end
+    end
+
     if self.scrollFrame == nil then return end
     if self.scrollInset == nil then return end
     if CheckMutable(self.scrollFrame) then
@@ -592,6 +605,105 @@ local function ApplyWindowTitle(win, tab)
     UpdateTitleWidth()
 end
 
+local function CaptureNativeChrome(win)
+    if win.nativeChrome ~= nil then return win.nativeChrome end
+    local list = {}
+    local function AddIfChrome(obj)
+        if obj == nil or obj == win.CloseButton or obj == win.titleBar or obj == win.header or obj == win.footer or obj == win.nav or obj == win.scrollFrame or obj == win.scrollBar or obj == win.grip or obj == win.themeChrome then return end
+        tinsert(list, obj)
+    end
+
+    for _, key in ipairs({"Bg", "TitleBg", "TopTileStreaks", "NineSlice", "Inset", "InsetBg", "PortraitContainer", "TopBorder", "BottomBorder", "LeftBorder", "RightBorder", "TopLeftCorner", "TopRightCorner", "BotLeftCorner", "BotRightCorner", "BtnCornerLeft", "BtnCornerRight", "ButtonBottomBorder"}) do
+        AddIfChrome(win[key])
+    end
+
+    if win.GetRegions then
+        local regions = {win:GetRegions()}
+        for _, reg in ipairs(regions) do
+            AddIfChrome(reg)
+        end
+    end
+
+    win.nativeChrome = list
+
+    return list
+end
+
+local function EnsureThemeChrome(win)
+    if win.themeChrome ~= nil then return win.themeChrome end
+    local chrome = CreateFrame("Frame", nil, win)
+    chrome:SetAllPoints(win)
+    chrome:SetFrameLevel(math.max(0, win:GetFrameLevel()))
+    chrome:EnableMouse(false)
+    chrome.bg = chrome:CreateTexture(nil, "BACKGROUND")
+    chrome.bg:SetAllPoints(chrome)
+    chrome.titleBg = chrome:CreateTexture(nil, "BORDER")
+    chrome.titleBg:SetPoint("TOPLEFT", chrome, "TOPLEFT", 1, -1)
+    chrome.titleBg:SetPoint("TOPRIGHT", chrome, "TOPRIGHT", -1, -1)
+    chrome.titleBg:SetHeight(27)
+    chrome.titleLine = chrome:CreateTexture(nil, "ARTWORK")
+    chrome.titleLine:SetPoint("TOPLEFT", chrome, "TOPLEFT", 1, -28)
+    chrome.titleLine:SetPoint("TOPRIGHT", chrome, "TOPRIGHT", -1, -28)
+    chrome.titleLine:SetHeight(1)
+    chrome.navBg = chrome:CreateTexture(nil, "BORDER")
+    chrome.navBg:Hide()
+    local function Edge(p1, p2, w, h)
+        local t = chrome:CreateTexture(nil, "OVERLAY")
+        t:SetPoint(p1, chrome, p1, 0, 0)
+        t:SetPoint(p2, chrome, p2, 0, 0)
+        if w then t:SetWidth(w) end
+        if h then t:SetHeight(h) end
+
+        return t
+    end
+
+    chrome.edges = {
+        Edge("TOPLEFT", "TOPRIGHT", nil, 1),
+        Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1),
+        Edge("TOPLEFT", "BOTTOMLEFT", 1, nil),
+        Edge("TOPRIGHT", "BOTTOMRIGHT", 1, nil),
+    }
+    chrome:Hide()
+    win.themeChrome = chrome
+
+    return chrome
+end
+
+function UI.WindowMixin:ApplyDesign()
+    local p = UI:GetPalette(self)
+    local isNative = p.native == true
+    local native = CaptureNativeChrome(self)
+    local chrome = EnsureThemeChrome(self)
+    for _, obj in ipairs(native) do
+        if obj.SetAlpha then obj:SetAlpha(isNative and 1 or 0) end
+    end
+
+    chrome:SetShown(not isNative)
+    if not isNative then
+        UI:SetSolidColor(chrome.bg, unpack(p.windowBg))
+        UI:SetSolidColor(chrome.titleBg, unpack(p.titleBg))
+        UI:SetSolidColor(chrome.titleLine, unpack(p.windowBorder))
+        UI:SetSolidColor(chrome.navBg, unpack(p.navBg))
+        for _, edge in ipairs(chrome.edges) do
+            UI:SetSolidColor(edge, unpack(p.windowBorder))
+        end
+    end
+
+    if self.titleBar then
+        if self.titleBar.Title then self.titleBar.Title:SetTextColor(unpack(isNative and {1, 0.82, 0} or p.textActive)) end
+        if self.titleBar.Version then self.titleBar.Version:SetTextColor(unpack(p.muted)) end
+    end
+
+    self:UpdateBodyLayout()
+    self:ApplyThemeToElements()
+end
+
+function UI.WindowMixin:SetDesign(design)
+    if type(design) ~= "string" or UI.PALETTES[design] == nil then design = "forever" end
+    self.design = design
+    self:ApplyDesign()
+end
+
 function D4:CreateUIWindow(tab)
     tab = tab or {}
     windows = windows + 1
@@ -675,6 +787,9 @@ function D4:CreateUIWindow(tab)
     win.categoryStack = {}
     win.searching = false
     win.pages = tab.pages == true or tab.navigation == "pages"
+    win.navWidth = tab.navWidth
+    win.design = (type(tab.design) == "string" and UI.PALETTES[tab.design] ~= nil) and tab.design or "forever"
+    UI.windows[win] = true
     win.activePage = nil
     win.layoutSuspended = false
     win.getCollapsed = tab.getCollapsed
@@ -687,6 +802,7 @@ function D4:CreateUIWindow(tab)
     if escClose == nil then escClose = tab.onClose == nil end
     if escClose and not D4:IsGamepadUI() and UISpecialFrames and not tContains(UISpecialFrames, name) then tinsert(UISpecialFrames, name) end
     win:Hide()
+    if win.design ~= "forever" then win:ApplyDesign() end
     if D4.MaybeRegisterBlizzOptions then D4:MaybeRegisterBlizzOptions(win, tab) end
     if D4.MaybeSetupSideTabs then D4:MaybeSetupSideTabs(win, tab) end
 
