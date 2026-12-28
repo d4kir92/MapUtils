@@ -173,7 +173,7 @@ local function BuildNpcRoleSummary(row)
 	if services == nil or services.byPriority == nil then return nil, nil end
 	local mask = row[6] or 0
 	local vmask = row[8] or 0
-	local hasSpec = vmask ~= 0 or (mask % 4 >= 2) or (math.floor(mask / 4) % 2 == 1)
+	local hasSpec = (vmask % 128) ~= 0 or (mask % 4 >= 2) or (math.floor(mask / 4) % 2 == 1)
 	local roles = {}
 	local primaryIcon = nil
 	for _, leaf in ipairs(services.byPriority) do

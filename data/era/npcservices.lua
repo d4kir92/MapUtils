@@ -1,6 +1,8 @@
 local _, MapUtils = ...
 MapUtils.NPCSERVICES = {
 	[1411] = {
+		{0, nil, nil, 563744, "H", 0, nil, 128},
+		{0, nil, nil, 519407, "H", 0, nil, 384},
 		{6027, "Kitha", "Demon Trainer", 547415, "H", 1},
 		{7952, "Zjolnir", "Raptor Handler", 552756, "H", 1},
 		{12776, "Hraug", "Demon Trainer", 406684, "H", 1},
@@ -50,6 +52,8 @@ MapUtils.NPCSERVICES = {
 		{5943, "Rawrk", "First Aid Trainer", 542419, "H", 33554432},
 	},
 	[1412] = {
+		{0, nil, nil, 312498, "H", 0, nil, 384},
+		{0, nil, nil, 612472, "H", 0, nil, 384},
 		{3685, "Harb Clawhoof", "Kodo Mounts", 475586, "H", 1},
 		{14860, "Flik", nil, 365371, nil, 1, nil, nil, "dmf_mulgore"},
 		{3081, "Wunna Darkmane", "Trade Goods", 462582, "H", 1, nil, 1},
@@ -88,6 +92,14 @@ MapUtils.NPCSERVICES = {
 		{5939, "Vira Younghoof", "First Aid Trainer", 468608, "H", 33554432},
 	},
 	[1413] = {
+		{0, nil, nil, 491843, "A", 0, nil, 128},
+		{0, nil, nil, 439122, "H", 0, nil, 384},
+		{0, nil, nil, 450577, "H", 0, nil, 384},
+		{0, nil, nil, 512289, "H", 0, nil, 384},
+		{0, nil, nil, 571302, "H", 0, nil, 384},
+		{0, nil, nil, 608397, nil, 0, nil, 384},
+		{0, nil, nil, 615534, nil, 0, nil, 384},
+		{0, nil, nil, 623376, nil, 0, nil, 384},
 		{3443, "Grub", nil, 553318, "H", 1},
 		{15350, "Horde Warbringer", nil, 467087, "H", 1},
 		{3482, "Tari'qa", "Trade Supplies", 517300, "H", 1, nil, 1},
@@ -158,6 +170,8 @@ MapUtils.NPCSERVICES = {
 		{6707, "Fahrad", "Grand Master Rogue", 844803, nil, 1024, "ROGUE"},
 	},
 	[1417] = {
+		{0, nil, nil, 468467, "A", 0, nil, 384},
+		{0, nil, nil, 726334, "H", 0, nil, 384},
 		{15350, "Horde Warbringer", nil, 735291, "H", 1},
 		{15351, "Alliance Brigadier General", nil, 456458, "A", 1},
 		{2810, "Hammon Karwn", "Superior Tradesman", 465474, "A", 1, nil, 1},
@@ -185,6 +199,9 @@ MapUtils.NPCSERVICES = {
 		{12920, "Doctor Gregory Victor", "Trauma Surgeon", 734369, "H", 33554432},
 	},
 	[1418] = {
+		{0, nil, nil, 422290, nil, 0, nil, 128},
+		{0, nil, nil, 421527, nil, 0, nil, 256},
+		{0, nil, nil, 30471, "H", 0, nil, 384},
 		{2910, "Prospector Ryedol", "Explorers' League", 534434, "A", 1},
 		{2908, "Grawl", "General Goods", 31459, "H", 3, nil, 73},
 		{1407, "Sranda", "Light Armor & Weapons Merchant", 29472, "H", 5},
@@ -195,12 +212,18 @@ MapUtils.NPCSERVICES = {
 		{7867, "Thorkaf Dragoneye", "Master Dragonscale Leatherworker", 627574, "H", 524288},
 	},
 	[1419] = {
+		{0, nil, nil, 580148, "A", 0, nil, 384},
+		{0, nil, nil, 662172, "A", 0, nil, 384},
 		{8178, "Nina Lightbrew", "Alchemy Supplies", 669182, "A", 1, nil, 17},
 		{3546, "Bernie Heisten", "Food & Drink", 635170, "A", 1, nil, 96},
 		{5508, "Strumner Flintheel", "Armor Crafter", 661172, "A", 5},
 		{0, nil, nil, 641192, "A", 32},
 	},
 	[1420] = {
+		{0, nil, nil, 608714, "H", 0, nil, 128},
+		{0, nil, nil, 640811, "H", 0, nil, 128},
+		{0, nil, nil, 602533, "H", 0, nil, 384},
+		{0, nil, nil, 638597, "H", 0, nil, 384},
 		{4731, "Zachariah Post", "Undead Horse Merchant", 599527, "H", 1},
 		{5749, "Kayla Smithe", "Demon Trainer", 308664, "H", 1},
 		{5750, "Gina Lang", "Demon Trainer", 616526, "H", 1},
@@ -245,6 +268,7 @@ MapUtils.NPCSERVICES = {
 		{5759, "Nurse Neela", "First Aid Trainer", 618528, "H", 33554432},
 	},
 	[1421] = {
+		{0, nil, nil, 464718, "A", 0, nil, 384},
 		{5748, "Killian Sanatha", "Fisherman", 330178, "H", 1},
 		{3556, "Andrew Hilbert", "Trade Goods", 432407, "H", 1, nil, 1},
 		{3578, "Dalaran Miner", nil, 625626, nil, 1, nil, 1},
@@ -269,6 +293,8 @@ MapUtils.NPCSERVICES = {
 		{3555, "Johan Focht", "Miner", 434404, "H", 1048576},
 	},
 	[1422] = {
+		{0, nil, nil, 416138, "A", 0, nil, 256},
+		{0, nil, nil, 443135, "A", 0, nil, 384},
 		{11056, "Alchemist Arbington", nil, 427838, "A", 1},
 		{11287, "Baker Masterson", nil, 696797, nil, 1, nil, 96},
 		{11278, "Magnus Frostwake", nil, 681776, nil, 5},
@@ -276,6 +302,8 @@ MapUtils.NPCSERVICES = {
 		{10857, "Argent Quartermaster Lightspark", "The Argent Dawn", 428837, nil, 5, nil, 96},
 	},
 	[1423] = {
+		{0, nil, nil, 810596, nil, 0, nil, 384},
+		{0, nil, nil, 827872, nil, 0, nil, 384},
 		{12941, "Jase Farlane", "Trade Supplies", 806576, nil, 1, nil, 1},
 		{12384, "Augustus the Touched", nil, 144335, nil, 1, nil, 32},
 		{11536, "Quartermaster Miranda Breechlock", "The Argent Dawn", 816600, nil, 1, nil, 96},
@@ -285,6 +313,11 @@ MapUtils.NPCSERVICES = {
 		{0, nil, nil, 809585, nil, 32},
 	},
 	[1424] = {
+		{0, nil, nil, 715795, nil, 0, nil, 128},
+		{0, nil, nil, 320456, "A", 0, nil, 384},
+		{0, nil, nil, 512572, "A", 0, nil, 384},
+		{0, nil, nil, 604262, "H", 0, nil, 384},
+		{0, nil, nil, 782446, nil, 0, nil, 384},
 		{2264, "Hillsbrad Tailor", nil, 368444, "A", 1},
 		{2265, "Hillsbrad Apprentice Blacksmith", nil, 317455, "A", 1},
 		{2357, "Merideth Carlson", "Horse Breeder", 522555, "A", 1},
@@ -320,6 +353,10 @@ MapUtils.NPCSERVICES = {
 		{2367, "Donald Rabonne", "Fisherman", 508610, "A", 16777216},
 	},
 	[1425] = {
+		{0, nil, nil, 140442, "A", 0, nil, 128},
+		{0, nil, nil, 166467, "A", 0, nil, 128},
+		{0, nil, nil, 101488, "A", 0, nil, 384},
+		{0, nil, nil, 772802, "H", 0, nil, 384},
 		{15350, "Horde Warbringer", nil, 503896, "H", 1},
 		{2688, "Ruppo Zipcoil", "Engineering Supplies", 343378, nil, 1, nil, 1},
 		{8160, "Nioma", "Leatherworking Supplies", 133434, "A", 1, nil, 1},
@@ -340,6 +377,11 @@ MapUtils.NPCSERVICES = {
 		{14740, "Katoom the Angler", "Fishing Trainer & Supplies", 803815, "H", 16777217, nil, 1},
 	},
 	[1426] = {
+		{0, nil, nil, 288677, "A", 0, nil, 128},
+		{0, nil, nil, 626497, "A", 0, nil, 128},
+		{0, nil, nil, 844406, "A", 0, nil, 128},
+		{0, nil, nil, 858492, "A", 0, nil, 128},
+		{0, nil, nil, 461521, "A", 0, nil, 384},
 		{1261, "Veron Amberstill", "Ram Breeder", 635506, "A", 1},
 		{1263, "Yarlyn Amberstill", nil, 631509, "A", 1},
 		{6328, "Dannie Fizzwizzle", "Demon Trainer", 473537, "A", 1},
@@ -396,11 +438,17 @@ MapUtils.NPCSERVICES = {
 		{2326, "Thamner Pol", "Physician", 472526, "A", 33554432},
 	},
 	[1427] = {
+		{0, nil, nil, 252250, "A", 0, nil, 128},
+		{0, nil, nil, 388286, nil, 0, nil, 384},
+		{0, nil, nil, 403492, "A", 0, nil, 384},
+		{0, nil, nil, 414433, "A", 0, nil, 384},
+		{0, nil, nil, 496396, "A", 0, nil, 384},
 		{11703, "Graw Cornerstone", "Mail Armor Merchant", 415750, "A", 5},
 		{14624, "Master Smith Burninate", "The Thorium Brotherhood", 388285, nil, 7, nil, 105},
 		{7868, "Sarah Tanner", "Master Elemental Leatherworker", 636760, "A", 524288},
 	},
 	[1428] = {
+		{0, nil, nil, 427548, nil, 0, nil, 384},
 		{14437, "Gorzeeki Wildeyes", nil, 124316, nil, 1},
 		{3298, "Gabrielle Chase", "Food & Drink", 842678, "A", 1, nil, 96},
 		{3708, "Gruna", "Food & Drink", 657239, "H", 1, nil, 96},
@@ -408,6 +456,7 @@ MapUtils.NPCSERVICES = {
 		{9544, "Yuka Screwspigot", nil, 661220, nil, 5, nil, 1},
 	},
 	[1429] = {
+		{0, nil, nil, 415656, "A", 0, nil, 384},
 		{384, "Katie Hunter", "Horse Breeder", 842655, "A", 1},
 		{6367, "Donni Anthania", "Crazy Cat Lady", 442534, "A", 1},
 		{6373, "Dane Winslow", "Demon Trainer", 500427, "A", 1},
@@ -467,6 +516,9 @@ MapUtils.NPCSERVICES = {
 		{2329, "Michelle Belle", "Physician", 434656, "A", 33554432},
 	},
 	[1431] = {
+		{0, nil, nil, 167342, "A", 0, nil, 128},
+		{0, nil, nil, 772356, "A", 0, nil, 128},
+		{0, nil, nil, 738489, "A", 0, nil, 384},
 		{960, "Gunder Thornbush", "Tradesman", 738451, "A", 1, nil, 1},
 		{1672, "Lohgan Eva", "Tailoring Supplies", 757446, "A", 1, nil, 1},
 		{2668, "Danielle Zipstitch", "Tailoring Supplies", 759456, "A", 1, nil, 1},
@@ -490,6 +542,11 @@ MapUtils.NPCSERVICES = {
 		{3137, "Matt Johnson", "Mining Trainer", 740496, "A", 1048576},
 	},
 	[1432] = {
+		{0, nil, nil, 236743, "A", 0, nil, 128},
+		{0, nil, nil, 249174, "A", 0, nil, 128},
+		{0, nil, nil, 349496, "A", 0, nil, 128},
+		{0, nil, nil, 356441, "A", 0, nil, 128},
+		{0, nil, nil, 346472, "A", 0, nil, 384},
 		{372, "Karm Ironquill", "Mining Supplies", 371472, "A", 1, nil, 1},
 		{1465, "Drac Roughcut", "Tradesman", 356492, "A", 1, nil, 1},
 		{1474, "Rann Flamespinner", "Tailoring Supplies", 360459, "A", 1, nil, 1},
@@ -518,6 +575,7 @@ MapUtils.NPCSERVICES = {
 		{1683, "Warg Deepwater", "Fisherman", 406397, "A", 16777216},
 	},
 	[1433] = {
+		{0, nil, nil, 304472, "A", 0, nil, 384},
 		{777, "Amy Davenport", "Tradeswoman", 291473, "A", 1, nil, 1},
 		{790, "Karen Taylor", "Mining and Smithing Supplies", 299474, "A", 1, nil, 1},
 		{2697, "Clyde Ranthal", "Leatherworking Supplies", 890709, "A", 1, nil, 1},
@@ -545,6 +603,9 @@ MapUtils.NPCSERVICES = {
 		{1680, "Matthew Hooper", "Fishing Trainer", 270511, "A", 16777216},
 	},
 	[1434] = {
+		{0, nil, nil, 290755, nil, 0, nil, 384},
+		{0, nil, nil, 325278, "H", 0, nil, 384},
+		{0, nil, nil, 506205, nil, 0, nil, 384},
 		{2663, "Narkk", "Pirate Supplies", 281744, nil, 1},
 		{2838, "Crazk Sparks", "Fireworks Merchant", 284767, nil, 1},
 		{1148, "Nerrist", "Trade Goods", 327292, "H", 1, nil, 1},
@@ -603,6 +664,7 @@ MapUtils.NPCSERVICES = {
 		{2834, "Myizz Luckycatch", "Superior Fisherman", 275771, nil, 16777217, nil, 32},
 	},
 	[1435] = {
+		{0, nil, nil, 452509, "H", 0, nil, 384},
 		{12807, "Greshka", "Demon Master", 486553, "H", 1},
 		{989, "Banalash", "Trade Goods", 448566, "H", 1, nil, 1},
 		{11874, "Masat T'andr", "Superior Leatherworker", 265315, nil, 1, nil, 1},
@@ -624,6 +686,10 @@ MapUtils.NPCSERVICES = {
 		{1386, "Rogvar", "Master Alchemist", 485558, "H", 16384},
 	},
 	[1436] = {
+		{0, nil, nil, 464372, "A", 0, nil, 128},
+		{0, nil, nil, 560310, "A", 0, nil, 128},
+		{0, nil, nil, 447704, nil, 0, nil, 256},
+		{0, nil, nil, 546536, "A", 0, nil, 384},
 		{843, "Gina MacGregor", "Trade Supplies", 576540, "A", 1, nil, 1},
 		{8934, "Christopher Hewen", "General Trade Goods Vendor", 522528, "A", 1, nil, 1},
 		{233, "Farmer Saldean", nil, 560312, "A", 1, nil, 32},
@@ -637,6 +703,10 @@ MapUtils.NPCSERVICES = {
 		{10045, "Kirk Maxwell", "Stable Master", 529531, "A", 128},
 	},
 	[1437] = {
+		{0, nil, nil, 478746, "A", 0, nil, 128},
+		{0, nil, nil, 513080, "A", 0, nil, 128},
+		{0, nil, nil, 115597, "A", 0, nil, 384},
+		{0, nil, nil, 458165, nil, 0, nil, 384},
 		{1460, "Unger Statforth", "Horse Breeder", 86543, "A", 1},
 		{1456, "Kersok Prond", "Tradesman", 104606, "A", 1, nil, 1},
 		{2682, "Fradd Swiftgear", "Engineering Supplies", 264258, "A", 1, nil, 1},
@@ -705,6 +775,7 @@ MapUtils.NPCSERVICES = {
 		{6094, "Byancie", "First Aid Trainer", 553568, "A", 33554432},
 	},
 	[1439] = {
+		{0, nil, nil, 382410, "A", 0, nil, 384},
 		{4185, "Shaldyn", "Clothier", 382404, "A", 1},
 		{4189, "Valdaron", "Tailoring Supplies", 382406, "A", 1, nil, 1},
 		{4194, "Ullanna", "Trade Supplies", 438764, "A", 1, nil, 1},
@@ -731,6 +802,7 @@ MapUtils.NPCSERVICES = {
 		{4193, "Grondal Moonbreeze", "Journeyman Tailor", 382405, "A", 4194304},
 	},
 	[1440] = {
+		{0, nil, nil, 882554, nil, 0, nil, 384},
 		{15351, "Alliance Brigadier General", nil, 619838, "A", 1},
 		{3954, "Dalria", "Trade Goods", 351521, "A", 1, nil, 1},
 		{3955, "Shandrina", "Trade Goods", 495671, "A", 1, nil, 1},
@@ -785,6 +857,8 @@ MapUtils.NPCSERVICES = {
 		{11117, "Awenasa", "Stable Master", 458511, "H", 128},
 	},
 	[1442] = {
+		{0, nil, nil, 459592, "H", 0, nil, 384},
+		{0, nil, nil, 786862, nil, 0, nil, 384},
 		{12043, "Kulwia", "Trade Supplies", 454593, "H", 1, nil, 1},
 		{4083, "Jeeda", "Apprentice Witch Doctor", 476616, "H", 1, nil, 19},
 		{5870, "Krond", "Butcher", 462584, "H", 1, nil, 32},
@@ -803,6 +877,9 @@ MapUtils.NPCSERVICES = {
 		{11074, "Hgarth", "Artisan Enchanter", 492572, "H", 65536},
 	},
 	[1443] = {
+		{0, nil, nil, 256716, "H", 0, nil, 384},
+		{0, nil, nil, 680084, "A", 0, nil, 384},
+		{0, nil, nil, 804782, nil, 0, nil, 384},
 		{9636, "Kireena", "Trade Goods", 510536, "H", 1, nil, 1},
 		{12028, "Lah'Mawhani", "Trade Supplies", 231716, "H", 1, nil, 1},
 		{12031, "Mai'Lahii", "Fishing Supplies", 226720, "H", 1, nil, 1},
@@ -865,6 +942,8 @@ MapUtils.NPCSERVICES = {
 		{7946, "Brannock", "Fisherman", 322416, "A", 16777216},
 	},
 	[1445] = {
+		{0, nil, nil, 358318, "H", 0, nil, 384},
+		{0, nil, nil, 646503, "A", 0, nil, 384},
 		{4885, "Gregor MacVince", "Horse Breeder", 652515, "A", 1},
 		{12919, "Nat Pagle", nil, 586601, nil, 1},
 		{4897, "Helenia Olden", "Trade Supplies", 664515, "A", 1, nil, 1},
@@ -895,6 +974,8 @@ MapUtils.NPCSERVICES = {
 		{12939, "Doctor Gustaf VanHowzen", "Trauma Surgeon", 678490, "A", 33554432},
 	},
 	[1446] = {
+		{0, nil, nil, 514288, nil, 0, nil, 384},
+		{0, nil, nil, 653329, nil, 0, nil, 384},
 		{5594, "Alchemist Pestlezugg", "Alchemy Supplies", 509270, nil, 1, nil, 1},
 		{6568, "Vizzklick", "Tailoring Supplies", 510274, nil, 1, nil, 1},
 		{15165, "Haughty Modiste", "Fashion Designer", 666223, nil, 1, nil, 1},
@@ -953,6 +1034,7 @@ MapUtils.NPCSERVICES = {
 		{12025, "Malvor", "Herbalist", 454470, nil, 262144},
 	},
 	[1451] = {
+		{0, nil, nil, 512390, nil, 0, nil, 384},
 		{15293, "Aendel Windspear", nil, 626498, nil, 1},
 		{12956, "Zannok Hidepiercer", "Leatherworking Supplies", 820177, nil, 1, nil, 1},
 		{15179, "Mishta", "General Trade Goods Vendor", 499363, nil, 1, nil, 1},
@@ -965,6 +1047,7 @@ MapUtils.NPCSERVICES = {
 		{15722, "Squire Leoren Mal'derath", "Stable Master", 493364, nil, 128},
 	},
 	[1452] = {
+		{0, nil, nil, 610388, nil, 0, nil, 384},
 		{10618, "Rivern Frostwind", "Wintersaber Trainers", 499098, "A", 1},
 		{3779, "Syurana", "Trade Goods Supplies", 516298, "A", 1, nil, 1},
 		{11185, "Xizzer Fizzbolt", "Engineering Supplies", 608386, nil, 1, nil, 1},
@@ -985,6 +1068,8 @@ MapUtils.NPCSERVICES = {
 		{11119, "Azzleby", "Stable Master", 604379, nil, 128},
 	},
 	[1453] = {
+		{0, nil, nil, 518122, "A", 0, nil, 128},
+		{0, nil, nil, 566161, "A", 0, nil, 384},
 		{340, "Kendor Kabonka", "Master of Cooking Recipes", 747365, "A", 1},
 		{1302, "Bernard Gump", "Florist", 641613, "A", 1},
 		{1304, "Darian Singh", "Fireworks Vendor", 294678, "A", 1},
@@ -1116,6 +1201,9 @@ MapUtils.NPCSERVICES = {
 		{2327, "Shaina Fuller", "First Aid Trainer", 431262, "A", 33554432},
 	},
 	[1454] = {
+		{0, nil, nil, 822183, "H", 0, nil, 128},
+		{0, nil, nil, 718270, "H", 0, nil, 256},
+		{0, nil, nil, 813234, "H", 0, nil, 384},
 		{3362, "Ogunaro Wolfrunner", "Kennel Master", 694122, "H", 1},
 		{5188, "Garyl", "Tabard Vendor", 438742, "H", 1},
 		{5815, "Kurgul", "Demon Trainer", 475467, "H", 1},
@@ -1231,6 +1319,16 @@ MapUtils.NPCSERVICES = {
 		{3373, "Arnok", "First Aid Trainer", 342846, "H", 33554432},
 	},
 	[1455] = {
+		{0, nil, nil, 498436, "A", 0, nil, 128},
+		{0, nil, nil, 524420, "A", 0, nil, 128},
+		{0, nil, nil, 234610, "A", 0, nil, 256},
+		{0, nil, nil, 286204, "A", 0, nil, 256},
+		{0, nil, nil, 330784, "A", 0, nil, 256},
+		{0, nil, nil, 510367, "A", 0, nil, 256},
+		{0, nil, nil, 527452, "A", 0, nil, 256},
+		{0, nil, nil, 613777, "A", 0, nil, 256},
+		{0, nil, nil, 631265, "A", 0, nil, 256},
+		{0, nil, nil, 679468, "A", 0, nil, 256},
 		{5049, "Lyesa Steelbrow", "Guild Tabard Vendor", 363855, "A", 1},
 		{5569, "Fizzlebang Booms", "Fireworks Vendor", 736534, "A", 1},
 		{6382, "Jubahl Corpseseeker", "Demon Trainer", 527061, "A", 1},
@@ -1346,6 +1444,7 @@ MapUtils.NPCSERVICES = {
 		{5150, "Nissa Firestone", "First Aid Trainer", 551583, "A", 33554432},
 	},
 	[1456] = {
+		{0, nil, nil, 392561, "H", 0, nil, 384},
 		{5189, "Thrumn", "Tabard Vendor", 377633, "H", 1},
 		{8401, "Halpa", "Prairie Dog Vendor", 620584, "H", 1},
 		{9087, "Bashana Runetotem", nil, 711342, "H", 1},
@@ -1432,6 +1531,7 @@ MapUtils.NPCSERVICES = {
 		{2798, "Pand Stonebinder", "First Aid Trainer", 297212, "H", 33554432},
 	},
 	[1457] = {
+		{0, nil, nil, 596457, "A", 0, nil, 256},
 		{4171, "Merelyssa", "Blade Merchant", 654597, "A", 1},
 		{4172, "Anadyia", "Robe Vendor", 557900, "A", 1},
 		{4175, "Vinasia", "Cloth Armor Merchant", 607725, "A", 1},
@@ -1517,6 +1617,9 @@ MapUtils.NPCSERVICES = {
 		{4211, "Dannelor", "First Aid Trainer", 517122, "A", 33554432},
 	},
 	[1458] = {
+		{0, nil, nil, 604287, "H", 0, nil, 256},
+		{0, nil, nil, 622302, "H", 0, nil, 256},
+		{0, nil, nil, 756758, "H", 0, nil, 256},
 		{5052, "Edward Remington", "Guild Tabard Designer", 698443, "H", 1},
 		{5190, "Merill Pleasance", "Tabard Vendor", 693448, "H", 1},
 		{5753, "Martha Strain", "Demon Trainer", 857161, "H", 1},

@@ -390,6 +390,32 @@ Services.tree = {
 				ringedIfFile = true,
 				ringColor = {0.75, 0.42, 1},
 			},
+			{
+				id = "anvil",
+				key = "NPCSERVICE_ANVIL",
+				bit = 128,
+				maskSlot = 2,
+				priority = 23,
+				default = false,
+				added = "2026-12-28",
+				label = "LID_NPCSERVICE_ANVIL",
+				file = "Interface\\Icons\\Trade_BlackSmithing",
+				ringed = true,
+				ringColor = {0.72, 0.78, 0.86},
+			},
+			{
+				id = "forge",
+				key = "NPCSERVICE_FORGE",
+				bit = 256,
+				maskSlot = 2,
+				priority = 24,
+				default = false,
+				added = "2026-12-28",
+				label = "LID_NPCSERVICE_FORGE",
+				file = "Interface\\Icons\\Spell_Fire_Fire",
+				ringed = true,
+				ringColor = {1, 0.52, 0.16},
+			},
 		},
 	},
 	{
@@ -1200,12 +1226,14 @@ function Services.BuildRowEntry(mapID, row, activeMask1, activeMask2, playerFact
 	local x = math.floor(packed / 1000) / 1000
 	local y = (packed % 1000) / 1000
 	local npcID = row[1] or 0
-	local isMailbox = npcID == 0 and HasBit(matched1, 32)
-	local name = isMailbox and MapUtils:Trans("LID_NPCSERVICE_MAILBOX") or row[2] or MapUtils:Trans(primary.label)
+	local isObject = npcID == 0
+	local isMailbox = isObject and HasBit(matched1, 32)
+	local name = isObject and MapUtils:Trans(primary.label) or row[2] or MapUtils:Trans(primary.label)
 
 	return {
 		kind = "npcservice",
 		npcID = npcID,
+		isObject = isObject,
 		isMailbox = isMailbox,
 		name = name,
 		subName = row[3],
@@ -1485,12 +1513,19 @@ function MapUtils:GetNpcServiceMinimapPins(mapID)
 end
 
 function MapUtils:AddNpcServiceTooltip(entry, mapID)
-	local title = entry.isMailbox and MapUtils:Trans("LID_NPCSERVICE_MAILBOX") or Services.GetCreatureName(entry.npcID, entry.name)
+	local isObject = entry.isObject == true or entry.isMailbox == true
+	local title = isObject and (entry.primary ~= nil and MapUtils:Trans(entry.primary.label) or entry.name) or Services.GetCreatureName(entry.npcID, entry.name)
 	GameTooltip:AddLine(title or "", 1, 1, 1)
-	if not entry.isMailbox then
-		local roles = {}
-		local vendorMask = entry.vendorMask or 0
-		local hasSpecificVendor = vendorMask ~= 0 or HasBit(entry.mask, 2) or HasBit(entry.mask, 4)
+	local roles = {}
+	local vendorMask = entry.vendorMask or 0
+	if isObject then
+		for _, leaf in ipairs(Services.byPriority) do
+			if HasBit(leaf.maskSlot == 2 and vendorMask or entry.mask, leaf.bit) then tinsert(roles, MapUtils:Trans(leaf.label)) end
+		end
+
+		if #roles > 1 then GameTooltip:AddLine(table.concat(roles, ", "), 1, 0.82, 0, true) end
+	else
+		local hasSpecificVendor = BitAnd(vendorMask, 127) ~= 0 or HasBit(entry.mask, 2) or HasBit(entry.mask, 4)
 		for _, leaf in ipairs(Services.byPriority) do
 			local hasRole = HasBit(leaf.maskSlot == 2 and vendorMask or entry.mask, leaf.bit)
 			if hasRole and not (hasSpecificVendor and leaf.maskSlot == 1 and leaf.bit == 1) then
