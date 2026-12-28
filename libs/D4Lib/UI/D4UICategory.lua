@@ -33,7 +33,7 @@ function UI.WindowMixin:AddCategory(tab)
         back:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up")
         back:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Down")
         back:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-        if win.SkinButton then win:SkinButton(back, "<") end
+        if win.SkinButton then win:SkinButton(back, -math.pi / 2) end
         header.BackButton = back
         header.Label:SetPoint("LEFT", back, "RIGHT", 4, 0)
     elseif isPageHeader then
@@ -177,6 +177,7 @@ function UI.WindowMixin:AddCategory(tab)
     UpdateIcon()
     header.UpdateIcon = UpdateIcon
     header.element = element
+    if not isPageHeader and win.SkinCategoryHeader then win:SkinCategoryHeader(header) end
 
     return header
 end

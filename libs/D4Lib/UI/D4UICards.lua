@@ -56,7 +56,44 @@ local function AddBorder(frame, thickness)
         UI:SetSolidColor(self.right, r, g, b, a)
     end
 
+    function edges:SetShown(shown)
+        self.top:SetShown(shown)
+        self.bottom:SetShown(shown)
+        self.left:SetShown(shown)
+        self.right:SetShown(shown)
+    end
+
     return edges
+end
+
+local function ApplyCardSurface(card, p, bgColor, borderColor, radius)
+    local modern = p.native ~= true
+    if card.roundBorder == nil and UI.CreateRoundShape ~= nil then
+        local r = radius or UI.RADIUS.panel
+        card.roundBorder = UI:CreateRoundShape(card, "BACKGROUND", -8, r, card, 0)
+        card.roundBg = UI:CreateRoundShape(card, "BACKGROUND", -7, math.max(1, r - 1), card, 1)
+    end
+
+    if modern and card.roundBorder ~= nil then
+        if card.bg then card.bg:Hide() end
+        if card.border then card.border:SetShown(false) end
+        card.roundBorder:SetShown(true)
+        card.roundBg:SetShown(true)
+        card.roundBorder:Paint(borderColor)
+        card.roundBg:Paint(bgColor)
+    else
+        if card.roundBorder then card.roundBorder:SetShown(false) end
+        if card.roundBg then card.roundBg:SetShown(false) end
+        if card.bg then
+            card.bg:Show()
+            UI:SetSolidColor(card.bg, unpack(bgColor))
+        end
+
+        if card.border then
+            card.border:SetShown(true)
+            card.border:SetColor(unpack(borderColor))
+        end
+    end
 end
 
 function UI:BuildChoiceCards(parent, tab, width)
@@ -109,12 +146,10 @@ function UI:BuildChoiceCards(parent, tab, width)
         local isSelected = holder.value == choice.value
         card.isDisabled = isDisabled
         if isSelected then
-            UI:SetSolidColor(card.bg, unpack(p.cardSelected))
-            card.border:SetColor(unpack(p.accent))
+            ApplyCardSurface(card, p, p.cardSelected, p.accent, UI.RADIUS.panel)
             card.check:Show()
         else
-            UI:SetSolidColor(card.bg, unpack(p.cardBg))
-            card.border:SetColor(unpack(p.cardBorder))
+            ApplyCardSurface(card, p, p.cardBg, p.cardBorder, UI.RADIUS.panel)
             card.check:Hide()
         end
 
@@ -448,14 +483,12 @@ function UI.WindowMixin:AddModuleGrid(tab)
         if mod.getEnabled then enabled = mod.getEnabled() == true end
         if card.check then card.check:SetChecked(enabled) end
         if enabled then
-            UI:SetSolidColor(card.bg, unpack(p.cardBg))
-            card.border:SetColor(unpack(p.cardBorder))
+            ApplyCardSurface(card, p, p.cardBg, p.cardBorder, UI.RADIUS.panel)
             card.title:SetTextColor(unpack(p.textActive))
             card.desc:SetTextColor(unpack(p.muted))
             if card.icon and card.icon.SetDesaturated then card.icon:SetDesaturated(false) end
         else
-            UI:SetSolidColor(card.bg, unpack(p.cardBgOff))
-            card.border:SetColor(unpack(p.cardBorderOff))
+            ApplyCardSurface(card, p, p.cardBgOff, p.cardBorderOff, UI.RADIUS.panel)
             card.title:SetTextColor(unpack(p.disabled))
             card.desc:SetTextColor(unpack(p.disabled))
             if card.icon and card.icon.SetDesaturated then card.icon:SetDesaturated(true) end
@@ -704,8 +737,7 @@ local function CreatePillButton(parent, text, onClick, win)
     btn:SetScript("OnClick", onClick)
     function btn:ApplyTheme(p)
         p = p or UI:GetPalette(win)
-        UI:SetSolidColor(self.bg, unpack(p.pillBg))
-        self.border:SetColor(unpack(p.pillBorder))
+        ApplyCardSurface(self, p, p.pillBg, p.pillBorder, UI.RADIUS.control)
         UI:SetSolidColor(self.hl, unpack(p.rowHover))
         self.label:SetTextColor(unpack(p.pillText))
     end
@@ -751,7 +783,16 @@ local function CreateCompactSizeBar(parent, cfg, onChange, win)
         p = p or UI:GetPalette(win)
         UI:SetSolidColor(rail, unpack(p.trackBg))
         UI:SetSolidColor(fill, unpack(p.trackFill))
-        UI:SetSolidColor(thumb, unpack(p.thumb))
+        if p.native ~= true and UI.MEDIA ~= nil then
+            thumb:SetSize(11, 11)
+            thumb:SetTexture(UI.MEDIA .. "circle")
+            local tc = p.thumb or p.accent
+            thumb:SetVertexColor(tc[1], tc[2], tc[3], 1)
+        else
+            thumb:SetSize(7, 13)
+            UI:SetSolidColor(thumb, unpack(p.thumb))
+        end
+
         readout:SetTextColor(unpack(p.text))
     end
 
@@ -1457,12 +1498,37 @@ function UI.WindowMixin:AddIconMatrix(tab)
         end
 
         for _, gCard in ipairs(self.groups) do
-            UI:SetSolidColor(gCard.bg, unpack(p.cardBg))
-            gCard.border:SetColor(unpack(p.cardBorder))
-            UI:SetSolidColor(gCard.head.bg, unpack(p.cardHead))
+            local modern = p.native ~= true
+            ApplyCardSurface(gCard, p, p.cardBg, p.cardBorder, UI.RADIUS.panel)
+            if gCard.head.roundBg == nil and UI.CreateRoundShape ~= nil then
+                gCard.head.roundBg = UI:CreateRoundShape(gCard.head, "BACKGROUND", -6, UI.RADIUS.panel - 1, gCard.head, 0)
+            end
+
+            if modern and gCard.head.roundBg ~= nil then
+                gCard.head.bg:Hide()
+                gCard.head.roundBg:SetShown(true)
+                gCard.head.roundBg:Paint(p.cardHead)
+            else
+                if gCard.head.roundBg then gCard.head.roundBg:SetShown(false) end
+                gCard.head.bg:Show()
+                UI:SetSolidColor(gCard.head.bg, unpack(p.cardHead))
+            end
+
             if gCard.head.hl then UI:SetSolidColor(gCard.head.hl, unpack(p.rowHover)) end
-            gCard.head.title:SetTextColor(unpack(p.textActive))
+            gCard.head.title:SetTextColor(unpack(p.labelText or p.textActive))
             gCard.head.count:SetTextColor(unpack(p.accent))
+            if gCard.head.chev then
+                local open = self.filterText ~= "" or not gCard.collapsed
+                if p.native ~= true and UI.MEDIA ~= nil then
+                    gCard.head.chev:SetTexture(UI.MEDIA .. "chevron")
+                    gCard.head.chev:SetVertexColor(p.muted[1], p.muted[2], p.muted[3], 1)
+                    pcall(gCard.head.chev.SetRotation, gCard.head.chev, open and 0 or (math.pi / 2))
+                else
+                    gCard.head.chev:SetTexture(open and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
+                    gCard.head.chev:SetVertexColor(1, 1, 1, 1)
+                    pcall(gCard.head.chev.SetRotation, gCard.head.chev, 0)
+                end
+            end
             if gCard.head.actionBtn then gCard.head.actionBtn:ApplyTheme(p) end
             UI:SetSolidColor(gCard.colHead.bg, unpack(p.cardSubHead))
             UI:SetSolidColor(gCard.colHead.sep, unpack(p.cardBorder))
@@ -1583,7 +1649,16 @@ function UI.WindowMixin:AddIconMatrix(tab)
         gCard:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -y)
         gCard:SetWidth(w)
         local open = searching or not gCard.collapsed
-        gCard.head.chev:SetTexture(open and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
+        local p = UI:GetPalette(win)
+        if p.native ~= true and UI.MEDIA ~= nil then
+            gCard.head.chev:SetTexture(UI.MEDIA .. "chevron")
+            gCard.head.chev:SetVertexColor(p.muted[1], p.muted[2], p.muted[3], 1)
+            pcall(gCard.head.chev.SetRotation, gCard.head.chev, open and 0 or (math.pi / 2))
+        else
+            gCard.head.chev:SetTexture(open and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
+            gCard.head.chev:SetVertexColor(1, 1, 1, 1)
+            pcall(gCard.head.chev.SetRotation, gCard.head.chev, 0)
+        end
         local gy = 1 + MATRIX_HEAD_H
         if not open then
             gCard.colHead:Hide()

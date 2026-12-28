@@ -34,7 +34,7 @@ local function DeferProtected(frame, key, func)
 end
 
 local function KeepWindowOnScreen(win)
-    if win.screenBoundsUpdating then return end
+    if win.screenBoundsUpdating or win.d4Sizing then return end
     if IsProtectedInCombat(win) then
         DeferProtected(win, GetSafeKey(win, "KeepOnScreen"), function() KeepWindowOnScreen(win) end)
 
@@ -206,6 +206,7 @@ function UI.WindowMixin:UpdateBodyLayout()
         HideChild(self.nav)
         HideChild(self.scrollFrame)
         HideChild(self.scrollBar)
+        if self.themeChrome ~= nil and self.themeChrome.navBg ~= nil then self.themeChrome.navBg:Hide() end
         self:UpdateInset(0, 0)
         if self.LayoutSideTabPanels then self:LayoutSideTabPanels() end
 
@@ -263,7 +264,7 @@ function UI.WindowMixin:UpdateBodyLayout()
             if navW > 0 then
                 self.themeChrome.navBg:ClearAllPoints()
                 self.themeChrome.navBg:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -28)
-                self.themeChrome.navBg:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 1, 1)
+                self.themeChrome.navBg:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 1, 6)
                 self.themeChrome.navBg:SetWidth(self.leftInset + navW - 2)
             end
         end
@@ -397,6 +398,7 @@ local function CreateGrip(win, name)
     local grip = CreateFrame("Button", name .. "Resize", win)
     grip:SetSize(24, 24)
     grip:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -4, 4)
+    grip:SetFrameLevel((win:GetFrameLevel() or 0) + 520)
     grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
     grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
     grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
@@ -476,14 +478,14 @@ local function MakeResizable(win, name, tab)
     local grip = CreateGrip(win, name)
     local function FinishSizing()
         if not win.d4Sizing then return end
+        grip:SetScript("OnUpdate", nil)
+        win.d4Sizing = false
         if IsProtectedInCombat(win) then
             DeferProtected(win, name .. ":StopSizing", FinishSizing)
 
             return
         end
 
-        win.d4Sizing = false
-        win:StopMovingOrSizing()
         if tab.onResize then tab.onResize(math.floor(win:GetWidth() + 0.5), math.floor(win:GetHeight() + 0.5)) end
         if tab.onMove then
             local p1, _, p3, p4, p5 = win:GetPoint()
@@ -493,17 +495,49 @@ local function MakeResizable(win, name, tab)
 
     grip:SetScript(
         "OnMouseDown",
-        function()
+        function(_, button)
+            if button ~= nil and button ~= "LeftButton" then return end
             if IsProtectedInCombat(win) then return end
             local left = win:GetLeft()
             local top = win:GetTop()
-            if left and top then
-                win:ClearAllPoints()
-                win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
-            end
-
+            local scale = win:GetEffectiveScale()
+            if left == nil or top == nil or scale == nil or scale <= 0 then return end
+            win:ClearAllPoints()
+            win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+            local cx, cy = GetCursorPosition()
+            local startX = cx / scale
+            local startY = cy / scale
+            local startW = win:GetWidth()
+            local startH = win:GetHeight()
+            local shift = win.leftShift or 0
+            local parentScale = UIParent:GetEffectiveScale()
+            local screenW = UIParent:GetWidth() * parentScale / scale
+            local effMaxW = maxWidth > 0 and math.min(maxWidth + shift, screenW - left) or (screenW - left)
+            local effMaxH = maxHeight > 0 and math.min(maxHeight, top) or top
+            local effMinW = math.min(minWidth + shift, effMaxW)
+            local effMinH = math.min(minHeight, effMaxH)
             win.d4Sizing = true
-            win:StartSizing("BOTTOMRIGHT")
+            grip:SetScript(
+                "OnUpdate",
+                function()
+                    if IsProtectedInCombat(win) then
+                        FinishSizing()
+
+                        return
+                    end
+
+                    if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then
+                        FinishSizing()
+
+                        return
+                    end
+
+                    local nx, ny = GetCursorPosition()
+                    local w = math.max(effMinW, math.min(effMaxW, startW + (nx / scale - startX)))
+                    local h = math.max(effMinH, math.min(effMaxH, startH + (startY - ny / scale)))
+                    win:SetSize(w, h)
+                end
+            )
         end
     )
 
@@ -635,34 +669,26 @@ local function EnsureThemeChrome(win)
     chrome:SetAllPoints(win)
     chrome:SetFrameLevel(math.max(0, win:GetFrameLevel()))
     chrome:EnableMouse(false)
-    chrome.bg = chrome:CreateTexture(nil, "BACKGROUND")
-    chrome.bg:SetAllPoints(chrome)
-    chrome.titleBg = chrome:CreateTexture(nil, "BORDER")
-    chrome.titleBg:SetPoint("TOPLEFT", chrome, "TOPLEFT", 1, -1)
-    chrome.titleBg:SetPoint("TOPRIGHT", chrome, "TOPRIGHT", -1, -1)
-    chrome.titleBg:SetHeight(27)
+    chrome.edgeShape = UI:CreateRoundShape(chrome, "BACKGROUND", -8, UI.RADIUS.window, chrome, 0)
+    chrome.bgShape = UI:CreateRoundShape(chrome, "BACKGROUND", -7, UI.RADIUS.window - 1, chrome, 1)
+    chrome.edgeShape:SetShown(true)
+    chrome.bgShape:SetShown(true)
+    chrome.titleAnchor = chrome:CreateTexture(nil, "BACKGROUND")
+    chrome.titleAnchor:SetPoint("TOPLEFT", chrome, "TOPLEFT", 1, -1)
+    chrome.titleAnchor:SetPoint("TOPRIGHT", chrome, "TOPRIGHT", -1, -1)
+    chrome.titleAnchor:SetHeight(27)
+    chrome.titleShape = UI:CreateRoundShape(chrome, "BACKGROUND", -6, UI.RADIUS.window - 1, chrome.titleAnchor, 0)
+    chrome.titleShape:SetShown(true)
+    chrome.titleBottom = chrome:CreateTexture(nil, "BACKGROUND", nil, -6)
+    chrome.titleBottom:SetPoint("BOTTOMLEFT", chrome.titleAnchor, "BOTTOMLEFT", 0, 0)
+    chrome.titleBottom:SetPoint("BOTTOMRIGHT", chrome.titleAnchor, "BOTTOMRIGHT", 0, 0)
+    chrome.titleBottom:SetHeight(UI.RADIUS.window)
     chrome.titleLine = chrome:CreateTexture(nil, "ARTWORK")
     chrome.titleLine:SetPoint("TOPLEFT", chrome, "TOPLEFT", 1, -28)
     chrome.titleLine:SetPoint("TOPRIGHT", chrome, "TOPRIGHT", -1, -28)
     chrome.titleLine:SetHeight(1)
-    chrome.navBg = chrome:CreateTexture(nil, "BORDER")
+    chrome.navBg = chrome:CreateTexture(nil, "BACKGROUND", nil, -5)
     chrome.navBg:Hide()
-    local function Edge(p1, p2, w, h)
-        local t = chrome:CreateTexture(nil, "OVERLAY")
-        t:SetPoint(p1, chrome, p1, 0, 0)
-        t:SetPoint(p2, chrome, p2, 0, 0)
-        if w then t:SetWidth(w) end
-        if h then t:SetHeight(h) end
-
-        return t
-    end
-
-    chrome.edges = {
-        Edge("TOPLEFT", "TOPRIGHT", nil, 1),
-        Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1),
-        Edge("TOPLEFT", "BOTTOMLEFT", 1, nil),
-        Edge("TOPRIGHT", "BOTTOMRIGHT", 1, nil),
-    }
     chrome:Hide()
     win.themeChrome = chrome
 
@@ -680,17 +706,26 @@ function UI.WindowMixin:ApplyDesign()
 
     chrome:SetShown(not isNative)
     if not isNative then
-        UI:SetSolidColor(chrome.bg, unpack(p.windowBg))
-        UI:SetSolidColor(chrome.titleBg, unpack(p.titleBg))
+        chrome.edgeShape:Paint(p.windowBorder)
+        chrome.bgShape:Paint(p.windowBg)
+        chrome.titleShape:Paint(p.titleBg)
+        UI:SetSolidColor(chrome.titleBottom, unpack(p.titleBg))
         UI:SetSolidColor(chrome.titleLine, unpack(p.windowBorder))
         UI:SetSolidColor(chrome.navBg, unpack(p.navBg))
-        for _, edge in ipairs(chrome.edges) do
-            UI:SetSolidColor(edge, unpack(p.windowBorder))
-        end
     end
 
     if self.titleBar then
-        if self.titleBar.Title then self.titleBar.Title:SetTextColor(unpack(isNative and {1, 0.82, 0} or p.textActive)) end
+        if self.titleBar.Title then
+            self.titleBar.Title:ClearAllPoints()
+            if isNative then
+                self.titleBar.Title:SetPoint("CENTER", self.titleBar, "TOP", 0, -12)
+            else
+                self.titleBar.Title:SetPoint("CENTER", self.titleBar, "CENTER", 0, 0)
+            end
+
+            self.titleBar.Title:SetTextColor(unpack(isNative and {1, 0.82, 0} or (p.title or p.textActive)))
+        end
+
         if self.titleBar.Version then self.titleBar.Version:SetTextColor(unpack(p.muted)) end
     end
 

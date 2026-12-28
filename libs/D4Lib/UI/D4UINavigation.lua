@@ -74,15 +74,22 @@ local function CreateNavButton(win, index)
     btn.Selected = btn:CreateTexture(nil, "BACKGROUND")
     btn.Selected:SetAllPoints(btn)
     UI:SetSolidColor(btn.Selected, 1, 0.82, 0, 0.2)
+    btn.SelectedRound = UI:CreateRoundShape(btn, "BACKGROUND", -7, UI.RADIUS.control, btn, 0)
     btn.Accent = btn:CreateTexture(nil, "ARTWORK")
     btn.Accent:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, -2)
     btn.Accent:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 2)
     btn.Accent:SetWidth(3)
     UI:SetSolidColor(btn.Accent, 0.35, 0.72, 1, 0.95)
     btn.Accent:Hide()
+    btn.AccentAnchor = btn:CreateTexture(nil, "BACKGROUND")
+    btn.AccentAnchor:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -3)
+    btn.AccentAnchor:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 3)
+    btn.AccentAnchor:SetWidth(3)
+    btn.AccentRound = UI:CreateRoundShape(btn, "ARTWORK", 7, 1.5, btn.AccentAnchor, 0)
     local highlight = btn:CreateTexture(nil, "HIGHLIGHT")
     highlight:SetAllPoints(btn)
     UI:SetSolidColor(highlight, 1, 1, 1, 0.1)
+    btn.Highlight = highlight
     btn.Icon = btn:CreateTexture(nil, "OVERLAY")
     btn.Icon:SetSize(15, 15)
     btn.Icon:Hide()
@@ -231,11 +238,22 @@ function UI.WindowMixin:UpdateNavSelection(keep)
     end
 
     self.navSelected = selected
+    local p = UI:GetPalette(self)
+    local modern = p.native ~= true
     for i = 1, nav.count or 0 do
         local btn = nav.buttons[i]
         local isSel = btn.element == selected
-        btn.Selected:SetShown(isSel)
-        if btn.Accent ~= nil then btn.Accent:SetShown(isSel and nav.modernStyle == true) end
+        if modern then
+            btn.Selected:Hide()
+            if btn.SelectedRound then btn.SelectedRound:SetShown(isSel) end
+            if btn.Accent then btn.Accent:Hide() end
+            if btn.AccentRound then btn.AccentRound:SetShown(isSel and nav.modernStyle == true) end
+        else
+            if btn.SelectedRound then btn.SelectedRound:SetShown(false) end
+            if btn.AccentRound then btn.AccentRound:SetShown(false) end
+            btn.Selected:SetShown(isSel)
+            if btn.Accent ~= nil then btn.Accent:SetShown(isSel and nav.modernStyle == true) end
+        end
     end
 end
 
@@ -305,7 +323,9 @@ function UI.WindowMixin:RefreshNav()
             btn:SetHeight(rowHeight)
             btn.element = element
             UI:SetSolidColor(btn.Selected, unpack(p.accentSoft))
+            if btn.SelectedRound then btn.SelectedRound:Paint(p.selected or p.accentSoft) end
             if btn.Accent then UI:SetSolidColor(btn.Accent, unpack(p.accent)) end
+            if btn.AccentRound then btn.AccentRound:Paint(p.accent) end
 
             if element.level == 1 then
                 btn.Label:SetFontObject("GameFontNormal")

@@ -335,6 +335,8 @@ CreateList = function(win, name, button, width, count, maxVisible)
     list:Hide()
     local bg = list:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(list)
+    local roundBorder = UI:CreateRoundShape(list, "BACKGROUND", -8, UI.RADIUS.panel, list, 0)
+    local roundBg = UI:CreateRoundShape(list, "BACKGROUND", -7, UI.RADIUS.panel - 1, list, 1)
     local function Edge(p1, p2, w, h)
         local t = list:CreateTexture(nil, "BORDER")
         t:SetPoint(p1, list, p1, 0, 0)
@@ -346,6 +348,8 @@ CreateList = function(win, name, button, width, count, maxVisible)
     end
 
     list.bg = bg
+    list.roundBorder = roundBorder
+    list.roundBg = roundBg
     list.edges = {
         Edge("TOPLEFT", "TOPRIGHT", nil, 1),
         Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1),
@@ -354,15 +358,20 @@ CreateList = function(win, name, button, width, count, maxVisible)
     }
     function list:ApplyTheme(p)
         p = p or UI:GetPalette(win)
-        if p.native then
-            UI:SetSolidColor(self.bg, 0.05, 0.05, 0.05, 0.95)
-        else
-            UI:SetSolidColor(self.bg, unpack(p.cardBg or p.windowBg))
+        local modern = p.native ~= true
+        self.bg:SetShown(not modern)
+        self.roundBorder:SetShown(modern)
+        self.roundBg:SetShown(modern)
+        for _, e in ipairs(self.edges) do
+            e:SetShown(not modern)
+            if not modern then UI:SetSolidColor(e, unpack(p.cardBorder or p.windowBorder)) end
         end
 
-        local bc = p.cardBorder or p.windowBorder
-        for _, e in ipairs(self.edges) do
-            UI:SetSolidColor(e, unpack(bc))
+        if modern then
+            self.roundBorder:Paint(p.cardBorder or p.windowBorder)
+            self.roundBg:Paint(p.cardBg or p.windowBg)
+        else
+            UI:SetSolidColor(self.bg, 0.05, 0.05, 0.05, 0.95)
         end
     end
 
