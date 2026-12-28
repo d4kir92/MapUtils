@@ -15,6 +15,125 @@ local Services = {
 	byKey = {},
 	byBit = {{}, {}},
 	leaves = {},
+	eventsCacheSeconds = 60,
+	eventsCheckedAt = nil,
+	activeEvents = nil,
+	activeEventsSig = nil,
+	lastCalendarActive = nil,
+	lastCalendarDay = nil,
+	calendarReady = false,
+	calendarRequested = false,
+}
+
+Services.holidayOrder = {
+	"winterveil",
+	"lunar",
+	"love",
+	"noblegarden",
+	"childrensweek",
+	"midsummer",
+	"brewfest",
+	"harvest",
+	"hallows",
+	"dayofthedead",
+	"pilgrims",
+	"fireworks",
+	"dmf_elwynn",
+	"dmf_mulgore",
+	"dmf_terokkar",
+}
+
+Services.holidays = {
+	winterveil = {
+		ids = {[141] = true},
+		fixed = {{12, 15, 1, 2}},
+		titles = {"Winter Veil", "Winterhauch"},
+	},
+	lunar = {
+		ids = {[327] = true},
+		titles = {"Lunar Festival", "Mondfest"},
+		years = {
+			[2025] = {1, 28, 2, 11},
+			[2026] = {2, 16, 3, 2},
+			[2027] = {2, 5, 2, 19},
+			[2028] = {1, 25, 2, 8},
+			[2029] = {2, 12, 2, 26},
+			[2030] = {2, 2, 2, 16},
+			[2031] = {1, 22, 2, 5},
+			[2032] = {2, 10, 2, 24},
+		},
+	},
+	love = {
+		ids = {[335] = true, [423] = true},
+		fixed = {{2, 7, 2, 21}},
+		titles = {"Love is in the Air", "Liebe liegt in der Luft"},
+	},
+	noblegarden = {
+		ids = {[181] = true},
+		easter = true,
+		titles = {"Noblegarden", "Nobelgarten"},
+	},
+	childrensweek = {
+		ids = {[201] = true},
+		fixed = {{4, 28, 5, 8}},
+		titles = {"Children's Week", "Kinderwoche"},
+	},
+	midsummer = {
+		ids = {[341] = true},
+		fixed = {{6, 21, 7, 5}},
+		titles = {"Midsummer", "Sonnenwendfest"},
+	},
+	brewfest = {
+		ids = {[372] = true},
+		fixed = {{9, 20, 10, 6}},
+		titles = {"Brewfest", "Braufest"},
+	},
+	harvest = {
+		ids = {[321] = true},
+		titles = {"Harvest Festival", "Erntedankfest"},
+		years = {
+			[2025] = {9, 29, 10, 6},
+			[2026] = {9, 18, 9, 25},
+			[2027] = {9, 8, 9, 15},
+			[2028] = {9, 26, 10, 3},
+			[2029] = {9, 15, 9, 22},
+			[2030] = {9, 5, 9, 12},
+			[2031] = {9, 24, 10, 1},
+			[2032] = {9, 12, 9, 19},
+		},
+	},
+	hallows = {
+		ids = {[324] = true},
+		fixed = {{10, 18, 11, 1}},
+		titles = {"Hallow's End", "Schlotternächte"},
+	},
+	dayofthedead = {
+		ids = {[409] = true},
+		fixed = {{11, 1, 11, 3}},
+		titles = {"Day of the Dead", "Tag der Toten"},
+	},
+	pilgrims = {
+		ids = {[404] = true},
+		thanksgiving = true,
+		titles = {"Pilgrim's Bounty", "Pilgerfreudenfest"},
+	},
+	fireworks = {
+		ids = {[62] = true},
+		fixed = {{12, 31, 1, 1}, {7, 4, 7, 4}},
+		titles = {"Fireworks Spectacular", "Feuerwerk"},
+	},
+	dmf_elwynn = {
+		ids = {[374] = true},
+		dmfSite = "elwynn",
+	},
+	dmf_mulgore = {
+		ids = {[375] = true},
+		dmfSite = "mulgore",
+	},
+	dmf_terokkar = {
+		ids = {[376] = true},
+		dmfSite = "terokkar",
+	},
 }
 
 MapUtils.NpcServices = Services
@@ -689,7 +808,336 @@ function Services.FindPrimaryLeaf(matched1, matched2)
 	return nil
 end
 
+function Services.CanRead(...)
+	local isSecret = issecretvalue
+	local canAccess = canaccessvalue
+	local isSecretTable = issecrettable
+	local canAccessTable = canaccesstable
+	if isSecret == nil and isSecretTable == nil then return true end
+	for i = 1, select("#", ...) do
+		local value = select(i, ...)
+		if value ~= nil then
+			if type(value) == "table" and isSecretTable ~= nil then
+				local ok, secret = pcall(isSecretTable, value)
+				if not ok or secret == true then
+					if canAccessTable == nil then return false end
+					local okAccess, accessible = pcall(canAccessTable, value)
+					if not okAccess or accessible ~= true then return false end
+				end
+			end
+
+			if isSecret ~= nil then
+				local ok, secret = pcall(isSecret, value)
+				if not ok or secret == true then
+					if canAccess == nil then return false end
+					local okAccess, accessible = pcall(canAccess, value)
+					if not okAccess or accessible ~= true then return false end
+				end
+			end
+		end
+	end
+
+	return true
+end
+
+function Services.EventDayKey(info)
+	if type(info) ~= "table" or not Services.CanRead(info) then return nil end
+	local rawYear, rawMonth, rawDay = info.year, info.month, info.monthDay
+	if not Services.CanRead(rawYear, rawMonth, rawDay) then return nil end
+	local year, month, day = tonumber(rawYear), tonumber(rawMonth), tonumber(rawDay)
+	if year == nil or month == nil or day == nil then return nil end
+
+	return year * 10000 + month * 100 + day
+end
+
+function Services.EventTimeValue(info)
+	if type(info) ~= "table" or not Services.CanRead(info) then return nil end
+	local rawYear, rawMonth, rawDay, rawHour, rawMinute = info.year, info.month, info.monthDay, info.hour, info.minute
+	if not Services.CanRead(rawYear, rawMonth, rawDay, rawHour, rawMinute) then return nil end
+	local year, month, day = tonumber(rawYear), tonumber(rawMonth), tonumber(rawDay)
+	if year == nil or month == nil or day == nil then return nil end
+
+	return ((year * 100 + month) * 100 + day) * 10000 + (tonumber(rawHour) or 0) * 100 + (tonumber(rawMinute) or 0)
+end
+
+function Services.GetEventNow()
+	if C_DateAndTime ~= nil and C_DateAndTime.GetCurrentCalendarTime ~= nil then
+		local ok, now = pcall(C_DateAndTime.GetCurrentCalendarTime)
+		if ok and type(now) == "table" and Services.CanRead(now) and Services.CanRead(now.year, now.month, now.monthDay, now.hour, now.minute) and type(now.year) == "number" and type(now.month) == "number" and type(now.monthDay) == "number" then
+			return {
+				year = now.year,
+				month = now.month,
+				monthDay = now.monthDay,
+				hour = tonumber(now.hour) or 0,
+				minute = tonumber(now.minute) or 0,
+			}
+		end
+	end
+
+	if date ~= nil then
+		local stamp = date("*t")
+		if type(stamp) == "table" then
+			return {
+				year = stamp.year,
+				month = stamp.month,
+				monthDay = stamp.day,
+				hour = stamp.hour or 0,
+				minute = stamp.min or 0,
+			}
+		end
+	end
+
+	return nil
+end
+
+function Services.IsInMonthDayRange(month, day, startMonth, startDay, endMonth, endDay)
+	local value = month * 100 + day
+	local startValue = startMonth * 100 + startDay
+	local endValue = endMonth * 100 + endDay
+	if startValue <= endValue then return value >= startValue and value <= endValue end
+
+	return value >= startValue or value <= endValue
+end
+
+function Services.IsInEasterWindow(now)
+	if now == nil or time == nil then return false end
+	local y = now.year
+	local a = y % 19
+	local b = math.floor(y / 100)
+	local c = y % 100
+	local d = math.floor(b / 4)
+	local e = b % 4
+	local f = math.floor((b + 8) / 25)
+	local g = math.floor((b - f + 1) / 3)
+	local h = (19 * a + b - d - g + 15) % 30
+	local i = math.floor(c / 4)
+	local k = c % 4
+	local l = (32 + 2 * e + 2 * i - h - k) % 7
+	local m = math.floor((a + 11 * h + 22 * l) / 451)
+	local eMonth = math.floor((h + l - 7 * m + 114) / 31)
+	local eDay = ((h + l - 7 * m + 114) % 31) + 1
+	local easterNoon = time({year = y, month = eMonth, day = eDay, hour = 12, min = 0, sec = 0})
+	local curNoon = time({year = y, month = now.month, day = now.monthDay, hour = 12, min = 0, sec = 0})
+	local deltaDays = math.floor((curNoon - easterNoon) / 86400 + 0.5)
+
+	return deltaDays >= 1 and deltaDays <= 8
+end
+
+function Services.IsInThanksgivingWindow(now)
+	if now == nil or now.month ~= 11 or time == nil or date == nil then return false end
+	local nov1 = date("*t", time({year = now.year, month = 11, day = 1, hour = 12, min = 0, sec = 0}))
+	if type(nov1) ~= "table" then return false end
+	local firstThu = 1 + ((5 - nov1.wday + 7) % 7)
+	local fourthThu = firstThu + 21
+
+	return now.monthDay >= fourthThu - 4 and now.monthDay <= fourthThu + 3
+end
+
+function Services.IsHolidayFallbackActive(holiday, now)
+	if holiday == nil then return false end
+	if holiday.dmfSite ~= nil then
+		if MapUtils.DarkmoonFaire ~= nil and MapUtils.DarkmoonFaire.GetStatus ~= nil then
+			local status = MapUtils.DarkmoonFaire.GetStatus(holiday.dmfSite)
+			if type(status) == "table" and status.state == "active" then return true end
+		end
+
+		return false
+	end
+
+	if now == nil then return false end
+	if holiday.fixed ~= nil then
+		for _, w in ipairs(holiday.fixed) do
+			if Services.IsInMonthDayRange(now.month, now.monthDay, w[1], w[2], w[3], w[4]) then return true end
+		end
+
+		return false
+	end
+
+	if holiday.years ~= nil then
+		local w = holiday.years[now.year]
+		if w ~= nil then return Services.IsInMonthDayRange(now.month, now.monthDay, w[1], w[2], w[3], w[4]) end
+
+		return false
+	end
+
+	if holiday.easter then return Services.IsInEasterWindow(now) end
+	if holiday.thanksgiving then return Services.IsInThanksgivingWindow(now) end
+
+	return false
+end
+
+function Services.MatchHolidayEvent(event)
+	if type(event) ~= "table" or not Services.CanRead(event) then return nil end
+	local rawID, rawTitle = event.eventID, event.title
+	local eventID = Services.CanRead(rawID) and tonumber(rawID) or nil
+	local title = Services.CanRead(rawTitle) and type(rawTitle) == "string" and rawTitle or nil
+	for _, key in ipairs(Services.holidayOrder) do
+		local holiday = Services.holidays[key]
+		if holiday ~= nil then
+			if eventID ~= nil and holiday.ids ~= nil and holiday.ids[eventID] then return key end
+			if title ~= nil and holiday.titles ~= nil then
+				for _, needle in ipairs(holiday.titles) do
+					if string.find(title, needle, 1, true) ~= nil then return key end
+				end
+			end
+		end
+	end
+
+	return nil
+end
+
+function Services.ReadCalendarHoliday(event, nowValue)
+	if type(event) ~= "table" then return nil, nil end
+	if not Services.CanRead(event) then return false, nil end
+	local seqType, calType, evType = event.sequenceType, event.calendarType, event.eventType
+	if not Services.CanRead(seqType, calType, evType) then return false, nil end
+	if seqType == "INFO" then return true, nil end
+	local isHoliday = calType == "HOLIDAY" or (Enum ~= nil and Enum.CalendarEventType ~= nil and evType == Enum.CalendarEventType.Holiday)
+	if not isHoliday then return true, nil end
+	if not Services.CanRead(event.eventID) and not Services.CanRead(event.title) then return false, nil end
+	local key = Services.MatchHolidayEvent(event)
+	if key == nil then return true, nil end
+	local startValue = Services.EventTimeValue(event.startTime)
+	local endValue = Services.EventTimeValue(event.endTime)
+	if (startValue == nil or nowValue >= startValue) and (endValue == nil or nowValue <= endValue) then return true, key end
+
+	return true, nil
+end
+
+function Services.ScanCalendarEvents(now)
+	if type(now) ~= "table" or not Services.CanRead(now) then return nil end
+	local nowYear, nowMonth, nowDay = now.year, now.month, now.monthDay
+	if not Services.CanRead(nowYear, nowMonth, nowDay) or nowYear == nil or nowMonth == nil or nowDay == nil then return nil end
+	if C_Calendar == nil or C_Calendar.GetMonthInfo == nil or C_Calendar.GetNumDayEvents == nil or C_Calendar.GetDayEvent == nil then return nil end
+	local okInfo, info = pcall(C_Calendar.GetMonthInfo, 0)
+	if not okInfo or type(info) ~= "table" or not Services.CanRead(info) then return nil end
+	local infoYear, infoMonth = info.year, info.month
+	if not Services.CanRead(infoYear, infoMonth) or infoYear == nil or infoMonth == nil then return nil end
+	local offset = (nowYear - infoYear) * 12 + (nowMonth - infoMonth)
+	if offset < -1 or offset > 1 then return nil end
+	local okCount, count = pcall(C_Calendar.GetNumDayEvents, offset, nowDay)
+	if not okCount or not Services.CanRead(count) or type(count) ~= "number" then return nil end
+	if count == 0 and not Services.calendarReady then return nil end
+
+	local active = {}
+	for _, key in ipairs(Services.holidayOrder) do
+		active[key] = false
+	end
+
+	local nowValue = Services.EventTimeValue(now)
+	if nowValue == nil then return nil end
+	local sawSecret = false
+	local readableCount = 0
+	for idx = 1, count do
+		local okEvent, event = pcall(C_Calendar.GetDayEvent, offset, nowDay, idx)
+		if okEvent then
+			local readable, key = Services.ReadCalendarHoliday(event, nowValue)
+			if readable == false then
+				sawSecret = true
+			elseif readable == true then
+				readableCount = readableCount + 1
+				if key ~= nil then active[key] = true end
+			end
+		end
+	end
+
+	if sawSecret and readableCount == 0 then return nil end
+
+	return active, sawSecret
+end
+
+function Services.BuildEventsSignature(active)
+	local parts = {"m" .. tostring(active ~= nil and active.month or 0)}
+	if active ~= nil then
+		for _, key in ipairs(Services.holidayOrder) do
+			if active[key] then tinsert(parts, key) end
+		end
+	end
+
+	return table.concat(parts, ":")
+end
+
+function Services.EvaluateEvents()
+	local now = Services.GetEventNow()
+	local dayKey = Services.EventDayKey(now)
+	local calActive, sawSecret = Services.ScanCalendarEvents(now)
+	local active = {}
+	if calActive ~= nil then
+		if not sawSecret and dayKey ~= nil then
+			Services.lastCalendarActive = calActive
+			Services.lastCalendarDay = dayKey
+		end
+
+		for _, key in ipairs(Services.holidayOrder) do
+			active[key] = calActive[key] == true
+		end
+	elseif Services.lastCalendarActive ~= nil and dayKey ~= nil and Services.lastCalendarDay == dayKey then
+		for _, key in ipairs(Services.holidayOrder) do
+			active[key] = Services.lastCalendarActive[key] == true
+		end
+	else
+		for _, key in ipairs(Services.holidayOrder) do
+			active[key] = Services.IsHolidayFallbackActive(Services.holidays[key], now)
+		end
+	end
+
+	for _, key in ipairs({"dmf_elwynn", "dmf_mulgore", "dmf_terokkar"}) do
+		if not active[key] and Services.IsHolidayFallbackActive(Services.holidays[key], now) then active[key] = true end
+	end
+
+	active.month = now ~= nil and now.month or 0
+
+	return active, Services.BuildEventsSignature(active)
+end
+
+function Services.GetActiveEvents()
+	local stamp = GetTime ~= nil and GetTime() or 0
+	if Services.activeEvents == nil or Services.eventsCheckedAt == nil or stamp - Services.eventsCheckedAt >= Services.eventsCacheSeconds then
+		Services.activeEvents, Services.activeEventsSig = Services.EvaluateEvents()
+		Services.eventsCheckedAt = stamp
+	end
+
+	return Services.activeEvents, Services.activeEventsSig
+end
+
+function Services.GetEventsSignature()
+	local _, sig = Services.GetActiveEvents()
+
+	return sig or ""
+end
+
+function Services.IsEventActive(eventKey)
+	if eventKey == nil then return true end
+	local active = Services.GetActiveEvents()
+	if type(eventKey) == "number" then return active.month == 0 or active.month == eventKey end
+	if Services.holidays[eventKey] == nil then return true end
+
+	return active[eventKey] == true
+end
+
+function Services.RequestCalendar()
+	if Services.calendarRequested then return end
+	if C_Calendar == nil or C_Calendar.OpenCalendar == nil then return end
+	if CalendarFrame ~= nil and CalendarFrame.IsShown ~= nil then
+		local ok, shown = pcall(CalendarFrame.IsShown, CalendarFrame)
+		if not ok or not Services.CanRead(shown) or shown then return end
+	end
+
+	Services.calendarRequested = true
+	pcall(C_Calendar.OpenCalendar)
+end
+
+function Services.RefreshEvents(calendarReady)
+	if calendarReady then Services.calendarReady = true end
+	local prevSig = Services.activeEventsSig
+	Services.activeEvents, Services.activeEventsSig = Services.EvaluateEvents()
+	Services.eventsCheckedAt = GetTime ~= nil and GetTime() or 0
+	if prevSig ~= nil and prevSig ~= Services.activeEventsSig then MapUtils:RefreshNpcServices() end
+end
+
 function Services.BuildRowEntry(mapID, row, activeMask1, activeMask2, playerFaction, playerClass, allClasses)
+	local eventKey = row[9]
+	if eventKey ~= nil and not Services.IsEventActive(eventKey) then return nil end
 	local faction = row[5]
 	if faction ~= nil and faction ~= playerFaction then return nil end
 	local rowMask = row[6] or 0
@@ -725,6 +1173,7 @@ function Services.BuildRowEntry(mapID, row, activeMask1, activeMask2, playerFact
 		matchedMask = matched1,
 		matchedVendorMask = matched2,
 		classFile = row[7],
+		eventKey = eventKey,
 		primary = primary,
 		icon = icon,
 		ringed = ringed,
@@ -736,7 +1185,8 @@ end
 function Services.BuildEntriesForMap(mapID, activeMask1, activeMask2, playerFaction, playerClass, allClasses)
 	local data = MapUtils.NPCSERVICES
 	if type(data) ~= "table" then return nil end
-	if Services.mapEntriesData ~= data or Services.mapEntriesMask ~= activeMask1 or Services.mapEntriesMask2 ~= activeMask2 or Services.mapEntriesFaction ~= playerFaction or Services.mapEntriesClass ~= playerClass or Services.mapEntriesAllClasses ~= allClasses then
+	local eventSig = Services.GetEventsSignature()
+	if Services.mapEntriesData ~= data or Services.mapEntriesMask ~= activeMask1 or Services.mapEntriesMask2 ~= activeMask2 or Services.mapEntriesFaction ~= playerFaction or Services.mapEntriesClass ~= playerClass or Services.mapEntriesAllClasses ~= allClasses or Services.mapEntriesEventSig ~= eventSig then
 		wipe(Services.mapEntriesCache)
 		Services.mapEntriesData = data
 		Services.mapEntriesMask = activeMask1
@@ -744,6 +1194,7 @@ function Services.BuildEntriesForMap(mapID, activeMask1, activeMask2, playerFact
 		Services.mapEntriesFaction = playerFaction
 		Services.mapEntriesClass = playerClass
 		Services.mapEntriesAllClasses = allClasses
+		Services.mapEntriesEventSig = eventSig
 	end
 
 	local cached = Services.mapEntriesCache[mapID]
@@ -867,6 +1318,14 @@ function MapUtils:NpcServicesPinsEnabled(minimap, mapID)
 	return MapUtils:IsPinShownOnMap(Services.pinsKey, true, mapID)
 end
 
+function MapUtils:IsNpcServiceEventActive(eventKey)
+	return Services.IsEventActive(eventKey)
+end
+
+function MapUtils:GetNpcServiceEventsSignature()
+	return Services.GetEventsSignature()
+end
+
 function MapUtils:GetNpcServicesWorldState(mapID)
 	if mapID == nil or not MapUtils:NpcServicesPinsEnabled(false, mapID) then return "" end
 	local activeMask1, activeMask2 = Services.GetActiveMask()
@@ -875,8 +1334,9 @@ function MapUtils:GetNpcServicesWorldState(mapID)
 	local classFile = Services.GetPlayerClass() or ""
 	local allClasses = MapUtils:GetConfig(Services.allClassesKey, false) and "1" or "0"
 	local oneMap = MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap() and MapUtils.IsZoneDetailArtFull ~= nil and MapUtils:IsZoneDetailArtFull() and "1" or "0"
+	local eventSig = Services.GetEventsSignature()
 
-	return format("%d:%d:%s:%s:%s:%s:%d", activeMask1, activeMask2, faction, classFile, allClasses, oneMap, Services.version)
+	return format("%d:%d:%s:%s:%s:%s:%s:%d", activeMask1, activeMask2, faction, classFile, allClasses, oneMap, eventSig, Services.version)
 end
 
 function MapUtils:GetNpcServicesMinimapState()
@@ -886,8 +1346,9 @@ function MapUtils:GetNpcServicesMinimapState()
 	local faction = Services.GetPlayerFaction() or ""
 	local classFile = Services.GetPlayerClass() or ""
 	local allClasses = MapUtils:GetConfig(Services.allClassesKey, false) and "1" or "0"
+	local eventSig = Services.GetEventsSignature()
 
-	return format("%d:%d:%s:%s:%s:%d", activeMask1, activeMask2, faction, classFile, allClasses, Services.version)
+	return format("%d:%d:%s:%s:%s:%s:%d", activeMask1, activeMask2, faction, classFile, allClasses, eventSig, Services.version)
 end
 
 function Services.AppendProjectedSource(items, sourceID, space, hostLeft, hostTop, hostW, hostH, activeMask1, activeMask2, playerFaction, playerClass, allClasses)
@@ -1014,4 +1475,18 @@ function MapUtils:RefreshNpcServices()
 	if MapUtils.RefreshPinToggleIcons ~= nil then MapUtils:RefreshPinToggleIcons() end
 end
 
+function Services.OnEvent(_, event)
+	if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
+		Services.RequestCalendar()
+		Services.RefreshEvents(false)
+	elseif event == "CALENDAR_UPDATE_EVENT_LIST" then
+		Services.RefreshEvents(true)
+	end
+end
+
+Services.eventFrame = CreateFrame("Frame")
+Services.eventFrame:RegisterEvent("PLAYER_LOGIN")
+Services.eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+pcall(Services.eventFrame.RegisterEvent, Services.eventFrame, "CALENDAR_UPDATE_EVENT_LIST")
+Services.eventFrame:SetScript("OnEvent", MapUtils.ProfileEvent("npcservices OnEvent", Services.OnEvent))
 MapUtils.ProfileTable("NpcServices", Services)

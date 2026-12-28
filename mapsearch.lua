@@ -140,8 +140,9 @@ end
 local function GetIndexKey()
 	local fac = GetPlayerFactionCode() or "N"
 	local loc = GetLocale ~= nil and GetLocale() or "enUS"
+	local evSig = MapUtils.GetNpcServiceEventsSignature ~= nil and MapUtils:GetNpcServiceEventsSignature() or ""
 
-	return fac .. ":" .. loc
+	return fac .. ":" .. loc .. ":" .. evSig
 end
 
 local function AddItem(list, cat, name, sub, mapID, x, y, icon, extraHay, priority)
@@ -311,7 +312,8 @@ local function StageNpcServices(st, deadline)
 			processed = processed + 1
 			local faction = row[5]
 			local npcID = row[1] or 0
-			if npcID > 0 and (faction == nil or fac == nil or faction == fac) then
+			local eventKey = row[9]
+			if npcID > 0 and (faction == nil or fac == nil or faction == fac) and (eventKey == nil or MapUtils.IsNpcServiceEventActive == nil or MapUtils:IsNpcServiceEventActive(eventKey)) then
 				local dedupe = mapID .. ":" .. npcID
 				if not st.npcSeen[dedupe] then
 					st.npcSeen[dedupe] = true
