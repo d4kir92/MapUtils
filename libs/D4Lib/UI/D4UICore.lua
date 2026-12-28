@@ -179,13 +179,21 @@ function UI:GetPalette(win)
 end
 
 function D4:GetUIPalette(design)
-    return UI:GetPalette(design)
+    return UI:GetPalette(design or UI.design)
+end
+
+function D4:GetUIDesign()
+    return UI.design or "forever"
 end
 
 function D4:SetUIDesign(design)
+    if type(design) ~= "string" or UI.PALETTES[design] == nil then design = "forever" end
+    UI.design = design
     for win in pairs(UI.windows) do
         if win.SetDesign then win:SetDesign(design) end
     end
+
+    if D4.RefreshCustomContextMenuTheme then D4:RefreshCustomContextMenuTheme() end
 end
 local NEW_DAYS = 5
 local NEW_SECONDS = NEW_DAYS * 24 * 60 * 60

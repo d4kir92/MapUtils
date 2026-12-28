@@ -824,6 +824,7 @@ function D4:CreateUIWindow(tab)
     win.pages = tab.pages == true or tab.navigation == "pages"
     win.navWidth = tab.navWidth
     win.design = (type(tab.design) == "string" and UI.PALETTES[tab.design] ~= nil) and tab.design or "forever"
+    if type(tab.design) == "string" and UI.PALETTES[tab.design] ~= nil then UI.design = win.design end
     UI.windows[win] = true
     win.activePage = nil
     win.layoutSuspended = false
