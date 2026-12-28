@@ -136,6 +136,16 @@ Services.holidays = {
 	},
 }
 
+Services.holidayByID = {}
+for _, key in ipairs(Services.holidayOrder) do
+	local holiday = Services.holidays[key]
+	if holiday ~= nil and holiday.ids ~= nil then
+		for id in pairs(holiday.ids) do
+			Services.holidayByID[id] = key
+		end
+	end
+end
+
 MapUtils.NpcServices = Services
 local function HasBit(mask, bitVal)
 	if mask == nil or mask == 0 or bitVal == nil or bitVal == 0 then return false end
@@ -938,15 +948,19 @@ function Services.IsInEasterWindow(now)
 end
 
 function Services.IsInThanksgivingWindow(now)
-	if now == nil or now.month ~= 11 or time == nil or date == nil then return false end
+	if now == nil or (now.month ~= 11 and now.month ~= 12) or time == nil or date == nil then return false end
 	local nov1Epoch = time({year = now.year, month = 11, day = 1, hour = 12, min = 0, sec = 0})
 	if nov1Epoch == nil then return false end
 	local nov1 = date("*t", nov1Epoch)
 	if type(nov1) ~= "table" then return false end
 	local firstThu = 1 + ((5 - nov1.wday + 7) % 7)
 	local fourthThu = firstThu + 21
+	local thuNoon = time({year = now.year, month = 11, day = fourthThu, hour = 12, min = 0, sec = 0})
+	local curNoon = time({year = now.year, month = now.month, day = now.monthDay, hour = 12, min = 0, sec = 0})
+	if thuNoon == nil or curNoon == nil then return false end
+	local deltaDays = math.floor((curNoon - thuNoon) / 86400 + 0.5)
 
-	return now.monthDay >= fourthThu - 4 and now.monthDay <= fourthThu + 3
+	return deltaDays >= -4 and deltaDays <= 3
 end
 
 function Services.IsHolidayFallbackActive(holiday, now)
@@ -986,12 +1000,16 @@ function Services.MatchHolidayEvent(event)
 	if type(event) ~= "table" or not Services.CanRead(event) then return nil end
 	local rawID, rawTitle = event.eventID, event.title
 	local eventID = Services.CanRead(rawID) and tonumber(rawID) or nil
+	if eventID ~= nil then
+		local byID = Services.holidayByID[eventID]
+		if byID ~= nil then return byID end
+	end
+
 	local title = Services.CanRead(rawTitle) and type(rawTitle) == "string" and rawTitle or nil
-	for _, key in ipairs(Services.holidayOrder) do
-		local holiday = Services.holidays[key]
-		if holiday ~= nil then
-			if eventID ~= nil and holiday.ids ~= nil and holiday.ids[eventID] then return key end
-			if title ~= nil and holiday.titles ~= nil then
+	if title ~= nil then
+		for _, key in ipairs(Services.holidayOrder) do
+			local holiday = Services.holidays[key]
+			if holiday ~= nil and holiday.titles ~= nil then
 				for _, needle in ipairs(holiday.titles) do
 					if string.find(title, needle, 1, true) ~= nil then return key end
 				end
@@ -1116,8 +1134,13 @@ end
 function Services.GetActiveEvents()
 	local stamp = GetTime ~= nil and GetTime() or 0
 	if Services.activeEvents == nil or Services.eventsCheckedAt == nil or stamp - Services.eventsCheckedAt >= Services.eventsCacheSeconds then
+		local prevSig = Services.activeEventsSig
 		Services.activeEvents, Services.activeEventsSig = Services.EvaluateEvents()
 		Services.eventsCheckedAt = stamp
+		if prevSig ~= nil and prevSig ~= Services.activeEventsSig then
+			wipe(Services.worldCache)
+			wipe(Services.minimapCache)
+		end
 	end
 
 	return Services.activeEvents, Services.activeEventsSig
@@ -1499,6 +1522,7 @@ function MapUtils:RefreshNpcServices()
 end
 
 function Services.OnEvent(_, event)
+	if not MapUtils:HasNpcServicesData() then return end
 	if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
 		Services.RequestCalendar()
 		Services.RefreshEvents(false)
