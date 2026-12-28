@@ -1594,6 +1594,7 @@ function MapUtils:InitSetting()
 			["extras"] = cfg.extras,
 			["onConfigure"] = cfg.onConfigure,
 			["configureTooltip"] = cfg.configureTooltip,
+			["pageTooltip"] = cfg.pageTooltip,
 			["getEnabled"] = function()
 				local worldOn = MapUtils:IsPinCategoryEnabled(key) and (MapUtils:GetPinScopeSetting(key, true, false) or (not isZoneOnly and MapUtils:GetPinScopeSetting(key, true, true)))
 
@@ -1915,7 +1916,11 @@ function MapUtils:InitSetting()
 			["icon"] = "Interface\\Icons\\INV_Misc_Coin_02",
 			["minimapKey"] = "NPCSERVICEMINIMAPPINS",
 			["refresh"] = refreshNpc,
+			["extras"] = {
+				MakeExtraMinimapSize("NPCSERVICEWORLDMAPPINS", "NPCSERVICEMINIMAPPINS", refreshNpc, true),
+			},
 			["onConfigure"] = function() maset:SelectPage("NPCSERVICES") end,
+			["pageTooltip"] = "LID_NPCSERVICES",
 		}))
 	end
 
@@ -1928,6 +1933,7 @@ function MapUtils:InitSetting()
 			["icon"] = "Interface\\GossipFrame\\AvailableQuestIcon",
 			["refresh"] = function() MapUtils:RefreshQuestGivers() end,
 			["onConfigure"] = function() maset:SelectPage("QUESTS") end,
+			["pageTooltip"] = "LID_QUESTS",
 		}))
 	end
 
@@ -1940,6 +1946,7 @@ function MapUtils:InitSetting()
 			["icon"] = "Interface\\GossipFrame\\ActiveQuestIcon",
 			["refresh"] = function() MapUtils:RefreshQuestTurnIns() end,
 			["onConfigure"] = function() maset:SelectPage("QUESTS") end,
+			["pageTooltip"] = "LID_QUESTS",
 		}))
 	end
 
@@ -2035,7 +2042,14 @@ function MapUtils:InitSetting()
 		AddTooltip(AddPinCategory("NPCSERVICEWORLDMAPPINS", refreshNpc, "LID_NPCSERVICEWORLDMAPPINS", "2026-12-22"), "LID_NPCSERVICEWORLDMAPPINS", "LID_NPCSERVICEWORLDMAPPINSDESC")
 		AddCheckbox("NPCSERVICEMINIMAPPINS", true, refreshNpc, "LID_MINIMAPPINS", "2026-12-22")
 		AddPinMinimapSize("NPCSERVICEWORLDMAPPINS", "NPCSERVICEMINIMAPPINS", refreshNpc)
-		AddTooltip(Requires(AddCheckbox("NPCSERVICEALLCLASSES", false, refreshNpc, nil, "2026-12-22"), "NPCSERVICEWORLDMAPPINS_ENABLED"), "LID_NPCSERVICEALLCLASSES", "LID_NPCSERVICEALLCLASSESDESC")
+		AddTooltip(
+			maset:AddDependency(
+				AddCheckbox("NPCSERVICEALLCLASSES", false, refreshNpc, nil, "2026-12-22"),
+				function() return MapUtils:GetConfig("NPCSERVICEWORLDMAPPINS_ENABLED", true) or MapUtils:GetConfig("NPCSERVICEMINIMAPPINS", true) end
+			),
+			"LID_NPCSERVICEALLCLASSES",
+			"LID_NPCSERVICEALLCLASSESDESC"
+		)
 
 		local npcGroups = {}
 		local allNpcLeaves = {}
@@ -2047,10 +2061,14 @@ function MapUtils:InitSetting()
 				["icon"] = iconSpec,
 				["added"] = leaf.added,
 				["search"] = leaf.key .. " " .. leaf.id,
-				["getEnabled"] = function() return MapUtils:GetNpcServiceOption(leaf.key, leaf.default) end,
-				["setEnabled"] = function(v) MapUtils:SetNpcServiceOption(leaf.key, v) end,
+				["getEnabled"] = function()
+					return MapUtils:GetNpcServiceOption(leaf.key, leaf.default) or MapUtils:GetNpcServiceMinimapOption(leaf.key, leaf.default)
+				end,
+				["setEnabled"] = function(v) MapUtils:SetNpcServiceBothOptions(leaf.key, v) end,
 				["getZone"] = function() return MapUtils:GetNpcServiceOption(leaf.key, leaf.default) end,
 				["setZone"] = function(v) MapUtils:SetNpcServiceOption(leaf.key, v) end,
+				["getMinimap"] = function() return MapUtils:GetNpcServiceMinimapOption(leaf.key, leaf.default) end,
+				["setMinimap"] = function(v) MapUtils:SetNpcServiceMinimapOption(leaf.key, v) end,
 			}
 		end
 
@@ -2071,11 +2089,13 @@ function MapUtils:InitSetting()
 				local grpRows = {}
 				CollectNpcLeaves(topNode.children, grpRows)
 				if #grpRows > 0 then
+					local curNode = topNode
 					local iconSpec = topNode.atlas ~= nil and {["atlas"] = topNode.atlas[1], ["fallback"] = topNode.file} or topNode.file
 					tinsert(npcGroups, {
 						["key"] = "NPC_" .. strupper(topNode.id),
 						["label"] = topNode.label,
 						["icon"] = iconSpec,
+						["setGroup"] = function(v) MapUtils:SetNpcServiceGroupBoth(curNode, v) end,
 						["rows"] = grpRows,
 					})
 				end
@@ -2084,30 +2104,29 @@ function MapUtils:InitSetting()
 
 		maset:AddIconMatrix({
 			["label"] = "LID_NPCSERVICES",
-			["search"] = "npcservices vendors facilities trainers",
+			["search"] = "npcservices vendors facilities trainers minimap",
 			["whatsNew"] = false,
 			["summaryFunc"] = function()
 				local active = 0
 				for _, leaf in ipairs(allNpcLeaves) do
-					if MapUtils:GetNpcServiceOption(leaf.key, leaf.default) then active = active + 1 end
+					if MapUtils:GetNpcServiceOption(leaf.key, leaf.default) or MapUtils:GetNpcServiceMinimapOption(leaf.key, leaf.default) then active = active + 1 end
 				end
 
 				return format(MapUtils:Trans("LID_NPCSERVICES_MATRIX_SUMMARY"), active, #allNpcLeaves)
 			end,
 			["actions"] = {
 				{["label"] = "LID_DEFAULTS", ["func"] = function() MapUtils:ResetNpcServiceDefaults() end},
-				{["label"] = "LID_SHOWALL", ["func"] = function()
-					for _, leaf in ipairs(allNpcLeaves) do MapUtils:SetNpcServiceOption(leaf.key, true) end
-				end},
-				{["label"] = "LID_HIDEALL", ["func"] = function()
-					for _, leaf in ipairs(allNpcLeaves) do MapUtils:SetNpcServiceOption(leaf.key, false) end
-				end},
+				{["label"] = "LID_SHOWALL", ["func"] = function() MapUtils:SetAllNpcServices(true) end},
+				{["label"] = "LID_HIDEALL", ["func"] = function() MapUtils:SetAllNpcServices(false) end},
 			},
 			["columns"] = {
 				["nameLabel"] = "LID_ICONCOL_CATEGORY",
-				["zoneLabel"] = "LID_ICONCOL_ENABLE",
+				["zoneLabel"] = "LID_ICONCOL_ZONE",
+				["zoneDesc"] = "LID_ICONMATRIX_COL_ZONE_DESC",
 				["azeroth"] = false,
-				["minimap"] = false,
+				["minimap"] = true,
+				["minimapLabel"] = "LID_ICONCOL_MINIMAP",
+				["minimapDesc"] = "LID_ICONMATRIX_COL_MINIMAP_DESC",
 				["size"] = false,
 				["configure"] = false,
 			},

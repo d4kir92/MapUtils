@@ -6,7 +6,8 @@ local Services = {
 	version = 0,
 	worldCache = {},
 	minimapCache = {},
-	mapEntriesCache = {},
+	mapEntriesWorld = {entries = {}},
+	mapEntriesMinimap = {entries = {}},
 	primaryByMask = {},
 	availableBits = nil,
 	availableBits2 = nil,
@@ -650,6 +651,7 @@ local function IndexTree(nodes)
 			IndexTree(node.children)
 		elseif node.key ~= nil then
 			node.maskSlot = node.maskSlot or 1
+			node.minimapKey = node.key .. "_MINIMAP"
 			Services.byKey[node.key] = node
 			Services.byBit[node.maskSlot][node.bit] = node
 			tinsert(Services.leaves, node)
@@ -743,13 +745,29 @@ function Services.GetOption(key, default)
 	return MAUTTAB[key] == true
 end
 
-function Services.GetActiveMask()
+function Services.GetMinimapOption(key, default)
+	if type(MAUTTAB) == "table" then
+		local mmVal = MAUTTAB[key .. "_MINIMAP"]
+		if mmVal ~= nil then return mmVal == true end
+	end
+
+	return Services.GetOption(key, default)
+end
+
+function Services.KeepMinimapState(key, default)
+	MAUTTAB = MAUTTAB or {}
+	local mmKey = key .. "_MINIMAP"
+	if MAUTTAB[mmKey] == nil then MAUTTAB[mmKey] = Services.GetOption(key, default) end
+end
+
+function Services.GetActiveMask(minimap)
 	local avail1, avail2 = Services.GetAvailableBits()
 	local mask1, mask2 = 0, 0
+	local getter = minimap and Services.GetMinimapOption or Services.GetOption
 	for _, leaf in ipairs(Services.leaves) do
 		if leaf.maskSlot == 2 then
-			if HasBit(avail2, leaf.bit) and Services.GetOption(leaf.key, leaf.default) then mask2 = BitOr(mask2, leaf.bit) end
-		elseif HasBit(avail1, leaf.bit) and Services.GetOption(leaf.key, leaf.default) then
+			if HasBit(avail2, leaf.bit) and getter(leaf.key, leaf.default) then mask2 = BitOr(mask2, leaf.bit) end
+		elseif HasBit(avail1, leaf.bit) and getter(leaf.key, leaf.default) then
 			mask1 = BitOr(mask1, leaf.bit)
 		end
 	end
@@ -788,6 +806,7 @@ function Services.SetGroupState(node, value)
 			if child.children ~= nil then
 				Walk(child.children)
 			elseif Services.IsNodeAvailable(child) then
+				Services.KeepMinimapState(child.key, child.default)
 				MapUtils:SV(MAUTTAB, child.key, target)
 				if MapUtils.SyncOptionCheckbox ~= nil then MapUtils:SyncOptionCheckbox(child.key, target) end
 			end
@@ -797,8 +816,43 @@ function Services.SetGroupState(node, value)
 	if node.children ~= nil then
 		Walk(node.children)
 	elseif node.key ~= nil then
+		Services.KeepMinimapState(node.key, node.default)
 		MapUtils:SV(MAUTTAB, node.key, target)
 		if MapUtils.SyncOptionCheckbox ~= nil then MapUtils:SyncOptionCheckbox(node.key, target) end
+	end
+
+	if target then
+		if MAUTTAB[Services.pinsKey .. "_ENABLED"] == false then
+			MapUtils:SV(MAUTTAB, Services.pinsKey .. "_ENABLED", true)
+			if MapUtils.SyncOptionCheckbox ~= nil then MapUtils:SyncOptionCheckbox(Services.pinsKey .. "_ENABLED", true) end
+		end
+
+		if not MapUtils:GetPinScopeSetting(Services.pinsKey, true, false) then MapUtils:SV(MAUTTAB, Services.pinsKey, true) end
+	end
+
+	MapUtils:RefreshNpcServices()
+end
+
+function Services.SetNodeBoth(node, value)
+	if node == nil then return end
+	MAUTTAB = MAUTTAB or {}
+	local target = value == true
+	local function Walk(children)
+		for _, child in ipairs(children or {}) do
+			if child.children ~= nil then
+				Walk(child.children)
+			elseif Services.IsNodeAvailable(child) then
+				MapUtils:SV(MAUTTAB, child.key, target)
+				MapUtils:SV(MAUTTAB, child.minimapKey, target)
+			end
+		end
+	end
+
+	if node.children ~= nil then
+		Walk(node.children)
+	elseif node.key ~= nil then
+		MapUtils:SV(MAUTTAB, node.key, target)
+		MapUtils:SV(MAUTTAB, node.minimapKey or (node.key .. "_MINIMAP"), target)
 	end
 
 	if target and not MapUtils:GetPinScopeSetting(Services.pinsKey, true, false) then MapUtils:SV(MAUTTAB, Services.pinsKey, true) end
@@ -1166,6 +1220,8 @@ function Services.GetActiveEvents()
 		if prevSig ~= nil and prevSig ~= Services.activeEventsSig then
 			wipe(Services.worldCache)
 			wipe(Services.minimapCache)
+			wipe(Services.mapEntriesWorld.entries)
+			wipe(Services.mapEntriesMinimap.entries)
 		end
 	end
 
@@ -1256,26 +1312,27 @@ function Services.BuildRowEntry(mapID, row, activeMask1, activeMask2, playerFact
 	}
 end
 
-function Services.BuildEntriesForMap(mapID, activeMask1, activeMask2, playerFaction, playerClass, allClasses)
+function Services.BuildEntriesForMap(mapID, activeMask1, activeMask2, playerFaction, playerClass, allClasses, minimap)
 	local data = MapUtils.NPCSERVICES
 	if type(data) ~= "table" then return nil end
 	local eventSig = Services.GetEventsSignature()
-	if Services.mapEntriesData ~= data or Services.mapEntriesMask ~= activeMask1 or Services.mapEntriesMask2 ~= activeMask2 or Services.mapEntriesFaction ~= playerFaction or Services.mapEntriesClass ~= playerClass or Services.mapEntriesAllClasses ~= allClasses or Services.mapEntriesEventSig ~= eventSig then
-		wipe(Services.mapEntriesCache)
-		Services.mapEntriesData = data
-		Services.mapEntriesMask = activeMask1
-		Services.mapEntriesMask2 = activeMask2
-		Services.mapEntriesFaction = playerFaction
-		Services.mapEntriesClass = playerClass
-		Services.mapEntriesAllClasses = allClasses
-		Services.mapEntriesEventSig = eventSig
+	local bucket = minimap and Services.mapEntriesMinimap or Services.mapEntriesWorld
+	if bucket.data ~= data or bucket.mask ~= activeMask1 or bucket.mask2 ~= activeMask2 or bucket.faction ~= playerFaction or bucket.class ~= playerClass or bucket.allClasses ~= allClasses or bucket.eventSig ~= eventSig then
+		wipe(bucket.entries)
+		bucket.data = data
+		bucket.mask = activeMask1
+		bucket.mask2 = activeMask2
+		bucket.faction = playerFaction
+		bucket.class = playerClass
+		bucket.allClasses = allClasses
+		bucket.eventSig = eventSig
 	end
 
-	local cached = Services.mapEntriesCache[mapID]
+	local cached = bucket.entries[mapID]
 	if cached ~= nil then return cached or nil end
 	local rows = data[mapID]
 	if rows == nil or #rows == 0 then
-		Services.mapEntriesCache[mapID] = false
+		bucket.entries[mapID] = false
 
 		return nil
 	end
@@ -1289,7 +1346,7 @@ function Services.BuildEntriesForMap(mapID, activeMask1, activeMask2, playerFact
 		end
 	end
 
-	Services.mapEntriesCache[mapID] = list or false
+	bucket.entries[mapID] = list or false
 
 	return list
 end
@@ -1352,6 +1409,10 @@ function MapUtils:GetNpcServiceOption(key, default)
 	return Services.GetOption(key, default)
 end
 
+function MapUtils:GetNpcServiceMinimapOption(key, default)
+	return Services.GetMinimapOption(key, default)
+end
+
 function MapUtils:SetNpcServiceOption(key, value)
 	local leaf = Services.byKey[key]
 	if leaf ~= nil then
@@ -1361,8 +1422,46 @@ function MapUtils:SetNpcServiceOption(key, value)
 	end
 
 	MAUTTAB = MAUTTAB or {}
+	Services.KeepMinimapState(key, false)
 	MapUtils:SV(MAUTTAB, key, value == true)
 	MapUtils:RefreshNpcServices()
+end
+
+function MapUtils:SetNpcServiceMinimapOption(key, value)
+	MAUTTAB = MAUTTAB or {}
+	local target = value == true
+	local leaf = Services.byKey[key]
+	local mmKey = leaf ~= nil and leaf.minimapKey or (key .. "_MINIMAP")
+	MapUtils:SV(MAUTTAB, mmKey, target)
+	if target and MapUtils:GetConfig(Services.minimapKey, true) ~= true then
+		MapUtils:SV(MAUTTAB, Services.minimapKey, true)
+		if MapUtils.SyncOptionCheckbox ~= nil then MapUtils:SyncOptionCheckbox(Services.minimapKey, true) end
+	end
+
+	MapUtils:RefreshNpcServices()
+end
+
+function MapUtils:SetNpcServiceBothOptions(key, value)
+	local leaf = Services.byKey[key]
+	if leaf ~= nil then
+		Services.SetNodeBoth(leaf, value)
+
+		return
+	end
+
+	MAUTTAB = MAUTTAB or {}
+	local target = value == true
+	MapUtils:SV(MAUTTAB, key, target)
+	MapUtils:SV(MAUTTAB, key .. "_MINIMAP", target)
+	MapUtils:RefreshNpcServices()
+end
+
+function MapUtils:SetNpcServiceGroupBoth(node, value)
+	Services.SetNodeBoth(node, value)
+end
+
+function MapUtils:SetAllNpcServices(value)
+	Services.SetNodeBoth({children = Services.tree}, value)
 end
 
 function MapUtils:GetNpcServiceMenuNodes()
@@ -1373,18 +1472,17 @@ function MapUtils:ResetNpcServiceDefaults()
 	MAUTTAB = MAUTTAB or {}
 	for _, leaf in ipairs(Services.leaves) do
 		MAUTTAB[leaf.key] = nil
-		if MapUtils.SyncOptionCheckbox ~= nil then MapUtils:SyncOptionCheckbox(leaf.key, leaf.default) end
+		MAUTTAB[leaf.minimapKey] = nil
 	end
 
 	MapUtils:RefreshNpcServices()
+	if MapUtils.SyncOptionCheckbox ~= nil then MapUtils:SyncOptionCheckbox(Services.pinsKey, MapUtils:GetPinScopeSetting(Services.pinsKey, true, false)) end
 end
 
 function MapUtils:NpcServicesPinsEnabled(minimap, mapID)
 	if not MapUtils:HasNpcServicesData() then return false end
 	if minimap then
 		if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("NPCSERVICES") then return false end
-		if MapUtils.ArePinsHidden ~= nil and MapUtils:ArePinsHidden() then return false end
-		if not MapUtils:GetPinScopeSetting(Services.pinsKey, true, false) then return false end
 
 		return MapUtils:GetConfig(Services.minimapKey, true) == true
 	end
@@ -1402,7 +1500,7 @@ end
 
 function MapUtils:GetNpcServicesWorldState(mapID)
 	if mapID == nil or not MapUtils:NpcServicesPinsEnabled(false, mapID) then return "" end
-	local activeMask1, activeMask2 = Services.GetActiveMask()
+	local activeMask1, activeMask2 = Services.GetActiveMask(false)
 	if activeMask1 == 0 and activeMask2 == 0 then return "" end
 	local faction = Services.GetPlayerFaction() or ""
 	local classFile = Services.GetPlayerClass() or ""
@@ -1415,7 +1513,7 @@ end
 
 function MapUtils:GetNpcServicesMinimapState()
 	if not MapUtils:NpcServicesPinsEnabled(true) then return "" end
-	local activeMask1, activeMask2 = Services.GetActiveMask()
+	local activeMask1, activeMask2 = Services.GetActiveMask(true)
 	if activeMask1 == 0 and activeMask2 == 0 then return "" end
 	local faction = Services.GetPlayerFaction() or ""
 	local classFile = Services.GetPlayerClass() or ""
@@ -1426,7 +1524,7 @@ function MapUtils:GetNpcServicesMinimapState()
 end
 
 function Services.AppendProjectedSource(items, sourceID, space, hostLeft, hostTop, hostW, hostH, activeMask1, activeMask2, playerFaction, playerClass, allClasses)
-	local entries = Services.BuildEntriesForMap(sourceID, activeMask1, activeMask2, playerFaction, playerClass, allClasses)
+	local entries = Services.BuildEntriesForMap(sourceID, activeMask1, activeMask2, playerFaction, playerClass, allClasses, false)
 	if entries == nil then return end
 	local left, right, top, bottom = C_Map.GetMapRectOnMap(sourceID, space)
 	if left == nil or right <= left or bottom <= top then return end
@@ -1449,12 +1547,12 @@ function MapUtils:GetNpcServiceWorldItems(mapID)
 	local cacheKey = format("%d:%s", mapID, state)
 	local cached = Services.worldCache[cacheKey]
 	if cached ~= nil then return cached or nil end
-	local activeMask1, activeMask2 = Services.GetActiveMask()
+	local activeMask1, activeMask2 = Services.GetActiveMask(false)
 	local playerFaction = Services.GetPlayerFaction()
 	local playerClass = Services.GetPlayerClass()
 	local allClasses = MapUtils:GetConfig(Services.allClassesKey, false) == true
 	local items = {}
-	local direct = Services.BuildEntriesForMap(mapID, activeMask1, activeMask2, playerFaction, playerClass, allClasses)
+	local direct = Services.BuildEntriesForMap(mapID, activeMask1, activeMask2, playerFaction, playerClass, allClasses, false)
 	if direct ~= nil then
 		for _, entry in ipairs(direct) do
 			tinsert(items, {entry = entry, mapID = mapID, x = entry.x, y = entry.y})
@@ -1492,14 +1590,15 @@ function MapUtils:GetNpcServiceMinimapPins(mapID)
 	local cacheKey = format("%d:%s", mapID, state)
 	local cached = Services.minimapCache[cacheKey]
 	if cached ~= nil then return cached or nil end
-	local activeMask1, activeMask2 = Services.GetActiveMask()
+	local activeMask1, activeMask2 = Services.GetActiveMask(true)
 	local list = Services.BuildEntriesForMap(
 		mapID,
 		activeMask1,
 		activeMask2,
 		Services.GetPlayerFaction(),
 		Services.GetPlayerClass(),
-		MapUtils:GetConfig(Services.allClassesKey, false) == true
+		MapUtils:GetConfig(Services.allClassesKey, false) == true,
+		true
 	)
 	if list == nil or #list == 0 then
 		Services.minimapCache[cacheKey] = false
@@ -1551,7 +1650,8 @@ function MapUtils:RefreshNpcServices()
 	Services.version = Services.version + 1
 	wipe(Services.worldCache)
 	wipe(Services.minimapCache)
-	wipe(Services.mapEntriesCache)
+	wipe(Services.mapEntriesWorld.entries)
+	wipe(Services.mapEntriesMinimap.entries)
 	if MapUtils.RefreshPins ~= nil then MapUtils:RefreshPins() end
 	if MapUtils.RefreshPinToggleIcons ~= nil then MapUtils:RefreshPinToggleIcons() end
 end
