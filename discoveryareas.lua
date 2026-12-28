@@ -613,10 +613,10 @@ end
 local updater = CreateFrame("Frame", nil, WorldMapFrame)
 updater:Hide()
 updater:RegisterEvent("MAP_EXPLORATION_UPDATED")
-updater:SetScript("OnEvent", function()
+updater:SetScript("OnEvent", MapUtils.ProfileEvent("discoveryareas OnEvent", function()
 	dirty = true
 	if WorldMapFrame:IsShown() and MapUtils:IsDiscoveryAreasEnabled() then UpdateOverlay() end
-end)
+end))
 
 local function SyncUpdater()
 	if WorldMapFrame:IsShown() and MapUtils:IsDiscoveryAreasEnabled() then

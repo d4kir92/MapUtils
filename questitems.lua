@@ -835,10 +835,10 @@ for _, event in ipairs({"PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "QUEST_ACCE
 	end
 end
 
-eventFrame:SetScript("OnEvent", function(_, event)
+eventFrame:SetScript("OnEvent", MapUtils.ProfileEvent("questitems OnEvent", function(_, event)
 	QI.dirty = true
 	if event == "PLAYER_ENTERING_WORLD" then QI.RegisterCompendiumProvider() end
-end)
+end))
 
 QI.RegisterCompendiumProvider()
 

@@ -40,7 +40,13 @@ function MapUtils:ToggleProfilerTextureCount()
 end
 
 function Render.GetStateKey()
-	if WorldMapFrame == nil or not WorldMapFrame:IsShown() then return "map closed" end
+	if WorldMapFrame == nil or not WorldMapFrame:IsShown() then
+		local combat = InCombatLockdown ~= nil and InCombatLockdown() and "combat" or "idle"
+		local inInst = IsInInstance ~= nil and select(1, IsInInstance())
+		local place = inInst and "inst" or "world"
+
+		return format("map closed (%s/%s)", combat, place)
+	end
 	local scroll = WorldMapFrame.ScrollContainer
 	local scale = MapUtils:GetCanvasScale(scroll) or 0
 	local sx, sy = MapUtils:GetCanvasScroll(scroll)
@@ -96,7 +102,7 @@ function Render.OnFrame(state, delta, lua, key, prevKey, gcText, top, prevHistor
 		Render.AddLongest(hitch)
 	end
 
-	if key ~= "map closed" and Render.countTextures and (Render.lastStateSample == nil or now - Render.lastStateSample >= Render.stateSampleInterval) then
+	if not key:find("^map closed") and Render.countTextures and (Render.lastStateSample == nil or now - Render.lastStateSample >= Render.stateSampleInterval) then
 		Render.lastStateSample = now
 		Render.countedLastFrame = true
 		if Core ~= nil and Core.MarkSelfCostFrame ~= nil then Core.MarkSelfCostFrame() end

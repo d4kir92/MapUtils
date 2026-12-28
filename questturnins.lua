@@ -840,9 +840,9 @@ if titleEventFrame ~= nil then
 		pcall(titleEventFrame.RegisterEvent, titleEventFrame, "QUEST_DATA_LOAD_RESULT")
 	end
 
-	titleEventFrame:SetScript("OnEvent", function(_, event, questID, success)
+	titleEventFrame:SetScript("OnEvent", MapUtils.ProfileEvent("questturnins TitleOnEvent", function(_, event, questID, success)
 		if event == "QUEST_DATA_LOAD_RESULT" then QTL.OnQuestDataLoadResult(questID, success) end
-	end)
+	end))
 end
 
 function MapUtils:GetLocalizedQuestTitle(questID, fallback)
@@ -1453,7 +1453,7 @@ updater:RegisterEvent("QUEST_POI_UPDATE")
 updater:RegisterEvent("CVAR_UPDATE")
 updater:RegisterEvent("MODIFIER_STATE_CHANGED")
 pcall(updater.RegisterEvent, updater, "SUPER_TRACKING_CHANGED")
-updater:SetScript("OnEvent", function(_, event)
+updater:SetScript("OnEvent", MapUtils.ProfileEvent("questturnins OnEvent", function(_, event)
 	if event == "MODIFIER_STATE_CHANGED" then
 		local pin = updater.hoveredPin
 		if pin ~= nil and pin:IsShown() and GameTooltip:IsOwned(pin) then
@@ -1467,7 +1467,7 @@ updater:SetScript("OnEvent", function(_, event)
 	dirty = true
 	updater.nativeDirty = true
 	updater.loadRetryCount = 0
-end)
+end))
 updater:SetScript("OnUpdate", MapUtils.Profile("questturnins OnUpdate", function(_, elapsed)
 	elapsedTime = elapsedTime + elapsed
 	if elapsedTime < 0.25 then return end

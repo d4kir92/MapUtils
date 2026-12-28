@@ -255,6 +255,7 @@ function MapUtils:SetModuleEnabled(key, enabled)
 			if MapUtils.RefreshGatherNodes then MapUtils:RefreshGatherNodes() end
 			if MapUtils.RefreshQuestGivers then MapUtils:RefreshQuestGivers() end
 			if MapUtils.RefreshQuestTurnIns then MapUtils:RefreshQuestTurnIns() end
+			if MapUtils.RefreshQuestNameplates then MapUtils:RefreshQuestNameplates() end
 			if MapUtils.RefreshPinToggles then MapUtils:RefreshPinToggles() end
 			if key == "MAPICONS" then Appearance.Sync() end
 		elseif key == "NAVIGATION" then
@@ -701,7 +702,13 @@ function MapUtils:OnSharedOptionChanged(key, value)
 	if sharedCheckboxes[key] ~= nil then sharedCheckboxes[key]:SetChecked(value) end
 	if maset ~= nil then maset:UpdateDependencies() end
 	if key == "RAREALERT_DUNGEON" or key == "RAREALERT_WORLD" then
-		if not MapUtils:IsModuleEnabled("RAREALERTS") and MapUtils.RareAlert ~= nil then MapUtils.RareAlert:Hide() end
+		if MapUtils.RareAlert ~= nil then
+			if not MapUtils:IsModuleEnabled("RAREALERTS") then
+				MapUtils.RareAlert:Hide()
+			elseif MapUtils.RareAlert.SyncEvents ~= nil then
+				MapUtils.RareAlert:SyncEvents()
+			end
+		end
 		if maset ~= nil and maset.SyncModuleToggle ~= nil then maset:SyncModuleToggle("RAREALERTS", MapUtils:IsModuleEnabled("RAREALERTS")) end
 		Appearance.Sync()
 		return
