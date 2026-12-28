@@ -840,12 +840,25 @@ function Services.CanRead(...)
 	return true
 end
 
+function Services.IsCalendarCVarDisabled(name)
+	local ok, val
+	if C_CVar ~= nil and C_CVar.GetCVarBool ~= nil then
+		ok, val = pcall(C_CVar.GetCVarBool, name)
+	elseif GetCVarBool ~= nil then
+		ok, val = pcall(GetCVarBool, name)
+	else
+		return false
+	end
+
+	return ok and Services.CanRead(val) and val == false
+end
+
 function Services.EventDayKey(info)
 	if type(info) ~= "table" or not Services.CanRead(info) then return nil end
 	local rawYear, rawMonth, rawDay = info.year, info.month, info.monthDay
 	if not Services.CanRead(rawYear, rawMonth, rawDay) then return nil end
 	local year, month, day = tonumber(rawYear), tonumber(rawMonth), tonumber(rawDay)
-	if year == nil or month == nil or day == nil then return nil end
+	if year == nil or year <= 0 or month == nil or month <= 0 or day == nil or day <= 0 then return nil end
 
 	return year * 10000 + month * 100 + day
 end
@@ -855,7 +868,7 @@ function Services.EventTimeValue(info)
 	local rawYear, rawMonth, rawDay, rawHour, rawMinute = info.year, info.month, info.monthDay, info.hour, info.minute
 	if not Services.CanRead(rawYear, rawMonth, rawDay, rawHour, rawMinute) then return nil end
 	local year, month, day = tonumber(rawYear), tonumber(rawMonth), tonumber(rawDay)
-	if year == nil or month == nil or day == nil then return nil end
+	if year == nil or year <= 0 or month == nil or month <= 0 or day == nil or day <= 0 then return nil end
 
 	return ((year * 100 + month) * 100 + day) * 10000 + (tonumber(rawHour) or 0) * 100 + (tonumber(rawMinute) or 0)
 end
@@ -918,6 +931,7 @@ function Services.IsInEasterWindow(now)
 	local eDay = ((h + l - 7 * m + 114) % 31) + 1
 	local easterNoon = time({year = y, month = eMonth, day = eDay, hour = 12, min = 0, sec = 0})
 	local curNoon = time({year = y, month = now.month, day = now.monthDay, hour = 12, min = 0, sec = 0})
+	if easterNoon == nil or curNoon == nil then return false end
 	local deltaDays = math.floor((curNoon - easterNoon) / 86400 + 0.5)
 
 	return deltaDays >= 1 and deltaDays <= 8
@@ -925,7 +939,9 @@ end
 
 function Services.IsInThanksgivingWindow(now)
 	if now == nil or now.month ~= 11 or time == nil or date == nil then return false end
-	local nov1 = date("*t", time({year = now.year, month = 11, day = 1, hour = 12, min = 0, sec = 0}))
+	local nov1Epoch = time({year = now.year, month = 11, day = 1, hour = 12, min = 0, sec = 0})
+	if nov1Epoch == nil then return false end
+	local nov1 = date("*t", nov1Epoch)
 	if type(nov1) ~= "table" then return false end
 	local firstThu = 1 + ((5 - nov1.wday + 7) % 7)
 	local fourthThu = firstThu + 21
@@ -999,12 +1015,14 @@ function Services.ReadCalendarHoliday(event, nowValue)
 	if key == nil then return true, nil end
 	local startValue = Services.EventTimeValue(event.startTime)
 	local endValue = Services.EventTimeValue(event.endTime)
+	if startValue ~= nil and endValue ~= nil and endValue < startValue then endValue = nil end
 	if (startValue == nil or nowValue >= startValue) and (endValue == nil or nowValue <= endValue) then return true, key end
 
 	return true, nil
 end
 
 function Services.ScanCalendarEvents(now)
+	if Services.IsCalendarCVarDisabled("calendarShowHolidays") then return nil end
 	if type(now) ~= "table" or not Services.CanRead(now) then return nil end
 	local nowYear, nowMonth, nowDay = now.year, now.month, now.monthDay
 	if not Services.CanRead(nowYear, nowMonth, nowDay) or nowYear == nil or nowMonth == nil or nowDay == nil then return nil end
@@ -1062,7 +1080,9 @@ function Services.EvaluateEvents()
 	local dayKey = Services.EventDayKey(now)
 	local calActive, sawSecret = Services.ScanCalendarEvents(now)
 	local active = {}
+	local fromCalendar = false
 	if calActive ~= nil then
+		fromCalendar = true
 		if not sawSecret and dayKey ~= nil then
 			Services.lastCalendarActive = calActive
 			Services.lastCalendarDay = dayKey
@@ -1072,6 +1092,7 @@ function Services.EvaluateEvents()
 			active[key] = calActive[key] == true
 		end
 	elseif Services.lastCalendarActive ~= nil and dayKey ~= nil and Services.lastCalendarDay == dayKey then
+		fromCalendar = true
 		for _, key in ipairs(Services.holidayOrder) do
 			active[key] = Services.lastCalendarActive[key] == true
 		end
@@ -1081,8 +1102,10 @@ function Services.EvaluateEvents()
 		end
 	end
 
-	for _, key in ipairs({"dmf_elwynn", "dmf_mulgore", "dmf_terokkar"}) do
-		if not active[key] and Services.IsHolidayFallbackActive(Services.holidays[key], now) then active[key] = true end
+	if fromCalendar and not (active.dmf_elwynn or active.dmf_mulgore or active.dmf_terokkar) and Services.IsCalendarCVarDisabled("calendarShowDarkmoon") then
+		for _, key in ipairs({"dmf_elwynn", "dmf_mulgore", "dmf_terokkar"}) do
+			if Services.IsHolidayFallbackActive(Services.holidays[key], now) then active[key] = true end
+		end
 	end
 
 	active.month = now ~= nil and now.month or 0
