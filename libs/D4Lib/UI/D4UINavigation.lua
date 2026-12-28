@@ -3,6 +3,7 @@ local UI = D4.UI
 local NAV_WIDTH = 150
 local NAV_ROW = 20
 local NAV_ROW_ICON = 23
+local NAV_SUB_ROW = 19
 local NAV_SECTION_ROW = 19
 local NAV_KEY = "D4UI_NAVIGATION"
 local ICON_OPEN = "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up"
@@ -58,10 +59,38 @@ local function IsNavEntry(win, element)
     return true
 end
 
+local function GetActiveNavRoot(win)
+    if win == nil then return nil end
+    if win.pages and win.activePage ~= nil then return UI:GetRootCategory(win.activePage) end
+    if win.navSelected ~= nil then return UI:GetRootCategory(win.navSelected) end
+    for _, element in ipairs(win.elements or {}) do
+        if element.isCategory and element.level == 1 and not element.hidden and not element.hideInNav then return element end
+    end
+
+    return nil
+end
+
+local function SyncNavAccordion(win, clearManual)
+    local activeRoot = GetActiveNavRoot(win)
+    win.navActiveRoot = activeRoot
+    for _, element in ipairs(win.elements or {}) do
+        if element.isCategory and element.level == 1 then
+            if clearManual then element.navManualToggle = nil end
+            if not element.navManualToggle then
+                element.navCollapsed = element ~= activeRoot
+            end
+        end
+    end
+end
+
 local function IsNavCollapsed(win, element)
     if element.navCollapsed == nil then
-        element.navCollapsed = false
-        if win.getCollapsed then element.navCollapsed = win.getCollapsed("NAV_" .. tostring(element.key)) == true end
+        if element.level == 1 then
+            element.navCollapsed = element ~= GetActiveNavRoot(win)
+        else
+            element.navCollapsed = false
+            if win.getCollapsed then element.navCollapsed = win.getCollapsed("NAV_" .. tostring(element.key)) == true end
+        end
     end
 
     return element.navCollapsed
@@ -109,14 +138,19 @@ local function CreateNavButton(win, index)
     btn.NewDot:SetVertexColor(0.4, 0.8, 1, 1)
     btn:SetScript("OnClick", function(sel) win:SelectNavElement(sel.element) end)
     btn.Toggle = CreateFrame("Button", nil, btn)
-    btn.Toggle:SetSize(12, 12)
+    btn.Toggle:SetSize(14, 14)
     btn.Toggle:SetPoint("LEFT", btn, "LEFT", 3, 0)
     btn.Toggle:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
+    btn.ToggleChevron = btn.Toggle:CreateTexture(nil, "OVERLAY")
+    btn.ToggleChevron:SetSize(12, 12)
+    btn.ToggleChevron:SetPoint("CENTER", btn.Toggle, "CENTER", 0, 0)
+    btn.ToggleChevron:Hide()
     btn.Toggle:SetScript("OnClick", function()
         local element = btn.element
         if element == nil then return end
         element.navCollapsed = not IsNavCollapsed(win, element)
-        if win.setCollapsed then win.setCollapsed("NAV_" .. tostring(element.key), element.navCollapsed) end
+        element.navManualToggle = true
+        if element.level > 1 and win.setCollapsed then win.setCollapsed("NAV_" .. tostring(element.key), element.navCollapsed) end
         win:ScrollNav(0)
     end)
 
@@ -212,10 +246,11 @@ function UI.WindowMixin:SelectNavElement(element)
         parent = parent.category
     end
 
+    self.navSelected = element
+    SyncNavAccordion(self, true)
     self:Layout()
     local targetOffset = (self.pages and element == self.activePage) and 0 or ((element.offsetY or 0) - UI.PADDING)
     self:ScrollToOffset(targetOffset)
-    self.navSelected = element
     self:UpdateNavSelection(true)
 end
 
@@ -238,6 +273,14 @@ function UI.WindowMixin:UpdateNavSelection(keep)
     end
 
     self.navSelected = selected
+    local newRoot = GetActiveNavRoot(self)
+    if newRoot ~= nil and newRoot ~= self.navActiveRoot and not self.navRefreshing then
+        SyncNavAccordion(self, true)
+        self:RefreshNav()
+
+        return
+    end
+
     local p = UI:GetPalette(self)
     local modern = p.native ~= true
     for i = 1, nav.count or 0 do
@@ -269,7 +312,9 @@ end
 function UI.WindowMixin:RefreshNav()
     local nav = self.nav
     if nav == nil then return end
+    self.navRefreshing = true
     nav.sections = nav.sections or {}
+    SyncNavAccordion(self, false)
     local index = 0
     local secIndex = 0
     local hasNew = {}
@@ -294,8 +339,8 @@ function UI.WindowMixin:RefreshNav()
 
     nav.modernStyle = hasAnyIcon or hasAnySection
     local p = UI:GetPalette(self)
+    local modernTheme = p.native ~= true
     if nav.Line then UI:SetSolidColor(nav.Line, unpack(p.navLine)) end
-    local rowHeight = hasAnyIcon and NAV_ROW_ICON or NAV_ROW
     local y = 0
     local lastSection = nil
     for _, element in ipairs(self.elements) do
@@ -320,6 +365,7 @@ function UI.WindowMixin:RefreshNav()
 
             index = index + 1
             local btn = nav.buttons[index] or CreateNavButton(self, index)
+            local rowHeight = element.level > 1 and NAV_SUB_ROW or (hasAnyIcon and NAV_ROW_ICON or NAV_ROW)
             btn:SetHeight(rowHeight)
             btn.element = element
             UI:SetSolidColor(btn.Selected, unpack(p.accentSoft))
@@ -335,15 +381,46 @@ function UI.WindowMixin:RefreshNav()
 
             local indent = (element.level - 1) * 8
             local canToggle = hasChildren[element] == true
+            local rightToggle = hasAnyIcon and element.level == 1
             btn.Toggle:ClearAllPoints()
-            btn.Toggle:SetPoint("LEFT", btn, "LEFT", 3 + indent, 0)
-            btn.Toggle:SetShown(canToggle)
-            if canToggle then
-                local icon = element.navCollapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up"
-                btn.Toggle:SetNormalTexture(icon)
+            if rightToggle then
+                btn.Toggle:SetPoint("RIGHT", btn, "RIGHT", -4, 0)
+            else
+                btn.Toggle:SetPoint("LEFT", btn, "LEFT", 3 + indent, 0)
             end
 
-            local labelLeft = (canToggle or not hasAnyIcon) and (18 + indent) or (8 + indent)
+            btn.Toggle:SetShown(canToggle)
+            if canToggle then
+                local collapsed = element.navCollapsed == true
+                if modernTheme and UI.MEDIA ~= nil then
+                    local nt = btn.Toggle.GetNormalTexture and btn.Toggle:GetNormalTexture()
+                    if nt then nt:SetAlpha(0) end
+                    local ht = btn.Toggle.GetHighlightTexture and btn.Toggle:GetHighlightTexture()
+                    if ht then ht:SetAlpha(0) end
+                    btn.ToggleChevron:SetTexture(UI.MEDIA .. "chevron")
+                    btn.ToggleChevron:SetVertexColor(p.muted[1], p.muted[2], p.muted[3], 1)
+                    pcall(btn.ToggleChevron.SetRotation, btn.ToggleChevron, collapsed and (math.pi / 2) or 0)
+                    btn.ToggleChevron:Show()
+                else
+                    btn.ToggleChevron:Hide()
+                    local icon = collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up"
+                    btn.Toggle:SetNormalTexture(icon)
+                    local nt = btn.Toggle.GetNormalTexture and btn.Toggle:GetNormalTexture()
+                    if nt then nt:SetAlpha(1) end
+                    local ht = btn.Toggle.GetHighlightTexture and btn.Toggle:GetHighlightTexture()
+                    if ht then ht:SetAlpha(1) end
+                end
+            else
+                btn.ToggleChevron:Hide()
+            end
+
+            local labelLeft = 8 + indent
+            if hasAnyIcon and element.level > 1 then
+                labelLeft = 24 + (element.level - 2) * 10
+            elseif not rightToggle and (canToggle or not hasAnyIcon) then
+                labelLeft = 18 + indent
+            end
+
             if element.navIcon ~= nil and ApplyNavIcon(btn.Icon, element.navIcon) then
                 btn.Icon:ClearAllPoints()
                 btn.Icon:SetPoint("LEFT", btn, "LEFT", labelLeft, 0)
@@ -355,9 +432,12 @@ function UI.WindowMixin:RefreshNav()
                 btn.Icon:Hide()
             end
 
+            local labelRight = (rightToggle and canToggle) and -20 or -14
             btn.Label:ClearAllPoints()
             btn.Label:SetPoint("LEFT", btn, "LEFT", labelLeft, 0)
-            btn.Label:SetPoint("RIGHT", btn, "RIGHT", -14, 0)
+            btn.Label:SetPoint("RIGHT", btn, "RIGHT", labelRight, 0)
+            btn.NewDot:ClearAllPoints()
+            btn.NewDot:SetPoint("RIGHT", btn, "RIGHT", (rightToggle and canToggle) and -18 or -3, 0)
             btn.NewDot:SetShown(hasNew[element] == true)
             btn.Label:SetText(element.frame.Label and element.frame.Label:GetText() or "")
             if element.hasModuleToggle and element.moduleEnabled == false then
@@ -390,7 +470,8 @@ function UI.WindowMixin:RefreshNav()
 
     nav.count = index
     nav.totalHeight = y + 4
-    self:UpdateNavSelection()
+    self:UpdateNavSelection(true)
+    self.navRefreshing = false
 end
 
 function UI.WindowMixin:UpdateNavToggle()

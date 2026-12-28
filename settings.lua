@@ -1406,7 +1406,7 @@ function MapUtils:InitSetting()
 	end
 
 	AddCategory("MAPWINDOW", 1, "LID_MODMAPBEHAVIOR", ADDED_0927, "LID_MODMAPBEHAVIORDESC", MakeModuleToggle("MAPWINDOW"), nil, "Interface\\Icons\\INV_Misc_Spyglass_02", "LID_NAV_MAP")
-	AddCategory("MAPWINDOWOPTS", 2, "LID_MAPWINDOW", ADDED_0927, nil, nil, nil, nil, nil, true)
+	AddCategory("MAPWINDOWOPTS", 2, "LID_MAPWINDOW", ADDED_0927)
 	local mover = MapUtils:GetWorldMapMover()
 	local moverSuffix = mover and function() return "|cffff8000(" .. MapUtils:Trans("LID_HANDLEDBYADDON", nil, mover) .. ")|r" end or nil
 	local moveCheckbox = AddCheckbox("WORLDMAPMOVE", true, function() MapUtils:RefreshWorldMapFrame() end, nil, ADDED_0927, nil, moverSuffix)
@@ -1455,11 +1455,11 @@ function MapUtils:InitSetting()
 		function() return IsOneMapSelected() and MAUTTAB["ONEMAPHOVER"] == true end,
 		1
 	)
-	AddCategory("MAPFADE", 2, nil, ADDED_0927, nil, nil, nil, nil, nil, true)
+	AddCategory("MAPFADE", 2, nil, ADDED_0927)
 	AddCheckbox("WORLDMAPFADE", true, function() MapUtils:RefreshWorldMapFrame() end, nil, ADDED_0927)
 	Requires(AddSlider("WORLDMAPFADEOPACITY", 50, 0, 100, 5, nil, nil, ADDED_0927), "WORLDMAPFADE")
 
-	AddCategory("MAPLABELS", 2, nil, nil, nil, nil, nil, nil, nil, true)
+	AddCategory("MAPLABELS", 2)
 	AddCVarCheckbox("worldMapShowPlayerCoords", "LID_SHOWPLAYERCOORDS", ADDED_1019)
 	AddCVarCheckbox("worldMapShowCursorCoords", "LID_SHOWCURSORCOORDS", ADDED_1019)
 	maset:AddDependency(
@@ -1481,7 +1481,7 @@ function MapUtils:InitSetting()
 	if MapUtils.GetLegacyProgressLines ~= nil then AddCheckbox("LEGACYPROGRESS", true, function() if MapUtils.RefreshZoneInfo ~= nil then MapUtils:RefreshZoneInfo() end end, nil, "2026-11-19") end
 
 	if MapUtils:HasRevealData() or (MapUtils.HasDiscoveryAreas ~= nil and MapUtils:HasDiscoveryAreas()) then
-		AddCategory("REVEAL", 2, nil, ADDED_0928, nil, nil, nil, nil, nil, true)
+		AddCategory("REVEAL", 2, nil, ADDED_0928)
 		if MapUtils:HasRevealData() then
 			local revealSuffix = MapUtils:IsRevealedByLeatrix() and function() return "|cffff8000(" .. MapUtils:Trans("LID_REVEALLEATRIX") .. ")|r" end or nil
 			AddCheckbox("REVEALMAP", true, function() MapUtils:RefreshReveal() MapUtils:RefreshZoneDetail() end, nil, ADDED_0928, nil, revealSuffix)
@@ -2118,7 +2118,7 @@ function MapUtils:InitSetting()
 	if MapUtils:IsForever() or MapUtils.RefreshQuestTurnIns or MapUtils.RefreshQuestGivers or MapUtils.HasQuestItemTooltip then
 		AddCategory("QUESTS", 1, nil, ADDED_1104, "LID_MODQUESTSDESC", MakeModuleToggle("QUESTS"), nil, "Interface\\GossipFrame\\AvailableQuestIcon", "LID_NAV_ONTHEMAP")
 		if MapUtils.RefreshQuestGivers then
-			AddCategory("QUESTSGIVERS", 2, "LID_QUESTS_GIVERS_GRP", ADDED_1104, nil, nil, nil, nil, nil, true)
+			AddCategory("QUESTSGIVERS", 2, "LID_QUESTS_GIVERS_GRP", ADDED_1104)
 			local questIcons = {
 				["QUESTGIVERNORMAL"] = "Interface\\GossipFrame\\AvailableQuestIcon",
 				["QUESTGIVERDUNGEON"] = MapUtils.QUEST_DUNGEON_START_ICON or "Interface\\AddOns\\MapUtils\\media\\quest_dungeon_start",
@@ -2156,14 +2156,14 @@ function MapUtils:InitSetting()
 		end
 
 		if MapUtils.RefreshQuestTurnIns or MapUtils.HasQuestItemTooltip or MapUtils.HasQuestNpcTooltip then
-			AddCategory("QUESTSTURNINS", 2, "LID_QUESTS_TURNINS_GRP", nil, nil, nil, nil, nil, nil, true)
+			AddCategory("QUESTSTURNINS", 2, "LID_QUESTS_TURNINS_GRP")
 			if MapUtils.RefreshQuestTurnIns then AddPinCategory("QUESTTURNINWORLDMAPPINS", function() MapUtils:RefreshQuestTurnIns() end, "LID_QUESTTURNINWORLDMAPPINS", "2026-10-07", "Interface\\GossipFrame\\ActiveQuestIcon") end
 			if MapUtils.HasQuestItemTooltip then AddTooltip(AddCheckbox("QUESTITEMTOOLTIP", true, nil, nil, "2026-11-24"), "LID_QUESTITEMTOOLTIP", "LID_QUESTITEMTOOLTIPDESC") end
 			if MapUtils.HasQuestNpcTooltip then AddTooltip(AddCheckbox("QUESTNPCTOOLTIP", true, nil, nil, "2026-12-12"), "LID_QUESTNPCTOOLTIP", "LID_QUESTNPCTOOLTIPDESC") end
 		end
 
 		if MapUtils.RefreshQuestNameplates then
-			AddCategory("QUESTSNAMEPLATES", 2, "LID_QUESTS_NAMEPLATES_GRP", "2026-12-03", nil, nil, nil, nil, nil, true)
+			AddCategory("QUESTSNAMEPLATES", 2, "LID_QUESTS_NAMEPLATES_GRP", "2026-12-03")
 			local function RefreshNameplates()
 				MapUtils:RefreshQuestNameplates()
 			end
@@ -2208,14 +2208,14 @@ function MapUtils:InitSetting()
 
 	AddCategory("SOCIAL", 1, nil, ADDED_1202, "LID_MODSOCIALDESC", MakeModuleToggle("SOCIAL"), nil, "Interface\\Icons\\Achievement_GuildPerk_EverybodysFriend", "LID_NAV_ONTHEMAP")
 	if MapUtils.RefreshPartyMembers then
-		AddCategory("SOCIALPARTY", 2, "LID_PARTYWIDGET", "2026-11-28", nil, nil, nil, nil, nil, true)
+		AddCategory("SOCIALPARTY", 2, "LID_PARTYWIDGET", "2026-11-28")
 		local refreshParty = function() MapUtils:RefreshPartyMembers() end
 		AddTooltip(AddPinEnabled("PARTYMEMBERPINS", refreshParty, "LID_PARTYMEMBERPINS", "2026-11-28"), "LID_PARTYMEMBERPINS", "LID_PARTYMEMBERPINSDESC")
 		AddPinSize("PARTYMEMBERPINS", refreshParty, ADDED_1202)
 		AddTooltip(AddCheckbox("GROUPTOOLTIPCLASSCOLOR", true, nil, nil, "2026-12-17"), "LID_GROUPTOOLTIPCLASSCOLOR", "LID_GROUPTOOLTIPCLASSCOLORDESC")
 	end
 	if MapUtils.RefreshGuildMembers then
-		AddCategory("SOCIALGUILD", 2, "LID_GUILDMEMBERS", "2026-10-29", nil, nil, nil, nil, nil, true)
+		AddCategory("SOCIALGUILD", 2, "LID_GUILDMEMBERS", "2026-10-29")
 		local refreshGuild = function() MapUtils:RefreshGuildMembers() end
 		local guildPins = AddPinEnabled("GUILDMEMBERPINS", refreshGuild, "LID_GUILDMEMBERPINS", "2026-10-29")
 		AddTooltip(guildPins, "LID_GUILDMEMBERPINS", "LID_GUILDMEMBERPINSDESC")
@@ -2232,14 +2232,14 @@ function MapUtils:InitSetting()
 		end
 	end
 	if MapUtils.RefreshFriendMembers then
-		AddCategory("SOCIALFRIENDS", 2, "LID_FRIENDMEMBERS", "2026-11-18", nil, nil, nil, nil, nil, true)
+		AddCategory("SOCIALFRIENDS", 2, "LID_FRIENDMEMBERS", "2026-11-18")
 		local refreshFriends = function() MapUtils:RefreshFriendMembers() end
 		AddTooltip(AddPinEnabled("FRIENDMEMBERPINS", refreshFriends, "LID_FRIENDMEMBERPINS", "2026-11-18"), "LID_FRIENDMEMBERPINS", "LID_FRIENDMEMBERPINSDESC")
 		AddPinSize("FRIENDMEMBERPINS", refreshFriends, ADDED_1202)
 		AddTooltip(AddCheckbox("FRIENDMEMBERSHARE", true, refreshFriends, nil, "2026-11-18"), "LID_FRIENDMEMBERSHARE", "LID_FRIENDMEMBERSHAREDESC")
 	end
 	if MapUtils.RefreshCommunityMembers then
-		AddCategory("SOCIALCOMMUNITY", 2, "LID_COMMUNITYMEMBERS", "2026-12-07", nil, nil, nil, nil, nil, true)
+		AddCategory("SOCIALCOMMUNITY", 2, "LID_COMMUNITYMEMBERS", "2026-12-07")
 		local refreshCommunity = function() MapUtils:RefreshCommunityMembers() end
 		AddTooltip(AddPinEnabled("COMMUNITYMEMBERPINS", refreshCommunity, "LID_COMMUNITYMEMBERPINS", "2026-12-07"), "LID_COMMUNITYMEMBERPINS", "LID_COMMUNITYMEMBERPINSDESC")
 		AddPinSize("COMMUNITYMEMBERPINS", refreshCommunity, "2026-12-07")
@@ -2247,7 +2247,7 @@ function MapUtils:InitSetting()
 		AddTooltip(AddCheckbox("COMMUNITYMEMBERSHARE", true, refreshCommunity, nil, "2026-12-07"), "LID_COMMUNITYMEMBERSHARE", "LID_COMMUNITYMEMBERSHAREDESC")
 	end
 	if MapUtils.RefreshCustomMarkers then
-		AddCategory("SOCIALMARKERS", 2, "LID_CUSTOMMARKERS", "2026-11-13", nil, nil, nil, nil, nil, true)
+		AddCategory("SOCIALMARKERS", 2, "LID_CUSTOMMARKERS", "2026-11-13")
 		AddTooltip(AddPinCategory("CUSTOMMARKERWORLDMAPPINS", function() MapUtils:RefreshCustomMarkers() end, "LID_CUSTOMMARKERWORLDMAPPINS", "2026-11-13"), "LID_CUSTOMMARKERWORLDMAPPINS", "LID_CUSTOMMARKERWORLDMAPPINSDESC")
 	end
 
@@ -2310,7 +2310,7 @@ function MapUtils:InitSetting()
 
 	AddCategory("NAVIGATION", 1, nil, ADDED_0928, "LID_MODNAVIGATIONDESC", MakeModuleToggle("NAVIGATION"), nil, "Interface\\Icons\\INV_Misc_Map_01", "LID_NAV_ADDON")
 	if MapUtils.RefreshMapSearch ~= nil then
-		AddCategory("MAPSEARCH", 2, "LID_SEARCHWIDGET", "2026-12-28", nil, nil, nil, nil, nil, true)
+		AddCategory("MAPSEARCH", 2, "LID_SEARCHWIDGET", "2026-12-28")
 		local refreshSearch = function() MapUtils:RefreshMapSearch() end
 		AddTooltip(AddCheckbox("SEARCHWIDGET", true, refreshSearch, nil, "2026-12-28"), "LID_SEARCHWIDGET", "LID_SEARCHWIDGETDESC")
 		Requires(AddDropdown("SEARCHWIDGETMODE", "BAR", {
@@ -2320,7 +2320,7 @@ function MapUtils:InitSetting()
 		AddTooltip(Requires(AddCheckbox("SEARCHSETWAYPOINT", true, nil, nil, "2026-12-28"), "SEARCHWIDGET"), "LID_SEARCHSETWAYPOINT", "LID_SEARCHSETWAYPOINTDESC")
 	end
 
-	AddCategory("WAYPOINTNAV", 2, "LID_NAVIGATION", ADDED_0928, nil, nil, nil, nil, nil, true)
+	AddCategory("WAYPOINTNAV", 2, "LID_NAVIGATION", ADDED_0928)
 	AddTooltip(AddCheckbox("ALWAYSSHOWWAYPOINT", false, nil, nil, ADDED_0928), "LID_ALWAYSSHOWWAYPOINT", "LID_ALWAYSSHOWWAYPOINTDESC")
 	AddTooltip(AddCheckbox("WAYPOINTPINICON", true, function() if MapUtils.UpdateWaypointPinBadge ~= nil then MapUtils:UpdateWaypointPinBadge() end end, nil, "2026-12-01"), "LID_WAYPOINTPINICON", "LID_WAYPOINTPINICONDESC")
 	AddTooltip(AddCheckbox("WAYPOINTFADE", true, nil, nil, "2026-11-30"), "LID_WAYPOINTFADE", "LID_WAYPOINTFADEDESC")

@@ -973,11 +973,17 @@ function UI.WindowMixin:SelectSideTab(tabId)
     end
 
     if panel then
-        if self.SkinPanelControls then self:SkinPanelControls(panel) end
         AnchorSideTabPanel(self, panel)
         panel:Show()
         if panel.Refresh then panel:Refresh() end
         if def and type(def.onShow) == "function" then def.onShow(panel, self) end
+        if self.SkinPanelControls then self:SkinPanelControls(panel) end
+        if panel.Refresh and not panel.d4RefreshHooked and hooksecurefunc ~= nil then
+            panel.d4RefreshHooked = true
+            hooksecurefunc(panel, "Refresh", function()
+                if self.SkinPanelControls then self:SkinPanelControls(panel) end
+            end)
+        end
     end
 end
 

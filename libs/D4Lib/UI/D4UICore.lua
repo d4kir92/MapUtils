@@ -1224,11 +1224,12 @@ function UI.WindowMixin:SkinSideTab(tab)
     end
 
     local bg = Skin.Round(rec, tab, "BACKGROUND", -8, UI.RADIUS.tab, holder)
+    local barW = tab.isModernSideTab and 4.5 or 3
     local barAnchor = Skin.Anchor(tab)
-    barAnchor:SetWidth(tab.isModernSideTab and 4 or 3)
-    barAnchor:SetPoint("TOPLEFT", holder, "TOPRIGHT", 3, -6)
-    barAnchor:SetPoint("BOTTOMLEFT", holder, "BOTTOMRIGHT", 3, 6)
-    local accentBar = Skin.Round(rec, tab, "OVERLAY", 7, 1.5, barAnchor, 0, false)
+    barAnchor:SetWidth(barW)
+    barAnchor:SetPoint("TOPLEFT", holder, "TOPRIGHT", 4, -8)
+    barAnchor:SetPoint("BOTTOMLEFT", holder, "BOTTOMRIGHT", 4, 8)
+    local accentBar = Skin.Round(rec, tab, "OVERLAY", 7, barW * 0.5, barAnchor, 0, false)
     local mask = nil
     local masked = false
     local hovered = false
@@ -1287,8 +1288,7 @@ function UI.WindowMixin:SkinSideTab(tab)
 end
 
 function UI.WindowMixin:SkinPanelControls(root)
-    if root == nil or root.d4PanelSkinned then return end
-    root.d4PanelSkinned = true
+    if root == nil then return end
     local function Walk(frame)
         if frame == nil or (frame.IsForbidden and frame:IsForbidden()) then return end
         local kind = frame.GetObjectType and frame:GetObjectType() or nil
