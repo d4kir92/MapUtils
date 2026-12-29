@@ -1138,6 +1138,8 @@ function MapUtils:InitSetting()
 		MAUTTAB["PRESETSHOWN"] = true
 	end
 
+	if not isFirstUse and MAUTTAB["SEARCHWIDGET"] == nil then MAUTTAB["SEARCHWIDGET"] = true end
+
 	MapUtils:SetVersion()
 	MapUtils:SetAppendTab(MAUTTAB)
 	local importBtn = nil
@@ -2338,7 +2340,7 @@ function MapUtils:InitSetting()
 	if MapUtils.RefreshMapSearch ~= nil then
 		AddCategory("MAPSEARCH", 2, "LID_SEARCHWIDGET", "2026-12-28")
 		local refreshSearch = function() MapUtils:RefreshMapSearch() end
-		AddTooltip(AddCheckbox("SEARCHWIDGET", true, refreshSearch, nil, "2026-12-28"), "LID_SEARCHWIDGET", "LID_SEARCHWIDGETDESC")
+		AddTooltip(AddCheckbox("SEARCHWIDGET", false, refreshSearch, nil, "2026-12-28"), "LID_SEARCHWIDGET", "LID_SEARCHWIDGETDESC")
 		Requires(AddDropdown("SEARCHWIDGETMODE", "BAR", {
 			{["value"] = "BAR", ["label"] = "LID_SEARCHMODE_BAR"},
 			{["value"] = "BUTTON", ["label"] = "LID_SEARCHMODE_BUTTON"},

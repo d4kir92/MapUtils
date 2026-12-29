@@ -935,7 +935,9 @@ function Search.Layout()
 	if frame == nil then return end
 	local isEditing = MapUtils.IsMapEditMode ~= nil and MapUtils:IsMapEditMode()
 	local instShown = MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown()
-	local visible = MapUtils.IsMapEditElementVisible ~= nil and MapUtils:IsMapEditElementVisible(Search.element) or true
+	local enabled = MapUtils:GetConfig("SEARCHWIDGET", false) == true
+	local visible = enabled
+	if visible and MapUtils.IsMapEditElementVisible ~= nil then visible = MapUtils:IsMapEditElementVisible(Search.element) end
 	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("NAVIGATION") then visible = false end
 	if instShown and not isEditing then visible = false end
 	frame:SetShown(visible)
