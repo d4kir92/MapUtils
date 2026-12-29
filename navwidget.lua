@@ -344,6 +344,20 @@ function NavWidget:EnsureMapOverlay()
 	ov:SetAllPoints(canvas)
 	ov:SetFrameLevel((canvas:GetFrameLevel() or 10) + 180)
 	ov:EnableMouse(false)
+	ov.goalPin = CreateFrame("Frame", nil, ov)
+	ov.goalPin:SetSize(22, 22)
+	ov.goalPin:EnableMouse(false)
+	ov.goalPin.ring = ov.goalPin:CreateTexture(nil, "OVERLAY")
+	ov.goalPin.ring:SetAllPoints(ov.goalPin)
+	ov.goalPin.ring:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+	ov.goalPin.ring:SetVertexColor(0.25, 1, 0.45, 0.95)
+	ov.goalPin.ring:SetBlendMode("ADD")
+	ov.goalPin.icon = ov.goalPin:CreateTexture(nil, "ARTWORK")
+	ov.goalPin.icon:SetSize(14, 14)
+	ov.goalPin.icon:SetPoint("CENTER", ov.goalPin, "CENTER", 0, 0)
+	ov.goalPin.icon:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+	ov.goalPin.icon:SetVertexColor(0.3, 1, 0.5, 1)
+	ov.goalPin:Hide()
 	if MapUtils.RegisterOwnCanvasFrame ~= nil then MapUtils:RegisterOwnCanvasFrame(ov) end
 	self.overlay = ov
 
@@ -407,6 +421,24 @@ function NavWidget:UpdateMapOverlay()
 	end
 
 	ov:SetShown(drawn > 0)
+	if ov.goalPin ~= nil then
+		local state = MapUtils.NavGetState ~= nil and MapUtils:NavGetState() or nil
+		local target = state ~= nil and state.target or nil
+		local gx, gy = nil, nil
+		if target ~= nil and target.continentID ~= nil and target.wx ~= nil and target.wy ~= nil and MapUtils.NavWorldToMap ~= nil then
+			gx, gy = MapUtils:NavWorldToMap(target.continentID, target.wx, target.wy, mapID)
+		end
+
+		if drawn > 0 and gx ~= nil and gy ~= nil and gx >= 0 and gx <= 1 and gy >= 0 and gy <= 1 then
+			local invScale = 1 / math.max(scale or 1, 0.25)
+			ov.goalPin:SetScale(invScale)
+			ov.goalPin:ClearAllPoints()
+			ov.goalPin:SetPoint("CENTER", ov, "TOPLEFT", gx * w / invScale, -gy * h / invScale)
+			ov.goalPin:Show()
+		else
+			ov.goalPin:Hide()
+		end
+	end
 end
 
 function MapUtils:StartNavRoute(mapID, x, y, label)

@@ -197,14 +197,24 @@ local function BuildNavImpl()
 		}
 	end
 
-	function impl.GetTravelSpeed()
+	function impl.CanPlayerFlyHere(continentID)
+		local fl = impl.GetFlavor()
+		if fl == "era" or fl == "forever" then return false end
+		if IsFlyableArea == nil or IsFlyableArea() ~= true then return false end
+		if fl == "tbc" then return continentID == 530 end
+		if fl == "wrath" then return continentID == 530 or continentID == 571 end
+
+		return true
+	end
+
+	function impl.GetTravelSpeed(continentID)
 		if registry.speedOverride ~= nil then return registry.speedOverride end
 		local speed = 7.0
 		if GetUnitSpeed ~= nil then
 			local ok, current, runSpeed, flightSpeed = pcall(GetUnitSpeed, "player")
 			if ok and CanAccess(current, runSpeed, flightSpeed) then
 				if type(runSpeed) == "number" and runSpeed > speed then speed = runSpeed end
-				if IsFlyableArea ~= nil and IsFlyableArea() == true and type(flightSpeed) == "number" and flightSpeed > speed then
+				if impl.CanPlayerFlyHere(continentID) and type(flightSpeed) == "number" and flightSpeed > speed then
 					speed = flightSpeed
 				end
 			end
@@ -745,7 +755,7 @@ local function BuildNavImpl()
 		if from == nil or to == nil then return nil, "invalid_coords" end
 		local data = impl.GetData()
 		local playerBit = impl.GetPlayerFactionBit()
-		local speed = (opts ~= nil and opts.speed) or impl.GetTravelSpeed()
+		local speed = (opts ~= nil and opts.speed) or impl.GetTravelSpeed(from.continentID)
 		local useFlights = opts == nil or opts.useFlights ~= false
 		local ignoreKnown = opts ~= nil and opts.ignoreKnown == true
 		local graph = {
@@ -1430,8 +1440,39 @@ function D4:NavGetKnownNodes()
 	return registry.knownNodes
 end
 
+function D4:NavDebug()
+	local knownCount = 0
+	for _, v in pairs(registry.knownNodes) do
+		if v == true then knownCount = knownCount + 1 end
+	end
+
+	local scanned = {}
+	for cid, v in pairs(registry.scannedContinents) do
+		if v == true then tinsert(scanned, tostring(cid)) end
+	end
+
+	local p = registry.impl.GetPlayerLocation()
+	local spd = registry.impl.GetTravelSpeed(p and p.continentID)
+	local act = registry.active
+	local legsStr = "none"
+	if act ~= nil and act.legs ~= nil then
+		local parts = {}
+		for i, l in ipairs(act.legs) do
+			tinsert(parts, format("%d:%s(%ds)", i, tostring(l.kind), tonumber(l.eta) or 0))
+		end
+
+		legsStr = table.concat(parts, " -> ")
+	end
+
+	return format("fl=%s known=%d scanned=[%s] spd=%.1f legs=%s", tostring(registry.impl.GetFlavor()), knownCount, table.concat(scanned, ","), spd, legsStr)
+end
+
 function D4:NavGetMapSegments(viewMapID)
 	return registry.impl.GetMapSegments(viewMapID)
+end
+
+function D4:NavWorldToMap(continentID, wx, wy, viewMapID)
+	return registry.impl.ToMap(continentID, wx, wy, viewMapID)
 end
 
 function D4:NavFormatEta(seconds)
