@@ -2360,6 +2360,12 @@ function MapUtils:InitSetting()
 
 	if MapUtils.RefreshNavWidget ~= nil then
 		AddCategory("NAVROUTE", 2, "LID_NAV_TITLE", "2026-12-29")
+		if maset.AddWarningBanner ~= nil then
+			maset:AddWarningBanner({
+				["title"] = "LID_NAV_IMMERSION_TITLE",
+				["text"] = "LID_NAV_IMMERSION_WARN",
+			})
+		end
 		local refreshNav = function() MapUtils:RefreshNavWidget() end
 		AddTooltip(AddCheckbox("NAVENABLED", false, refreshNav, "LID_NAVENABLED", "2026-12-29"), "LID_NAVENABLED", "LID_NAVENABLEDDESC")
 		AddTooltip(Requires(AddCheckbox("NAVONWAYPOINT", true, refreshNav, "LID_NAVONWAYPOINT", "2026-12-29"), "NAVENABLED"), "LID_NAVONWAYPOINT", "LID_NAVONWAYPOINTDESC")

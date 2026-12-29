@@ -30,6 +30,10 @@ local TAXI_ARRIVAL_DIST = 95
 local TRANSPORT_ARRIVAL_DIST = 130
 local CROSSING_ARRIVAL_DIST = 50
 local WALK_ARRIVAL_DIST = 26
+local REROUTE_COOLDOWN = 5.0
+local REROUTE_ZONE_COOLDOWN = 2.0
+local REROUTE_DEVIATION_DIST = 180
+local REROUTE_SHORTCUT_MARGIN = 45
 
 local function IsSecret(value)
 	return issecretvalue ~= nil and issecretvalue(value)
@@ -822,14 +826,27 @@ local function BuildNavImpl()
 		local active = registry.active
 		if active == nil or active.legs == nil then return end
 		local leg = active.legs[active.legIndex]
-		if leg == nil then return end
-		if D4 ~= nil and D4.SetWaypoint ~= nil and leg.mapID ~= nil and leg.x ~= nil and leg.y ~= nil then
+		if leg == nil or leg.mapID == nil or leg.x == nil or leg.y == nil then return end
+		if D4 ~= nil and D4.SetTrackedWaypoint ~= nil then
+			pcall(D4.SetTrackedWaypoint, D4, leg.mapID, leg.x, leg.y)
+		elseif D4 ~= nil and D4.SetWaypoint ~= nil then
 			pcall(D4.SetWaypoint, D4, leg.mapID, leg.x, leg.y)
+		elseif C_Map ~= nil and C_Map.SetUserWaypoint ~= nil and UiMapPoint ~= nil and UiMapPoint.CreateFromCoordinates ~= nil then
+			local ok = pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(leg.mapID, leg.x, leg.y))
+			if ok and C_SuperTrack ~= nil and C_SuperTrack.SetSuperTrackedUserWaypoint ~= nil then
+				pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+			end
 		end
 	end
 
 	function impl.ClearWaypoint()
-		if D4 ~= nil and D4.ClearWaypoint ~= nil then pcall(D4.ClearWaypoint, D4) end
+		if D4 ~= nil and D4.ClearUserWaypoint ~= nil then
+			pcall(D4.ClearUserWaypoint, D4)
+		elseif D4 ~= nil and D4.ClearWaypoint ~= nil then
+			pcall(D4.ClearWaypoint, D4)
+		elseif C_Map ~= nil and C_Map.ClearUserWaypoint ~= nil then
+			pcall(C_Map.ClearUserWaypoint)
+		end
 	end
 
 	function impl.Start(target, opts)
@@ -882,6 +899,7 @@ local function BuildNavImpl()
 		end
 
 		active.legIndex = active.legIndex + 1
+		active.bestLegDist = nil
 		impl.SyncWaypoint()
 		impl.Notify("leg", active)
 
@@ -897,14 +915,76 @@ local function BuildNavImpl()
 		if route == nil then return false end
 		active.legs = route.legs
 		active.legIndex = 1
+		active.bestLegDist = nil
 		active.totalEta = route.totalEta
 		active.needsFlightScan = route.needsFlightScan
 		active.unscannedContinents = route.unscannedContinents
 		active.updatedAt = GetTime ~= nil and GetTime() or 0
+		active.lastRerouteAt = active.updatedAt
 		impl.SyncWaypoint()
 		impl.Notify("updated", active)
 
 		return true
+	end
+
+	local function IsLegZoneExpected(leg, mapID)
+		if mapID == nil or leg == nil then return true end
+		if mapID == leg.fromMapID or mapID == leg.mapID or mapID == leg.destMapID then return true end
+
+		return false
+	end
+
+	local function IsCloserToFutureLeg(active, player, curDist)
+		if curDist == nil or curDist <= 60 then return false end
+		for i = active.legIndex + 1, #active.legs do
+			local fLeg = active.legs[i]
+			if fLeg ~= nil and fLeg.continentID == player.continentID and fLeg.wx ~= nil and fLeg.wy ~= nil then
+				local fd = SafeDist(player.wx, player.wy, fLeg.wx, fLeg.wy)
+				if fd + REROUTE_SHORTCUT_MARGIN < curDist then return true end
+			end
+		end
+
+		local tgt = active.target
+		if tgt ~= nil and tgt.continentID == player.continentID and tgt.wx ~= nil and tgt.wy ~= nil then
+			local td = SafeDist(player.wx, player.wy, tgt.wx, tgt.wy)
+			if td + REROUTE_SHORTCUT_MARGIN < curDist then return true end
+		end
+
+		return false
+	end
+
+	local function MaybeSmartReroute(active, leg, player)
+		local now = GetTime ~= nil and GetTime() or 0
+		local since = now - (active.lastRerouteAt or active.updatedAt or 0)
+		local wrongCont = leg.continentID ~= nil and player.continentID ~= leg.continentID and player.continentID ~= leg.destContinentID
+		local wrongZone = not IsLegZoneExpected(leg, player.mapID)
+		if wrongCont or wrongZone then
+			if since >= REROUTE_ZONE_COOLDOWN then
+				impl.Recalculate()
+
+				return true
+			end
+
+			return false
+		end
+
+		if leg.wx == nil or leg.wy == nil then return false end
+		local curDist = SafeDist(player.wx, player.wy, leg.wx, leg.wy)
+		if active.bestLegDist == nil or curDist < active.bestLegDist then active.bestLegDist = curDist end
+		if since < REROUTE_COOLDOWN then return false end
+		if IsCloserToFutureLeg(active, player, curDist) then
+			impl.Recalculate()
+
+			return true
+		end
+
+		if curDist > active.bestLegDist + REROUTE_DEVIATION_DIST then
+			impl.Recalculate()
+
+			return true
+		end
+
+		return false
 	end
 
 	function impl.CheckProgress()
@@ -929,7 +1009,11 @@ local function BuildNavImpl()
 			if onTaxi then return end
 			if player.continentID == leg.continentID and SafeDist(player.wx, player.wy, leg.destWx, leg.destWy) <= TAXI_ARRIVAL_DIST then
 				impl.AdvanceLeg()
+
+				return
 			end
+
+			MaybeSmartReroute(active, leg, player)
 
 			return
 		end
@@ -940,8 +1024,12 @@ local function BuildNavImpl()
 				local destDist = SafeDist(player.wx, player.wy, leg.destWx, leg.destWy)
 				if destDist <= TRANSPORT_ARRIVAL_DIST or (leg.destMapID ~= nil and player.mapID == leg.destMapID and destDist <= 450) then
 					impl.AdvanceLeg()
+
+					return
 				end
 			end
+
+			MaybeSmartReroute(active, leg, player)
 
 			return
 		end
@@ -955,14 +1043,22 @@ local function BuildNavImpl()
 
 			if player.continentID == leg.continentID and SafeDist(player.wx, player.wy, leg.wx, leg.wy) <= CROSSING_ARRIVAL_DIST then
 				impl.AdvanceLeg()
+
+				return
 			end
+
+			MaybeSmartReroute(active, leg, player)
 
 			return
 		end
 
 		if player.continentID == leg.continentID and SafeDist(player.wx, player.wy, leg.wx, leg.wy) <= WALK_ARRIVAL_DIST then
 			impl.AdvanceLeg()
+
+			return
 		end
+
+		MaybeSmartReroute(active, leg, player)
 	end
 
 	function impl.MatchTaxiSlotToNode(slotIndex, continentID, playerBit)
@@ -1102,10 +1198,39 @@ local function BuildNavImpl()
 		return bestID
 	end
 
+	local function MatchTaxiSlotByPosition(slotIndex, continentID, playerBit, data)
+		if TaxiNodePosition == nil or data == nil or data.nodes == nil or data.taxiBounds == nil then return nil end
+		local b = data.taxiBounds[continentID]
+		if b == nil then return nil end
+		local ok, tx, ty = pcall(TaxiNodePosition, slotIndex)
+		if not ok or type(tx) ~= "number" or type(ty) ~= "number" or not CanAccess(tx, ty) then return nil end
+		local wxA = b[1] + ty * (b[2] - b[1])
+		local wxB = b[2] - ty * (b[2] - b[1])
+		local wy = b[4] - tx * (b[4] - b[3])
+		local bestID, bestDist = nil, 450
+		for cid, node in pairs(data.nodes) do
+			if node[1] == continentID and impl.MatchesFaction(node[7], playerBit) then
+				local dA = SafeDist(wxA, wy, node[5], node[6])
+				local dB = SafeDist(wxB, wy, node[5], node[6])
+				local d = dA < dB and dA or dB
+				if d < bestDist then
+					bestDist = d
+					bestID = cid
+				end
+			end
+		end
+
+		return bestID
+	end
+
 	local function ProcessClassicTaxiSlot(i, player, data, continentID, playerBit, slotByNode, currentNodeID)
 		local okT, nType = pcall(TaxiNodeGetType, i)
 		if not okT or type(nType) ~= "string" or IsSecret(nType) then return false, currentNodeID end
 		local nodeID, rawName = impl.MatchTaxiSlotToNode(i, continentID, playerBit)
+		if nodeID == nil then
+			nodeID = MatchTaxiSlotByPosition(i, continentID, playerBit, data)
+		end
+
 		if nodeID == nil and currentNodeID == nil and nType == "CURRENT" then
 			nodeID = FindNearestNodeForPlayer(player, data, continentID, playerBit)
 		end
@@ -1473,6 +1598,13 @@ end
 
 function D4:NavWorldToMap(continentID, wx, wy, viewMapID)
 	return registry.impl.ToMap(continentID, wx, wy, viewMapID)
+end
+
+function D4:NavGetPlayerCoords()
+	local p = registry.impl.GetPlayerLocation()
+	if p == nil then return nil end
+
+	return p.continentID, p.wx, p.wy
 end
 
 function D4:NavFormatEta(seconds)

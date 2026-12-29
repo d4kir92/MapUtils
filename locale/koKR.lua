@@ -313,6 +313,8 @@ MapUtils:AddTrans("koKR", "LID_NAVONWAYPOINT", "지도 경유지 설정 시 자�
 MapUtils:AddTrans("koKR", "LID_NAVONWAYPOINTDESC", "지도 핀이나 검색 결과를 클릭해 경유지를 설정할 때 자동으로 다단계 경로를 계산합니다.")
 MapUtils:AddTrans("koKR", "LID_NAV_ADDON", "애드온")
 MapUtils:AddTrans("koKR", "LID_NAV_FLIGHTSCANHINT", "팁: 이 대륙의 비행 지점을 인식하려면 비행 조련사와 한 번 대화하세요.")
+MapUtils:AddTrans("koKR", "LID_NAV_IMMERSION_TITLE", "몰입감 및 탐험 주의")
+MapUtils:AddTrans("koKR", "LID_NAV_IMMERSION_WARN", "화살표, 경로선 및 비행 안내를 포함한 단계별 내비게이션은 탐험의 재미와 몰입감을 해칠 수 있습니다. 기본값은 꺼짐이며, 안내가 필요할 때만 활성화하세요.")
 MapUtils:AddTrans("koKR", "LID_NAV_LEG_CROSSING", "이동")
 MapUtils:AddTrans("koKR", "LID_NAV_LEG_FLIGHT", "비행")
 MapUtils:AddTrans("koKR", "LID_NAV_LEG_PORTAL", "차원문")

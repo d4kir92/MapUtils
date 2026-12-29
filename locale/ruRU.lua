@@ -313,6 +313,8 @@ MapUtils:AddTrans("ruRU", "LID_NAVONWAYPOINT", "Автомаршрут при у
 MapUtils:AddTrans("ruRU", "LID_NAVONWAYPOINTDESC", "Автоматически строит пошаговый маршрут при нажатии на метку на карте или результат поиска.")
 MapUtils:AddTrans("ruRU", "LID_NAV_ADDON", "Аддон")
 MapUtils:AddTrans("ruRU", "LID_NAV_FLIGHTSCANHINT", "Совет: откройте карту распорядителя полётов один раз, чтобы навигатор узнал ваши точки перелёта на этом континенте.")
+MapUtils:AddTrans("ruRU", "LID_NAV_IMMERSION_TITLE", "Предупреждение об immersion и исследовании")
+MapUtils:AddTrans("ruRU", "LID_NAV_IMMERSION_WARN", "Пошаговая навигация со стрелками, линиями маршрута и подсказками перелётов может испортить ощущение исследования и погружения. По умолчанию отключено — включайте только при желании.")
 MapUtils:AddTrans("ruRU", "LID_NAV_LEG_CROSSING", "Переход")
 MapUtils:AddTrans("ruRU", "LID_NAV_LEG_FLIGHT", "Перелёт")
 MapUtils:AddTrans("ruRU", "LID_NAV_LEG_PORTAL", "Портал")

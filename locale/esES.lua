@@ -313,6 +313,8 @@ MapUtils:AddTrans("esES", "LID_NAVONWAYPOINT", "Ruta automática en puntos del m
 MapUtils:AddTrans("esES", "LID_NAVONWAYPOINTDESC", "Planifica automáticamente una ruta paso a paso al hacer clic en un pin del mapa o resultado de búsqueda.")
 MapUtils:AddTrans("esES", "LID_NAV_ADDON", "Addon")
 MapUtils:AddTrans("esES", "LID_NAV_FLIGHTSCANHINT", "Consejo: Habla una vez con un maestro de vuelo para que el navegador aprenda tus puntos de vuelo en este continente.")
+MapUtils:AddTrans("esES", "LID_NAV_IMMERSION_TITLE", "Aviso de inmersión y exploración")
+MapUtils:AddTrans("esES", "LID_NAV_IMMERSION_WARN", "La navegación paso a paso con flechas, líneas de ruta y guía de vuelos puede arruinar la exploración y la inmersión. Está desactivada por defecto: actívala solo si quieres navegación guiada.")
 MapUtils:AddTrans("esES", "LID_NAV_LEG_CROSSING", "Cruzar a")
 MapUtils:AddTrans("esES", "LID_NAV_LEG_FLIGHT", "Volar")
 MapUtils:AddTrans("esES", "LID_NAV_LEG_PORTAL", "Portal")

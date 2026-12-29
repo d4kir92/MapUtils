@@ -313,6 +313,8 @@ MapUtils:AddTrans("zhTW", "LID_NAVONWAYPOINT", "設定地圖路徑點時自動�
 MapUtils:AddTrans("zhTW", "LID_NAVONWAYPOINTDESC", "點擊地圖標記或搜尋結果設定路徑點時自動規劃分段路線。")
 MapUtils:AddTrans("zhTW", "LID_NAV_ADDON", "插件")
 MapUtils:AddTrans("zhTW", "LID_NAV_FLIGHTSCANHINT", "提示：與任意飛行管理員對話一次，導航即可識別你在該大陸已解鎖的飛行點。")
+MapUtils:AddTrans("zhTW", "LID_NAV_IMMERSION_TITLE", "沉浸感與探索提示")
+MapUtils:AddTrans("zhTW", "LID_NAV_IMMERSION_WARN", "帶箭頭、路線與飛行指引的分步導航可能會破壞探索樂趣與沉浸感。此功能預設關閉——僅在需要引導時開啟。")
 MapUtils:AddTrans("zhTW", "LID_NAV_LEG_CROSSING", "前往區域")
 MapUtils:AddTrans("zhTW", "LID_NAV_LEG_FLIGHT", "飛行")
 MapUtils:AddTrans("zhTW", "LID_NAV_LEG_PORTAL", "傳送門")

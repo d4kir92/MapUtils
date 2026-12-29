@@ -359,9 +359,58 @@ function NavWidget:EnsureMapOverlay()
 	ov.goalPin.icon:SetVertexColor(0.3, 1, 0.5, 1)
 	ov.goalPin:Hide()
 	if MapUtils.RegisterOwnCanvasFrame ~= nil then MapUtils:RegisterOwnCanvasFrame(ov) end
+	local elapsed = 0
+	ov:SetScript("OnUpdate", function(_, dt)
+		elapsed = elapsed + (dt or 0)
+		if elapsed < 0.15 then return end
+		elapsed = 0
+		NavWidget:CheckOverlayDirty()
+	end)
+
 	self.overlay = ov
 
 	return ov
+end
+
+function NavWidget:GetTrueCanvasScale()
+	local scale = nil
+	if MapUtils.GetCanvasScale ~= nil and WorldMapFrame ~= nil and WorldMapFrame.ScrollContainer ~= nil then
+		local ok, s = pcall(MapUtils.GetCanvasScale, MapUtils, WorldMapFrame.ScrollContainer)
+		if ok and type(s) == "number" and s > 0 then scale = s end
+	end
+
+	if scale == nil and self.overlay ~= nil and WorldMapFrame ~= nil and self.overlay.GetEffectiveScale ~= nil and WorldMapFrame.GetEffectiveScale ~= nil then
+		local okO, os = pcall(self.overlay.GetEffectiveScale, self.overlay)
+		local okM, ms = pcall(WorldMapFrame.GetEffectiveScale, WorldMapFrame)
+		if okO and okM and type(os) == "number" and type(ms) == "number" and ms > 0 and os > 0 then
+			scale = os / ms
+		end
+	end
+
+	if scale == nil and WorldMapFrame ~= nil and WorldMapFrame.GetCanvasScale ~= nil then
+		scale = WorldMapFrame:GetCanvasScale()
+	end
+
+	return math.max(scale or 1, 0.25)
+end
+
+function NavWidget:CheckOverlayDirty()
+	if not self:IsMapOverlayEnabled() or WorldMapFrame == nil or not WorldMapFrame:IsShown() then return end
+	if MapUtils.NavGetState == nil or MapUtils:NavGetState() == nil then return end
+	local scale = self:GetTrueCanvasScale()
+	local cid, wx, wy = nil, nil, nil
+	if MapUtils.NavGetPlayerCoords ~= nil then cid, wx, wy = MapUtils:NavGetPlayerCoords() end
+	local moved = false
+	if cid ~= self.lastOverlayCid or wx == nil or self.lastOverlayWx == nil then
+		moved = wx ~= self.lastOverlayWx or wy ~= self.lastOverlayWy
+	else
+		local dx = wx - self.lastOverlayWx
+		local dy = wy - self.lastOverlayWy
+		moved = (dx * dx + dy * dy) >= 2.25
+	end
+
+	local zoomChanged = self.lastOverlayScale == nil or math.abs(scale - self.lastOverlayScale) > 0.015
+	if moved or zoomChanged then self:UpdateMapOverlay() end
 end
 
 function NavWidget:AcquireLine(ov, index)
@@ -404,8 +453,14 @@ function NavWidget:UpdateMapOverlay()
 		return
 	end
 
-	local scale = WorldMapFrame.GetCanvasScale ~= nil and WorldMapFrame:GetCanvasScale() or 1
-	local thickness = math.max(1.5, 3.0 / math.max(scale or 1, 0.25))
+	local scale = self:GetTrueCanvasScale()
+	local thickness = math.max(0.12, 2.8 / scale)
+	local cid, pwx, pwy = nil, nil, nil
+	if MapUtils.NavGetPlayerCoords ~= nil then cid, pwx, pwy = MapUtils:NavGetPlayerCoords() end
+	self.lastOverlayScale = scale
+	self.lastOverlayCid = cid
+	self.lastOverlayWx = pwx
+	self.lastOverlayWy = pwy
 	local drawn = 0
 	for _, seg in ipairs(segments) do
 		drawn = drawn + 1
@@ -430,7 +485,7 @@ function NavWidget:UpdateMapOverlay()
 		end
 
 		if drawn > 0 and gx ~= nil and gy ~= nil and gx >= 0 and gx <= 1 and gy >= 0 and gy <= 1 then
-			local invScale = 1 / math.max(scale or 1, 0.25)
+			local invScale = 1 / scale
 			ov.goalPin:SetScale(invScale)
 			ov.goalPin:ClearAllPoints()
 			ov.goalPin:SetPoint("CENTER", ov, "TOPLEFT", gx * w / invScale, -gy * h / invScale)

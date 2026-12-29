@@ -313,6 +313,8 @@ MapUtils:AddTrans("deDE", "LID_NAVONWAYPOINT", "Route bei Karten-Wegpunkten star
 MapUtils:AddTrans("deDE", "LID_NAVONWAYPOINTDESC", "Plant automatisch eine mehrstufige Route, sobald du einen Karten-Pin oder ein Suchergebnis als Wegpunkt anklickst.")
 MapUtils:AddTrans("deDE", "LID_NAV_ADDON", "Addon")
 MapUtils:AddTrans("deDE", "LID_NAV_FLIGHTSCANHINT", "Tipp: Öffne einmal einen Flugmeister, damit das Navi deine Flugpunkte auf diesem Kontinent kennt.")
+MapUtils:AddTrans("deDE", "LID_NAV_IMMERSION_TITLE", "Hinweis zu Immersion & Entdeckung")
+MapUtils:AddTrans("deDE", "LID_NAV_IMMERSION_WARN", "Schritt-für-Schritt-Navigation mit Pfeilen, Routenlinien und Flugführung kann das Entdeckungsgefühl und die Immersion im Spiel zerstören. Diese Funktion ist standardmäßig aus — aktiviere sie nur, wenn du bewusst geführt werden möchtest.")
 MapUtils:AddTrans("deDE", "LID_NAV_LEG_CROSSING", "Übergang")
 MapUtils:AddTrans("deDE", "LID_NAV_LEG_FLIGHT", "Fliege")
 MapUtils:AddTrans("deDE", "LID_NAV_LEG_PORTAL", "Portal")
