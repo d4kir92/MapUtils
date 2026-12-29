@@ -975,26 +975,47 @@ function D4:CreateInstanceMap(provider)
 
         if not multi then return levels end
         local cached = wingCache[instanceMapID]
-        local playerMapID = GetPlayerMapID()
         local wing = nil
-        if playerMapID ~= nil then
-            local target = tostring(playerMapID)
+        local wingID = provider.getWing ~= nil and provider.getWing(instanceMapID) or nil
+        if wingID ~= nil then
             for _, level in ipairs(levels) do
-                if tostring(level.key) == target then
+                if type(level.inst) == "table" and level.inst.id == wingID then
                     wing = LevelGroup(level)
                     break
                 end
             end
         end
 
-        if wing == nil and D4.FindBestInstanceLevelForPosition ~= nil then
-            local bestLevel = D4:FindBestInstanceLevelForPosition(levels, 0.02)
-            if bestLevel ~= nil then wing = LevelGroup(bestLevel) end
-        elseif wing == nil and D4.IsInstancePositionInArt ~= nil then
+        if wing == nil and instanceMapID ~= 229 then
+            local keyGroup = {}
+            local keyShared = {}
             for _, level in ipairs(levels) do
-                if D4:IsInstancePositionInArt(level.file, 0.02) then
-                    wing = LevelGroup(level)
-                    break
+                local k = tostring(level.key)
+                local g = LevelGroup(level)
+                if keyGroup[k] == nil then
+                    keyGroup[k] = g
+                elseif keyGroup[k] ~= g then
+                    keyShared[k] = true
+                end
+            end
+
+            local playerMapID = GetPlayerMapID()
+            if playerMapID ~= nil then
+                local target = tostring(playerMapID)
+                if not keyShared[target] and keyGroup[target] ~= nil then
+                    wing = keyGroup[target]
+                end
+            end
+
+            if wing == nil and D4.FindBestInstanceLevelForPosition ~= nil then
+                local bestLevel = D4:FindBestInstanceLevelForPosition(levels, 0.02)
+                if bestLevel ~= nil and not keyShared[tostring(bestLevel.key)] then wing = LevelGroup(bestLevel) end
+            elseif wing == nil and D4.IsInstancePositionInArt ~= nil then
+                for _, level in ipairs(levels) do
+                    if not keyShared[tostring(level.key)] and D4:IsInstancePositionInArt(level.file, 0.02) then
+                        wing = LevelGroup(level)
+                        break
+                    end
                 end
             end
         end
