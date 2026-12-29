@@ -734,8 +734,14 @@ local function ActivateResult(item, skipWaypoint)
 	local wantWp = not skipWaypoint and MapUtils:GetConfig("SEARCHSETWAYPOINT", true) == true
 	if wantWp and item.x ~= nil and item.y ~= nil and MapUtils.SetTrackedWaypoint ~= nil then
 		local ok = MapUtils:SetTrackedWaypoint(item.mapID, item.x, item.y)
-		if ok and SOUNDKIT ~= nil and SOUNDKIT.UI_MAP_WAYPOINT_SUPER_TRACK_ON ~= nil and PlaySound ~= nil then
-			PlaySound(SOUNDKIT.UI_MAP_WAYPOINT_SUPER_TRACK_ON)
+		if ok then
+			if MapUtils:GetConfig("NAVONWAYPOINT", true) == true and MapUtils.StartNavRoute ~= nil then
+				MapUtils:StartNavRoute(item.mapID, item.x, item.y, item.name)
+			end
+
+			if SOUNDKIT ~= nil and SOUNDKIT.UI_MAP_WAYPOINT_SUPER_TRACK_ON ~= nil and PlaySound ~= nil then
+				PlaySound(SOUNDKIT.UI_MAP_WAYPOINT_SUPER_TRACK_ON)
+			end
 		end
 	end
 

@@ -2358,6 +2358,16 @@ function MapUtils:InitSetting()
 		})
 	end
 
+	if MapUtils.RefreshNavWidget ~= nil then
+		AddCategory("NAVROUTE", 2, "LID_NAV_TITLE", "2026-12-29")
+		local refreshNav = function() MapUtils:RefreshNavWidget() end
+		AddTooltip(AddCheckbox("NAVENABLED", false, refreshNav, "LID_NAVENABLED", "2026-12-29"), "LID_NAVENABLED", "LID_NAVENABLEDDESC")
+		AddTooltip(Requires(AddCheckbox("NAVONWAYPOINT", true, refreshNav, "LID_NAVONWAYPOINT", "2026-12-29"), "NAVENABLED"), "LID_NAVONWAYPOINT", "LID_NAVONWAYPOINTDESC")
+		AddTooltip(Requires(AddCheckbox("NAVMAPROUTE", true, refreshNav, "LID_NAVMAPROUTE", "2026-12-29"), "NAVENABLED"), "LID_NAVMAPROUTE", "LID_NAVMAPROUTEDESC")
+		AddTooltip(Requires(AddCheckbox("NAVHIGHLIGHTTAXI", true, refreshNav, "LID_NAVHIGHLIGHTTAXI", "2026-12-29"), "NAVENABLED"), "LID_NAVHIGHLIGHTTAXI", "LID_NAVHIGHLIGHTTAXIDESC")
+		AddTooltip(Requires(AddCheckbox("NAVAUTOFLY", false, refreshNav, "LID_NAVAUTOFLY", "2026-12-29"), "NAVENABLED"), "LID_NAVAUTOFLY", "LID_NAVAUTOFLYDESC")
+	end
+
 	AddCategory("GENERAL", 1, nil, nil, "LID_MODGENERALDESC", nil, nil, "Interface\\Icons\\Trade_Engineering", "LID_NAV_ADDON")
 	if MapUtils.GetDesign ~= nil then
 		Appearance.designDropdown = maset:AddDropdown({

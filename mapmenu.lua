@@ -220,7 +220,15 @@ function MapMenu.AddModernEntry(root, entry)
 	elseif entry.checked ~= nil and entry.radio then
 		element = root:CreateRadio(entry.text, entry.checked, entry.func)
 	elseif entry.checked ~= nil then
-		element = root:CreateCheckbox(entry.text, entry.checked, entry.func)
+		if entry.rightClick then
+			element = root:CreateCheckbox(entry.text, entry.checked, function(_, inputData)
+				return entry.func(inputData and inputData.buttonName or "LeftButton")
+			end)
+			element:AddInitializer(function(button) button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end)
+			if element.AddResetter ~= nil then element:AddResetter(MapMenu.ResetDual) end
+		else
+			element = root:CreateCheckbox(entry.text, entry.checked, entry.func)
+		end
 	else
 		element = root:CreateButton(entry.text, entry.func)
 	end
@@ -291,7 +299,7 @@ function MapUtils:ShowEntryMenu(owner, entries)
 				info.menuList = entry.children
 			else
 				info.text = entry.text
-				info.func = entry.func
+				info.func = entry.rightClick and function() entry.func(GetMouseButtonClicked ~= nil and GetMouseButtonClicked() or "LeftButton") end or entry.func
 				info.disabled = entry.disabled
 				info.keepShownOnClick = entry.keepOpen == true
 				info.hasArrow = entry.children ~= nil

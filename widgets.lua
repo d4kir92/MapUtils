@@ -151,6 +151,8 @@ local Toggles = {
 			refresh = "RefreshQuestGivers",
 			file = "Interface\\GossipFrame\\AvailableQuestIcon",
 			offsetX = -1,
+			getSubmenu = function() return MapUtils.GetQuestGiverMenuNodes ~= nil and MapUtils:GetQuestGiverMenuNodes() or nil end,
+			resetChildren = function() if MapUtils.ResetQuestGiverTypeDefaults ~= nil then MapUtils:ResetQuestGiverTypeDefaults() end end,
 			available = function() return MapUtils.RefreshQuestGivers ~= nil end
 		},
 		{
@@ -622,15 +624,18 @@ function Toggles.BuildSubmenuEntries(nodes)
 	local entries = {}
 	for _, node in ipairs(nodes) do
 		local cur = node
-		local text = Toggles.GetNodeIconMarkup(cur) .. Toggles.GetNodeLabel(cur)
 		local entry
-		if cur.external and not cur.zoneOnly and cur.getChecked ~= nil then
+		if cur.divider then
+			entry = {["divider"] = true}
+		elseif cur.hint then
 			entry = {
-				["text"] = text,
-				["dual"] = true,
+				["title"] = true,
+				["text"] = Toggles.GetNodeLabel(cur),
+			}
+		elseif cur.action then
+			entry = {
+				["text"] = Toggles.GetNodeIconMarkup(cur) .. Toggles.GetNodeLabel(cur),
 				["keepOpen"] = true,
-				["zone"] = function() return cur.getChecked(false) == true end,
-				["azeroth"] = function() return cur.getChecked(true) == true end,
 				["func"] = function(mouseButton)
 					if cur.toggle ~= nil then cur.toggle(mouseButton) end
 
@@ -638,21 +643,38 @@ function Toggles.BuildSubmenuEntries(nodes)
 				end,
 			}
 		else
-			entry = {
-				["text"] = text,
-				["keepOpen"] = true,
-				["checked"] = function()
-					if cur.getState ~= nil then return cur.getState() ~= "none" end
-					if cur.getChecked ~= nil then return cur.getChecked(false) == true end
+			local text = Toggles.GetNodeIconMarkup(cur) .. Toggles.GetNodeLabel(cur)
+			if cur.external and not cur.zoneOnly and cur.getChecked ~= nil then
+				entry = {
+					["text"] = text,
+					["dual"] = true,
+					["keepOpen"] = true,
+					["zone"] = function() return cur.getChecked(false) == true end,
+					["azeroth"] = function() return cur.getChecked(true) == true end,
+					["func"] = function(mouseButton)
+						if cur.toggle ~= nil then cur.toggle(mouseButton) end
 
-					return false
-				end,
-				["func"] = function(mouseButton)
-					if cur.toggle ~= nil then cur.toggle(mouseButton) end
+						return MenuResponse ~= nil and MenuResponse.Refresh or nil
+					end,
+				}
+			else
+				entry = {
+					["text"] = text,
+					["keepOpen"] = true,
+					["rightClick"] = cur.rightClick == true,
+					["checked"] = function()
+						if cur.getState ~= nil then return cur.getState() ~= "none" end
+						if cur.getChecked ~= nil then return cur.getChecked(false) == true end
 
-					return MenuResponse ~= nil and MenuResponse.Refresh or nil
-				end,
-			}
+						return false
+					end,
+					["func"] = function(mouseButton)
+						if cur.toggle ~= nil then cur.toggle(mouseButton) end
+
+						return MenuResponse ~= nil and MenuResponse.Refresh or nil
+					end,
+				}
+			end
 		end
 
 		if cur.children ~= nil and #cur.children > 0 then entry.children = Toggles.BuildSubmenuEntries(cur.children) end
@@ -760,6 +782,8 @@ end
 local Flyout = {
 	levels = {},
 	rowHeight = 20,
+	dividerHeight = 8,
+	hintHeight = 16,
 	pad = 6,
 	minWidth = 155,
 	maxWidth = 300,
@@ -829,6 +853,53 @@ end
 function Flyout.UpdateRowVisual(row)
 	local node = row.node
 	if node == nil then return end
+	if node.divider then
+		row:EnableMouse(false)
+		row.divider:Show()
+		row.box1:Hide()
+		row.check1:Hide()
+		row.box2:Hide()
+		row.check2:Hide()
+		row.label:Hide()
+		row.arrow:Hide()
+
+		return
+	end
+
+	row.divider:Hide()
+	if node.hint then
+		row:EnableMouse(false)
+		row.box1:Hide()
+		row.check1:Hide()
+		row.box2:Hide()
+		row.check2:Hide()
+		row.arrow:Hide()
+		row.label:Show()
+		row.label:ClearAllPoints()
+		row.label:SetPoint("LEFT", row, "LEFT", 8, 0)
+		row.label:SetTextColor(0.68, 0.68, 0.72)
+
+		return
+	end
+
+	if node.action then
+		row:EnableMouse(true)
+		row.box1:Hide()
+		row.check1:Hide()
+		row.box2:Hide()
+		row.check2:Hide()
+		row.label:Show()
+		row.label:ClearAllPoints()
+		row.label:SetPoint("LEFT", row, "LEFT", 8, 0)
+		row.label:SetTextColor(1, 0.82, 0)
+
+		return
+	end
+
+	row:EnableMouse(true)
+	row.box1:Show()
+	row.label:Show()
+	row.label:SetTextColor(1, 1, 1)
 	local isDual = node.external and not node.zoneOnly and node.getChecked ~= nil
 	row.box2:SetShown(isDual)
 	row.check2:SetShown(isDual)
@@ -920,6 +991,12 @@ function Flyout.AcquireRow(panel, index)
 	row.highlight = row:CreateTexture(nil, "HIGHLIGHT")
 	row.highlight:SetAllPoints(row)
 	row.highlight:SetColorTexture(1, 1, 1, 0.14)
+	row.divider = row:CreateTexture(nil, "ARTWORK")
+	row.divider:SetHeight(1)
+	row.divider:SetPoint("LEFT", row, "LEFT", 6, 0)
+	row.divider:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+	row.divider:SetColorTexture(0.45, 0.45, 0.5, 0.7)
+	row.divider:Hide()
 	row.box1 = row:CreateTexture(nil, "ARTWORK", nil, 0)
 	row.box1:SetSize(Flyout.boxSize, Flyout.boxSize)
 	row.box1:SetPoint("LEFT", row, "LEFT", 6, 0)
@@ -952,7 +1029,7 @@ function Flyout.AcquireRow(panel, index)
 	end)
 	row:SetScript("OnClick", function(sel, mouseButton)
 		local node = sel.node
-		if node == nil then return end
+		if node == nil or node.divider or node.hint then return end
 		if node.toggle ~= nil then node.toggle(mouseButton) end
 		Flyout.RefreshAll()
 		Toggles.Refresh()
@@ -983,20 +1060,34 @@ ShowFlyoutLevel = function(level, nodes, anchor, headerTitle)
 		local row = Flyout.AcquireRow(panel, index)
 		row.node = node
 		row.level = level
+		local height = node.divider and Flyout.dividerHeight or (node.hint and Flyout.hintHeight or Flyout.rowHeight)
+		row:SetHeight(height)
 		row:ClearAllPoints()
 		row:SetPoint("TOPLEFT", panel, "TOPLEFT", 2, y)
 		row:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -2, y)
-		row.label:SetText(Toggles.GetNodeIconMarkup(node) .. Toggles.GetNodeLabel(node))
 		local hasChildren = node.children ~= nil and #node.children > 0
+		if not node.divider then
+			row.label:SetText(node.hint and Toggles.GetNodeLabel(node) or (Toggles.GetNodeIconMarkup(node) .. Toggles.GetNodeLabel(node)))
+		end
+
 		row.arrow:SetShown(hasChildren)
 		Flyout.UpdateRowVisual(row)
-		local isDual = node.external and not node.zoneOnly and node.getChecked ~= nil
-		local leftPad = 6 + Flyout.boxSize * (isDual and 2 or 1) + 4
-		local rightPad = hasChildren and 22 or 10
-		local tw = leftPad + (row.label:GetStringWidth() or 0) + rightPad
-		if tw > width then width = tw end
+		if not node.divider then
+			local leftPad
+			if node.hint or node.action then
+				leftPad = 8
+			else
+				local isDual = node.external and not node.zoneOnly and node.getChecked ~= nil
+				leftPad = 6 + Flyout.boxSize * (isDual and 2 or 1) + 4
+			end
+
+			local rightPad = hasChildren and 22 or 10
+			local tw = leftPad + (row.label:GetStringWidth() or 0) + rightPad
+			if tw > width then width = tw end
+		end
+
 		row:Show()
-		y = y - Flyout.rowHeight
+		y = y - height
 	end
 
 	for index = #nodes + 1, #panel.rows do

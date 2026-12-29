@@ -3067,6 +3067,7 @@ local function ToggleWaypoint(mapID, entry, displayEntry)
 	if IsEntryWaypoint(mapID, entry) then
 		if MapUtils:IsWaypointTracked() then
 			MapUtils:ClearUserWaypoint()
+			if MapUtils.StopNavRoute ~= nil then MapUtils:StopNavRoute() end
 			waypointEntry = nil
 			waypointKey = nil
 			MapUtils:SetWaypointTracked(false)
@@ -3091,6 +3092,11 @@ local function ToggleWaypoint(mapID, entry, displayEntry)
 	waypointEntry = entry
 	waypointKey = GetWaypointKey()
 	MapUtils:SetWaypointPinIcon(PinCache.BuildWaypointIconSpec(displayEntry or entry))
+	if MapUtils:GetConfig("NAVONWAYPOINT", true) == true and MapUtils.StartNavRoute ~= nil then
+		local title = (displayEntry and displayEntry.name) or entry.name
+		MapUtils:StartNavRoute(mapID, entry.x, entry.y, title)
+	end
+
 	PlayWaypointSound("UI_MAP_WAYPOINT_SUPER_TRACK_ON")
 end
 

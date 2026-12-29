@@ -99,6 +99,7 @@ mapframe.lua
 editmode.lua
 widgets.lua
 mapsearch.lua
+navwidget.lua
 mapmenu.lua
 simpleframe.lua
 coords.lua
