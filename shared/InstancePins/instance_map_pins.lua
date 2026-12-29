@@ -465,8 +465,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.127, 0.483, 11120}, -- Crimson Hammersmith
         {"boss", 0.575, 0.680, 11058},
         {"npc", 0.304, 0.400, 10917},
-        {"npc", 0.125, 0.300, 228619},
-        {"npc", 0.200, 0.300, 15607},
+        {"npc", 0.767, 0.215, 15607},
     },
     [220] = { -- The Temple of Atal'Hakkar
         {"entrance", 0.499, 0.107},
@@ -508,8 +507,6 @@ Addon.INSTANCEMAPPINS = {
         {"entrance", 0.390, 0.652},
         {"level", 0.125, 0.080, 307},
         {"boss", 0.200, 0.080, 14861}, -- Blood Steward of Kirtonos
-        {"boss", 0.500, 0.080, 14516}, -- Death Knight Darkreaver
-        {"npc", 0.050, 0.300, 14568},
     },
     [232] = { -- Molten Core
         {"entrance", 0.264, 0.226},
@@ -786,6 +783,8 @@ Addon.INSTANCEMAPPINS = {
     [308] = { -- Scholomance - The Upper Study
         {"level", 0.125, 0.080, 309},
         {"boss", 0.315, 0.650, 11622}, -- Rattlegore
+        {"boss", 0.295, 0.665, 14516},
+        {"npc", 0.335, 0.665, 14568},
         {"boss", 0.543, 0.146, 10503}, -- Jandice Barov
         {"boss", 0.722, 0.220, 10901}, -- Lorekeeper Polkelt
         {"boss", 0.727, 0.700, 10505}, -- Instructor Malicia
@@ -812,8 +811,8 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.372, 0.199, 10440},
         {"boss", 0.455, 0.200, 10439},
         {"queststart", 0.397, 0.202, 5464},
-        {"npc", 0.050, 0.300, 10917},
-        {"npc", 0.125, 0.300, 16031},
+        {"npc", 0.385, 0.214, 10917},
+        {"npc", 0.382, 0.184, 16031},
     },
     [320] = { -- Temple of Ahn'Qiraj - The Temple Gates
         {"level", 0.125, 0.080, 321},
