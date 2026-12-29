@@ -3719,7 +3719,7 @@ end
 function SmoothZoom.IsOverlayAboveContainer(obj, contRank, contLevel)
 	if contRank ~= nil and obj.GetFrameStrata ~= nil then
 		local objStrata = obj:GetFrameStrata()
-		local objRank = objStrata ~= nil and SmoothZoom.strataRank[objStrata] or nil
+		local objRank = type(objStrata) == "string" and not MapUtils:IsSecret(objStrata) and SmoothZoom.strataRank[objStrata] or nil
 		if objRank ~= nil then
 			if objRank < contRank then return false end
 			if objRank > contRank then return true end
@@ -3745,8 +3745,9 @@ function SmoothZoom.GetSafeScreenRect(obj, effScale)
 end
 
 function SmoothZoom.MatchesForeignOverlay(obj, minW, minH, refScale, minInterW, minInterH)
+	if obj == nil or (obj.IsForbidden ~= nil and obj:IsForbidden()) or SmoothZoom.IsOwnCanvasFrame(obj) then return false end
 	local clickEnabled = obj.IsShown ~= nil and obj:IsShown() and (obj.IsVisible == nil or obj:IsVisible()) and ((obj.IsMouseClickEnabled ~= nil and obj:IsMouseClickEnabled() == true) or (obj.IsMouseClickEnabled == nil and obj.IsMouseEnabled ~= nil and obj:IsMouseEnabled() == true))
-	if not clickEnabled or obj.GetSize == nil or SmoothZoom.IsOwnCanvasFrame(obj) or (obj.IsForbidden ~= nil and obj:IsForbidden()) then return false end
+	if not clickEnabled or obj.GetSize == nil then return false end
 	local bounds = SmoothZoom.overlayBounds
 	local contRank = bounds and bounds.contRank or nil
 	local contLevel = bounds and bounds.contLevel or nil
@@ -3813,7 +3814,7 @@ function SmoothZoom.HasForeignMouseOverlay(container, forceScan)
 	end
 
 	local contStrata = container.GetFrameStrata ~= nil and container:GetFrameStrata() or nil
-	bounds.contRank = contStrata ~= nil and SmoothZoom.strataRank[contStrata] or nil
+	bounds.contRank = type(contStrata) == "string" and not MapUtils:IsSecret(contStrata) and SmoothZoom.strataRank[contStrata] or nil
 	local contLevel = container.GetFrameLevel ~= nil and container:GetFrameLevel() or nil
 	bounds.contLevel = type(contLevel) == "number" and not MapUtils:IsSecret(contLevel) and contLevel or nil
 	local cLeft, cBottom, cRight, cTop = SmoothZoom.GetSafeScreenRect(container, contScale)
@@ -3827,7 +3828,9 @@ function SmoothZoom.HasForeignMouseOverlay(container, forceScan)
 		local canvasW, canvasH = canvas:GetSize()
 		local canvasScale = canvas.GetEffectiveScale ~= nil and canvas:GetEffectiveScale() or nil
 		if type(canvasW) == "number" and type(canvasH) == "number" and type(canvasScale) == "number" and not MapUtils:IsSecret(canvasW) and not MapUtils:IsSecret(canvasH) and not MapUtils:IsSecret(canvasScale) and canvasW > 0 and canvasH > 0 and canvasScale > 0 then
-			hit = SmoothZoom.CheckForeignOverlayList(overlays, canvasW * 0.5, canvasH * 0.5, canvasScale, 1, 1)
+			local canvasMinInterW = contScale ~= nil and (math.min(cw * contScale, canvasW * canvasScale) * 0.5) or 1
+			local canvasMinInterH = contScale ~= nil and (math.min(ch * contScale, canvasH * canvasScale) * 0.5) or 1
+			hit = SmoothZoom.CheckForeignOverlayList(overlays, canvasW * 0.5, canvasH * 0.5, canvasScale, canvasMinInterW, canvasMinInterH)
 		end
 	end
 
@@ -3869,6 +3872,8 @@ function SmoothZoom.SyncCatcher(container, throttled)
 	local want = MapUtils:IsOneMap() and not SmoothZoom.IsGamepad()
 	if not want then
 		SmoothZoom.foreignOverlayFrame = nil
+		SmoothZoom.foreignOverlayActive = nil
+		SmoothZoom.lastForeignOverlayCheck = nil
 	else
 		local now = GetTime()
 		local hasOverlay = SmoothZoom.foreignOverlayActive
