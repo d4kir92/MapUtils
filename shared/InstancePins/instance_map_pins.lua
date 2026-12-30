@@ -1084,6 +1084,8 @@ Addon.INSTANCEMAPPINS = {
 
 Addon.OPTIONALBOSSES = {
     [9502] = true,
+    [10503] = true,
+    [10506] = true,
     [14506] = true,
     [16097] = true,
 }
