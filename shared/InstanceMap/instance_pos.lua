@@ -1,5 +1,5 @@
 local addonName, D4 = ...
-local VERSION = 33
+local VERSION = 34
 local ENABLED = true
 local AREAPOI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.AreaPOI or 0
 local TAXI_PIN = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinType.TaxiNode or 2
@@ -5021,6 +5021,7 @@ function D4:UpdateInstanceGroupPlanPins(layer, canvas, mapData, instID, tileScal
 		return 0
 	end
 	local shown = 0
+	local facingOffset = hasAffine and math.atan2(-mapData.affine[1] * mapData.w, -mapData.affine[4] * mapData.h) or 0
 	for i = 1, count do
 		local row = grpScratch[i]
 		local px, py
@@ -5045,7 +5046,10 @@ function D4:UpdateInstanceGroupPlanPins(layer, canvas, mapData, instID, tileScal
 				pin:ClearAllPoints()
 				pin:SetPoint("CENTER", canvas, "TOPLEFT", ax, ay)
 			end
+			local rowFacing = row.facing
+			if rowFacing ~= nil and facingOffset ~= 0 then row.facing = rowFacing + facingOffset end
 			ApplyGroupPinVisual(pin, row)
+			row.facing = rowFacing
 			if not pin:IsShown() then pin:Show() end
 		end
 	end

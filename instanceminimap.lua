@@ -640,11 +640,16 @@ local function UpdatePlayerDot(mapData, instID)
 	local moved = IM.arrowPx == nil or math.abs(px - IM.arrowPx) > 0.05 or math.abs(py - IM.arrowPy) > 0.05
 	IM.arrowPx = px
 	IM.arrowPy = py
+	local facingAdj = facing
+	if facingAdj ~= nil and type(mapData.affine) == "table" then
+		local m = mapData.affine
+		facingAdj = facingAdj + math.atan2(-m[1] * mapData.w, -m[4] * mapData.h)
+	end
 	if MapUtils.SetInstancePosArrowState ~= nil then
-		MapUtils:SetInstancePosArrowState(a, facing, showArrow)
-	elseif facing ~= nil and (IM.arrowRot == nil or math.abs(facing - IM.arrowRot) > 0.005) then
-		IM.arrowRot = facing
-		a.tex:SetRotation(facing)
+		MapUtils:SetInstancePosArrowState(a, facingAdj, showArrow)
+	elseif facingAdj ~= nil and (IM.arrowRot == nil or math.abs(facingAdj - IM.arrowRot) > 0.005) then
+		IM.arrowRot = facingAdj
+		a.tex:SetRotation(facingAdj)
 	end
 	return moved
 end
