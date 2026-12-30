@@ -855,32 +855,38 @@ local function Requires(control, key)
 	return maset:AddDependency(control, function() return type(MAUTTAB) == "table" and MAUTTAB[key] == true end)
 end
 
+local function MakeCheckboxTextFunc(labelKey, icon, suffixFunc)
+	if icon == nil and suffixFunc == nil then return nil end
+
+	return function()
+		local prefix
+		if type(icon) == "table" then
+			local atlas = icon.atlas
+			if atlas ~= nil and C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil and C_Texture.GetAtlasInfo(atlas) then
+				prefix = CreateAtlasMarkup ~= nil and CreateAtlasMarkup(atlas, 16, 16) or format("|A:%s:16:16|a", atlas)
+			elseif icon.fallback ~= nil then
+				prefix = format("|T%s:16:16:0:0|t", icon.fallback)
+			end
+		elseif icon ~= nil then
+			prefix = format("|T%s:16:16:0:0|t", icon)
+		end
+
+		local text = MapUtils:Trans(labelKey)
+		if prefix ~= nil then text = prefix .. " " .. text end
+		if suffixFunc ~= nil then
+			local suffix = suffixFunc()
+			if suffix ~= nil and suffix ~= "" then text = text .. " " .. suffix end
+		end
+
+		return text
+	end
+end
+
 local function AddCheckbox(key, default, func, label, added, icon, suffixFunc)
 	local labelKey = label or ("LID_" .. key)
 	optionCheckboxes[key] = maset:AddCheckbox({
 		["label"] = labelKey,
-		["textFunc"] = (icon ~= nil or suffixFunc ~= nil) and function()
-			local prefix
-			if type(icon) == "table" then
-				local atlas = icon.atlas
-				if atlas ~= nil and C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil and C_Texture.GetAtlasInfo(atlas) then
-					prefix = CreateAtlasMarkup ~= nil and CreateAtlasMarkup(atlas, 16, 16) or format("|A:%s:16:16|a", atlas)
-				elseif icon.fallback ~= nil then
-					prefix = format("|T%s:16:16:0:0|t", icon.fallback)
-				end
-			elseif icon ~= nil then
-				prefix = format("|T%s:16:16:0:0|t", icon)
-			end
-
-			local text = MapUtils:Trans(labelKey)
-			if prefix ~= nil then text = prefix .. " " .. text end
-			if suffixFunc ~= nil then
-				local suffix = suffixFunc()
-				if suffix ~= nil and suffix ~= "" then text = text .. " " .. suffix end
-			end
-
-			return text
-		end or nil,
+		["textFunc"] = MakeCheckboxTextFunc(labelKey, icon, suffixFunc),
 		["search"] = key,
 		["added"] = added,
 		["value"] = MapUtils:GetConfig(key, default),
@@ -2117,6 +2123,22 @@ function MapUtils:InitSetting()
 			"LID_NPCSERVICEALLCLASSES",
 			"LID_NPCSERVICEALLCLASSESDESC"
 		)
+		AddTooltip(
+			maset:AddDependency(
+				AddCheckbox("NPCSERVICEPATROLPATH", true, refreshNpc, nil, "2026-12-30"),
+				function() return MapUtils:GetConfig("NPCSERVICEWORLDMAPPINS_ENABLED", true) end
+			),
+			"LID_NPCSERVICEPATROLPATH",
+			"LID_NPCSERVICEPATROLPATHDESC"
+		)
+		AddTooltip(
+			maset:AddDependency(
+				AddCheckbox("NPCSERVICEPATROLMOVE", true, refreshNpc, nil, "2026-12-30"),
+				function() return MapUtils:GetConfig("NPCSERVICEWORLDMAPPINS_ENABLED", true) end
+			),
+			"LID_NPCSERVICEPATROLMOVE",
+			"LID_NPCSERVICEPATROLMOVEDESC"
+		)
 
 		local npcGroups = {}
 		local allNpcLeaves = {}
@@ -2229,14 +2251,15 @@ function MapUtils:InitSetting()
 			end
 
 			if MapUtils.IsLowLevelQuestsShown ~= nil and MapUtils.SetLowLevelQuestsShown ~= nil then
+				local lowLevelIcon = {
+					["atlas"] = "TrivialQuests",
+					["fallback"] = "Interface\\Minimap\\Tracking\\TrivialQuests",
+				}
 				local lowLevel = maset:AddCheckbox({
 					["label"] = "LID_QUESTGIVERLOWLEVEL",
+					["textFunc"] = MakeCheckboxTextFunc("LID_QUESTGIVERLOWLEVEL", lowLevelIcon),
 					["search"] = "QUESTGIVERLOWLEVEL low level trivial",
 					["added"] = "2026-12-30",
-					["icon"] = {
-						["atlas"] = "TrivialQuests",
-						["fallback"] = "Interface\\Minimap\\Tracking\\TrivialQuests",
-					},
 					["value"] = MapUtils:IsLowLevelQuestsShown(),
 					["func"] = function(value)
 						MapUtils:SetLowLevelQuestsShown(value)

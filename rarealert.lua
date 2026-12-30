@@ -323,6 +323,12 @@ function RareAlert:Rescan()
 		if not self:RefreshShown(unit) then self:CheckUnit(unit) end
 	end
 
+	if not self:IsEnabledHere() then
+		wipe(self.pending)
+
+		return
+	end
+
 	for key, entry in pairs(self.pending) do
 		self.pending[key] = nil
 		if not self.seen[key] then

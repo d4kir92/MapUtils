@@ -1623,8 +1623,19 @@ function MapUtils:PrintTaintReport()
 		counts[line] = (counts[line] or 0) + 1
 	end
 
+	local function CanAccessTable(tab)
+		if type(tab) ~= "table" or MapUtils:IsSecret(tab) then return false end
+		if canaccesstable ~= nil then return canaccesstable(tab) == true end
+		if issecrettable ~= nil then
+			local ok, secret = pcall(issecrettable, tab)
+			if ok and secret == true then return false end
+		end
+
+		return true
+	end
+
 	local function Check(label, tab)
-		if type(tab) ~= "table" or MapUtils:IsSecret(tab) or seen[tab] then return end
+		if not CanAccessTable(tab) or seen[tab] then return end
 		if tab.IsForbidden ~= nil and tab:IsForbidden() then return end
 		seen[tab] = true
 		for key, value in pairs(tab) do
@@ -1699,7 +1710,7 @@ function MapUtils:PrintTaintReport()
 		local okM, mgr = pcall(Menu.GetManager)
 		if okM and mgr ~= nil then
 			Check("MenuManager", mgr)
-			if type(mgr) == "table" and not MapUtils:IsSecret(mgr) and type(mgr.openMenu) == "table" then Check("MenuManager.openMenu", mgr.openMenu) end
+			if CanAccessTable(mgr) and CanAccessTable(mgr.openMenu) then Check("MenuManager.openMenu", mgr.openMenu) end
 		end
 	end
 
@@ -1746,7 +1757,8 @@ function MapUtils:PrintTaintReport()
 	Check("UISpecialFrames", UISpecialFrames)
 
 	local function CheckEntries(label, tab)
-		if type(tab) ~= "table" then return end
+		if not CanAccessTable(tab) then return end
+		if tab.IsForbidden ~= nil and tab:IsForbidden() then return end
 		for key, value in pairs(tab) do
 			local ok, secure, owner = pcall(issecurevariable, tab, key)
 			if ok and not secure then

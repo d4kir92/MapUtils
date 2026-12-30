@@ -224,7 +224,7 @@ function AreaPOIs.GetKind(mapID, pin)
 	if AreaPOIs.capitals[id] then return "capital" end
 	if AreaPOIs.coveredPOIs[id] == "t" or AreaPOIs.coveredPOIs[id] == "e" then return "town" end
 	local info = mapID and C_AreaPoiInfo ~= nil and C_AreaPoiInfo.GetAreaPOIInfo ~= nil and C_AreaPoiInfo.GetAreaPOIInfo(mapID, id) or nil
-	if info == nil and type(pin.poiInfo) == "table" and pin.poiInfo.areaPoiID == id then info = pin.poiInfo end
+	if info == nil and type(pin.poiInfo) == "table" and (issecretvalue == nil or not issecretvalue(pin.poiInfo.areaPoiID)) and pin.poiInfo.areaPoiID == id then info = pin.poiInfo end
 	if info ~= nil and info.textureIndex ~= nil and (issecretvalue == nil or not issecretvalue(info.textureIndex)) and AreaPOIs.towns[info.textureIndex] == true then return "town" end
 
 	return nil
@@ -236,7 +236,7 @@ function AreaPOIs.GetFaction(mapID, pin)
 	local faction = AreaPOIs.factions[id]
 	if faction ~= nil then return faction end
 	local info = mapID and C_AreaPoiInfo ~= nil and C_AreaPoiInfo.GetAreaPOIInfo ~= nil and C_AreaPoiInfo.GetAreaPOIInfo(mapID, id) or nil
-	if info == nil and type(pin.poiInfo) == "table" and pin.poiInfo.areaPoiID == id then info = pin.poiInfo end
+	if info == nil and type(pin.poiInfo) == "table" and (issecretvalue == nil or not issecretvalue(pin.poiInfo.areaPoiID)) and pin.poiInfo.areaPoiID == id then info = pin.poiInfo end
 	if info ~= nil and info.factionID ~= nil and (issecretvalue == nil or not issecretvalue(info.factionID)) then
 		if info.factionID == 469 then return "Alliance" end
 		if info.factionID == 67 then return "Horde" end

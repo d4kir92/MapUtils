@@ -118,15 +118,15 @@ end
 function QI.GetItemName(itemID)
 	if C_Item and C_Item.GetItemNameByID then
 		local name = C_Item.GetItemNameByID(itemID)
-		if type(name) == "string" and name ~= "" and not QI.IsSecret(name) then return name end
+		if type(name) == "string" and not QI.IsSecret(name) and name ~= "" then return name end
 	end
 
 	if C_Item and C_Item.GetItemInfo then
 		local name = C_Item.GetItemInfo(itemID)
-		if type(name) == "string" and name ~= "" and not QI.IsSecret(name) then return name end
+		if type(name) == "string" and not QI.IsSecret(name) and name ~= "" then return name end
 	elseif GetItemInfo then
 		local name = GetItemInfo(itemID)
-		if type(name) == "string" and name ~= "" and not QI.IsSecret(name) then return name end
+		if type(name) == "string" and not QI.IsSecret(name) and name ~= "" then return name end
 	end
 
 	if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, itemID) end
@@ -366,7 +366,7 @@ function QI.EnsureLog()
 				QI.active[questID] = {
 					["title"] = title,
 					["level"] = level,
-					["complete"] = done == true or done == 1
+					["complete"] = not QI.IsSecret(done) and (done == true or done == 1)
 				}
 				QI.IndexQuestObjectives(questID, index)
 				QI.IndexSpecialItem(questID, index)
@@ -379,7 +379,7 @@ function QI.EnsureLog()
 				QI.active[questID] = {
 					["title"] = type(title) == "string" and not QI.IsSecret(title) and title or nil,
 					["level"] = type(level) == "number" and not QI.IsSecret(level) and level or nil,
-					["complete"] = isComplete == 1 or isComplete == true
+					["complete"] = not QI.IsSecret(isComplete) and (isComplete == 1 or isComplete == true)
 				}
 				QI.IndexQuestObjectives(questID, index)
 				QI.IndexSpecialItem(questID, index)
@@ -409,7 +409,7 @@ function QI.GetItemDetails(tooltip, data)
 	if QI.CanAccessTable(data) and type(data.id) == "number" and not QI.IsSecret(data.id) then itemID = data.id end
 	if tooltip.GetItem then
 		local name, link = tooltip:GetItem()
-		if type(name) == "string" and name ~= "" and not QI.IsSecret(name) then itemName = name end
+		if type(name) == "string" and not QI.IsSecret(name) and name ~= "" then itemName = name end
 		if itemID == nil then itemID = QI.ItemIDFromLink(link) end
 	end
 
@@ -424,12 +424,12 @@ function QI.GetItemDetails(tooltip, data)
 	if itemName == nil then
 		if C_Item and C_Item.GetItemNameByID then
 			local name = C_Item.GetItemNameByID(itemID)
-			if type(name) == "string" and name ~= "" and not QI.IsSecret(name) then itemName = name end
+			if type(name) == "string" and not QI.IsSecret(name) and name ~= "" then itemName = name end
 		end
 
 		if itemName == nil then
 			local name = C_Item and C_Item.GetItemInfo and C_Item.GetItemInfo(itemID) or (GetItemInfo and GetItemInfo(itemID))
-			if type(name) == "string" and name ~= "" and not QI.IsSecret(name) then itemName = name end
+			if type(name) == "string" and not QI.IsSecret(name) and name ~= "" then itemName = name end
 		end
 	end
 
@@ -492,7 +492,7 @@ function QI.GetBagQuestInfo(tooltip, itemID)
 	if QI.IsSecret(bagItemID) or bagItemID ~= itemID then return false, nil end
 	if C_Container and C_Container.GetContainerItemQuestInfo then
 		local info = C_Container.GetContainerItemQuestInfo(bag, slot)
-		if type(info) == "table" and not QI.IsSecret(info) then
+		if QI.CanAccessTable(info) then
 			local qid = not QI.IsSecret(info.questID) and type(info.questID) == "number" and info.questID > 0 and info.questID or nil
 			local isQ = not QI.IsSecret(info.isQuestItem) and info.isQuestItem == true
 
@@ -537,7 +537,7 @@ function QI.GetQuestTitle(questID, activeInfo, quest)
 	end
 
 	local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)
-	if type(title) == "string" and title ~= "" and not QI.IsSecret(title) then return title, true end
+	if type(title) == "string" and not QI.IsSecret(title) and title ~= "" then return title, true end
 
 	return fallback, false
 end

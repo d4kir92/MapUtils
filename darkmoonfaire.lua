@@ -185,7 +185,7 @@ end
 function Darkmoon.GetServerNow()
 	if C_DateAndTime ~= nil and C_DateAndTime.GetCurrentCalendarTime ~= nil then
 		local ok, cal = pcall(C_DateAndTime.GetCurrentCalendarTime)
-		if ok and Darkmoon.CanAccessTable(cal) and not Darkmoon.IsSecret(cal.year, cal.month, cal.monthDay) and type(cal.year) == "number" and type(cal.month) == "number" and type(cal.monthDay) == "number" then
+		if ok and Darkmoon.CanAccessTable(cal) and not Darkmoon.IsSecret(cal.year, cal.month, cal.monthDay) and type(cal.year) == "number" and type(cal.month) == "number" and type(cal.monthDay) == "number" and cal.year >= 1970 and cal.month >= 1 and cal.month <= 12 and cal.monthDay >= 1 then
 			local sec = Darkmoon.GetNowUnix() % 60
 			local hour = not Darkmoon.IsSecret(cal.hour) and type(cal.hour) == "number" and cal.hour or 0
 			local minute = not Darkmoon.IsSecret(cal.minute) and type(cal.minute) == "number" and cal.minute or 0
@@ -198,7 +198,8 @@ function Darkmoon.GetServerNow()
 				sec = sec,
 			}
 
-			return tbl, Darkmoon.MakeEpoch(tbl.year, tbl.month, tbl.day, tbl.hour, tbl.min, tbl.sec)
+			local epoch = Darkmoon.MakeEpoch(tbl.year, tbl.month, tbl.day, tbl.hour, tbl.min, tbl.sec)
+			if type(epoch) == "number" then return tbl, epoch end
 		end
 	end
 
@@ -228,9 +229,9 @@ end
 
 function Darkmoon.ReadCalendarEventTime(t, fallbackYear, fallbackMonth, fallbackDay, fallbackHour, fallbackMinute)
 	if not Darkmoon.CanAccessTable(t) then return Darkmoon.MakeEpoch(fallbackYear, fallbackMonth, fallbackDay, fallbackHour, fallbackMinute, 0) end
-	local y = not Darkmoon.IsSecret(t.year) and type(t.year) == "number" and t.year > 0 and t.year or fallbackYear
-	local m = not Darkmoon.IsSecret(t.month) and type(t.month) == "number" and t.month > 0 and t.month or fallbackMonth
-	local d = not Darkmoon.IsSecret(t.monthDay) and type(t.monthDay) == "number" and t.monthDay > 0 and t.monthDay or fallbackDay
+	local y = not Darkmoon.IsSecret(t.year) and type(t.year) == "number" and t.year >= 1970 and t.year or fallbackYear
+	local m = not Darkmoon.IsSecret(t.month) and type(t.month) == "number" and t.month >= 1 and t.month <= 12 and t.month or fallbackMonth
+	local d = not Darkmoon.IsSecret(t.monthDay) and type(t.monthDay) == "number" and t.monthDay >= 1 and t.monthDay or fallbackDay
 	local h = not Darkmoon.IsSecret(t.hour) and type(t.hour) == "number" and t.hour or fallbackHour
 	local min = not Darkmoon.IsSecret(t.minute) and type(t.minute) == "number" and t.minute or fallbackMinute
 
@@ -255,27 +256,29 @@ function Darkmoon.CollectCalendarDay(foundByMonth, offset, monthInfo, day)
 		if siteKey ~= nil then
 			local startEpoch = Darkmoon.ReadCalendarEventTime(ev.startTime, monthInfo.year, monthInfo.month, day, 0, 1)
 			local endEpoch = Darkmoon.ReadCalendarEventTime(ev.endTime, monthInfo.year, monthInfo.month, day, 23, 59)
-			if endEpoch <= startEpoch then endEpoch = startEpoch + 7 * 86400 end
-			local st = date("*t", startEpoch)
-			local mKey = Darkmoon.MonthIndex(st.year, st.month)
-			local existing = foundByMonth[mKey]
-			if existing == nil or startEpoch < existing.openStart then
-				local setupStart = nil
-				if siteKey ~= "island" and not Darkmoon.IsIslandFlavor() then setupStart = startEpoch - 3 * 86400 end
-				foundByMonth[mKey] = {
-					year = st.year,
-					month = st.month,
-					siteKey = siteKey,
-					setupStart = setupStart,
-					openStart = startEpoch,
-					openEnd = endEpoch,
-					displayEnd = endEpoch - 60,
-					fromCalendar = true,
-				}
-				found = true
-			elseif endEpoch > existing.openEnd then
-				existing.openEnd = endEpoch
-				existing.displayEnd = endEpoch - 60
+			if type(startEpoch) == "number" then
+				if type(endEpoch) ~= "number" or endEpoch <= startEpoch then endEpoch = startEpoch + 7 * 86400 end
+				local st = date("*t", startEpoch)
+				local mKey = Darkmoon.MonthIndex(st.year, st.month)
+				local existing = foundByMonth[mKey]
+				if existing == nil or startEpoch < existing.openStart then
+					local setupStart = nil
+					if siteKey ~= "island" and not Darkmoon.IsIslandFlavor() then setupStart = startEpoch - 3 * 86400 end
+					foundByMonth[mKey] = {
+						year = st.year,
+						month = st.month,
+						siteKey = siteKey,
+						setupStart = setupStart,
+						openStart = startEpoch,
+						openEnd = endEpoch,
+						displayEnd = endEpoch - 60,
+						fromCalendar = true,
+					}
+					found = true
+				elseif endEpoch > existing.openEnd then
+					existing.openEnd = endEpoch
+					existing.displayEnd = endEpoch - 60
+				end
 			end
 		end
 	end
@@ -293,7 +296,7 @@ function Darkmoon.ScanCalendar()
 	local foundByMonth = {}
 	for _, offset in ipairs({-1, 0, 1}) do
 		local okInfo, monthInfo = pcall(C_Calendar.GetMonthInfo, offset)
-		if okInfo and Darkmoon.CanAccessTable(monthInfo) and not Darkmoon.IsSecret(monthInfo.year, monthInfo.month, monthInfo.numDays) and type(monthInfo.year) == "number" and type(monthInfo.month) == "number" and type(monthInfo.numDays) == "number" then
+		if okInfo and Darkmoon.CanAccessTable(monthInfo) and not Darkmoon.IsSecret(monthInfo.year, monthInfo.month, monthInfo.numDays) and type(monthInfo.year) == "number" and type(monthInfo.month) == "number" and type(monthInfo.numDays) == "number" and monthInfo.year >= 1970 and monthInfo.month >= 1 and monthInfo.month <= 12 and monthInfo.numDays > 0 then
 			for day = 1, monthInfo.numDays do
 				if Darkmoon.CollectCalendarDay(foundByMonth, offset, monthInfo, day) then foundAny = true end
 			end

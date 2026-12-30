@@ -176,7 +176,9 @@ function Convergence.GetVariantName(variant)
 end
 
 function Convergence.GetVariantIcon(variant)
-	local atlas = Convergence.factionAtlas[UnitFactionGroup("player")] or Convergence.factionAtlas.Alliance
+	local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
+	if Convergence.IsSecret(faction) then faction = nil end
+	local atlas = (faction ~= nil and Convergence.factionAtlas[faction]) or Convergence.factionAtlas.Alliance
 	if Convergence.atlasKnown[atlas] == nil then Convergence.atlasKnown[atlas] = MapUtils.AtlasExists ~= nil and MapUtils:AtlasExists(atlas) == true end
 	if Convergence.atlasKnown[atlas] then return atlas end
 	local icon = nil
@@ -785,7 +787,7 @@ function Convergence.StartScan(mapID, wx, wy, zoom)
 	local centerX, centerY = Minimap:GetCenter()
 	local scale = Minimap:GetEffectiveScale()
 	local facing = GetPlayerFacing ~= nil and GetPlayerFacing() or 0
-	if width == nil or height == nil or centerX == nil or centerY == nil or scale == nil or scale <= 0 or Convergence.IsSecret(width, height, centerX, centerY, scale, facing) then return end
+	if width == nil or height == nil or centerX == nil or centerY == nil or scale == nil or Convergence.IsSecret(width, height, centerX, centerY, scale, facing) or scale <= 0 then return end
 	local radius = math.min(width, height) / 2
 	local count = math.floor(radius / Convergence.coarseStep)
 	Convergence.scan = {
@@ -935,7 +937,9 @@ end
 function MapUtils:GetConvergencePins(mapID)
 	if mapID == nil then return nil end
 	Convergence.MergeWowhead()
-	local variant = Convergence.factions[UnitFactionGroup("player")]
+	local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
+	if Convergence.IsSecret(faction) then faction = nil end
+	local variant = faction ~= nil and Convergence.factions[faction] or nil
 	local rect = MapUtils.GetMapRect ~= nil and MapUtils.GetMapRect(mapID) or nil
 	local list = {}
 	if MapUtils.CONVERGENCES[mapID] ~= nil then

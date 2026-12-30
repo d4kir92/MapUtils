@@ -2961,7 +2961,13 @@ function PinCache.AddTooltipLines(entry, mapID)
 	elseif entry.ext ~= nil and MapUtils.AddExternalPinTooltip ~= nil then
 		MapUtils:AddExternalPinTooltip(entry, mapID)
 	else
-		local name, description = GetPierLabel(entry, mapID or C_Map.GetBestMapForUnit("player"))
+		local bestMap = mapID
+		if bestMap == nil then
+			bestMap = C_Map.GetBestMapForUnit("player")
+			if MapUtils:IsSecret(bestMap) then bestMap = nil end
+		end
+
+		local name, description = GetPierLabel(entry, bestMap)
 		GameTooltip:AddLine(name, 1, 1, 1)
 		for line in (description .. "\n"):gmatch("(.-)\n") do
 			GameTooltip:AddLine(line, 0.6, 0.6, 0.6)
@@ -2971,6 +2977,10 @@ end
 
 local function OnPinEnter(pin)
 	MapUtils:ShowPinHighlight(pin)
+	if pin.patrolPaths ~= nil then
+		pin.patrolHovered = true
+		if PinCache.npcPatrolShowPaths and PinCache.RefreshNpcPatrolLayer ~= nil then PinCache.RefreshNpcPatrolLayer() end
+	end
 	local entry = pin.entry
 	if entry == nil then return end
 	GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
@@ -3075,6 +3085,9 @@ local function ToggleWaypoint(mapID, entry, displayEntry)
 	if IsEntryWaypoint(mapID, entry) then
 		if MapUtils:IsWaypointTracked() then
 			MapUtils:ClearUserWaypoint()
+			waypointCache.valid = false
+			waypointCache.key = nil
+			wipe(waypointCache.positions)
 			if MapUtils.StopNavRoute ~= nil then MapUtils:StopNavRoute() end
 			waypointEntry = nil
 			waypointKey = nil
@@ -3097,6 +3110,9 @@ local function ToggleWaypoint(mapID, entry, displayEntry)
 		return
 	end
 
+	waypointCache.valid = false
+	waypointCache.key = nil
+	wipe(waypointCache.positions)
 	waypointEntry = entry
 	waypointKey = GetWaypointKey()
 	MapUtils:SetWaypointPinIcon(PinCache.BuildWaypointIconSpec(displayEntry or entry))
@@ -3212,6 +3228,11 @@ end
 
 local function OnPinLeave(pin)
 	MapUtils:HidePinHighlight(pin)
+	if pin.patrolHovered then
+		pin.patrolHovered = nil
+		pin.patrolLastStep = GetTime()
+		if PinCache.npcPatrolShowPaths and PinCache.RefreshNpcPatrolLayer ~= nil then PinCache.RefreshNpcPatrolLayer() end
+	end
 	if pin.pushed then
 		pin.pushed = false
 		UpdatePinStyle(pin)
@@ -3770,6 +3791,206 @@ local worldSpiritHealers = nil
 local worldConvergences = nil
 PinCache.worldByItem = {}
 PinCache.worldView = {}
+PinCache.npcPatrolPins = {}
+PinCache.npcPatrolPathPins = {}
+PinCache.npcPatrolSpeed = 0.012
+PinCache.npcPatrolInterval = 0.05
+
+function PinCache.IsZoneMapView(mapID)
+	if mapID == nil or C_Map == nil or C_Map.GetMapInfo == nil then return false end
+	local info = C_Map.GetMapInfo(mapID)
+	if info == nil or info.mapType == nil then return false end
+	local zoneType = Enum ~= nil and Enum.UIMapType ~= nil and Enum.UIMapType.Zone or CONST.ZONE_MAP_TYPE
+
+	return info.mapType == zoneType
+end
+
+function PinCache.EvalNpcPatrol(poly, t)
+	if poly == nil or poly.total == nil or poly.total <= 0 then return nil, nil end
+	local pts = poly.points
+	local n = #pts
+	if n < 2 then return nil, nil end
+	local dist = t * PinCache.npcPatrolSpeed
+	local pos
+	if poly.loop then
+		pos = dist % poly.total
+	else
+		local period = poly.total * 2
+		pos = dist % period
+		if pos > poly.total then pos = period - pos end
+	end
+	local count = poly.loop and n or (n - 1)
+	local acc = 0
+	for i = 1, count do
+		local len = poly.segs[i] or 0
+		if pos <= acc + len or i == count then
+			local frac = len > 0 and math.min(1, math.max(0, (pos - acc) / len)) or 0
+			local a = pts[i]
+			local b = pts[(i % n) + 1]
+
+			return a[1] + (b[1] - a[1]) * frac, a[2] + (b[2] - a[2]) * frac
+		end
+		acc = acc + len
+	end
+
+	return pts[1][1], pts[1][2]
+end
+
+function PinCache.GetNpcPatrolLayer(child)
+	if PinCache.npcPatrolLayer ~= nil then return PinCache.npcPatrolLayer end
+	if child == nil then return nil end
+	local frame = CreateFrame("Frame", nil, child)
+	frame:SetAllPoints(child)
+	frame:EnableMouse(false)
+	frame:Hide()
+	if MapUtils.RegisterOwnCanvasFrame ~= nil then MapUtils:RegisterOwnCanvasFrame(frame) end
+	PinCache.npcPatrolLayer = {
+		frame = frame,
+		lines = {},
+	}
+
+	return PinCache.npcPatrolLayer
+end
+
+function PinCache.HideNpcPatrols()
+	local layer = PinCache.npcPatrolLayer
+	if layer ~= nil then
+		for i = 1, #layer.lines do
+			layer.lines[i]:Hide()
+		end
+		layer.frame:Hide()
+	end
+	if PinCache.npcPatrolTicker ~= nil then PinCache.npcPatrolTicker:Hide() end
+end
+
+function PinCache.RefreshNpcPatrolLayer()
+	local child = GetWorldCanvas()
+	local list = PinCache.npcPatrolPathPins
+	if not PinCache.npcPatrolShowPaths or child == nil or list == nil or #list == 0 or WorldMapFrame == nil or not WorldMapFrame:IsShown() or IsCovered() then
+		local layer = PinCache.npcPatrolLayer
+		if layer ~= nil then
+			for i = 1, #layer.lines do
+				layer.lines[i]:Hide()
+			end
+			layer.frame:Hide()
+		end
+
+		return
+	end
+	local w = child:GetWidth() or 0
+	local h = child:GetHeight() or 0
+	local scale = child:GetScale() or 1
+	if w <= 0 or h <= 0 or scale <= 0 then return end
+	local layer = PinCache.GetNpcPatrolLayer(child)
+	if layer == nil then return end
+	local baseLevel = PinCache.npcPatrolBaseLevel or GetWorldPinLevel(child)
+	layer.frame:SetFrameLevel(math.max(1, baseLevel - 5))
+	layer.frame:Show()
+	local lineCount = 0
+	for _, pin in ipairs(list) do
+		local paths = pin.patrolPaths
+		if type(paths) == "table" then
+			local hovered = pin.patrolHovered == true
+			local baseColor = pin.entry ~= nil and pin.entry.ringColor or nil
+			local r = baseColor ~= nil and baseColor[1] or 1
+			local g = baseColor ~= nil and baseColor[2] or 0.82
+			local b = baseColor ~= nil and baseColor[3] or 0.25
+			if hovered then
+				r = math.min(1, r + (1 - r) * 0.35)
+				g = math.min(1, g + (1 - g) * 0.35)
+				b = math.min(1, b + (1 - b) * 0.35)
+			end
+			local alpha = hovered and 0.92 or 0.48
+			local thickness = math.max(hovered and 1.1 or 0.7, (hovered and 3.0 or 2.0) / scale)
+			for _, poly in ipairs(paths) do
+				local pts = poly.points
+				local n = #pts
+				local segCount = poly.loop and n or (n - 1)
+				for i = 1, segCount do
+					local a = pts[i]
+					local bpt = pts[(i % n) + 1]
+					lineCount = lineCount + 1
+					local line = layer.lines[lineCount]
+					if line == nil then
+						line = layer.frame:CreateLine(nil, "ARTWORK")
+						layer.lines[lineCount] = line
+					end
+					line:SetThickness(thickness)
+					line:SetColorTexture(r, g, b, alpha)
+					line:SetStartPoint("TOPLEFT", child, w * a[1], -h * a[2])
+					line:SetEndPoint("TOPLEFT", child, w * bpt[1], -h * bpt[2])
+					line:Show()
+				end
+			end
+		end
+	end
+	for i = lineCount + 1, #layer.lines do
+		layer.lines[i]:Hide()
+	end
+	if lineCount == 0 then layer.frame:Hide() end
+end
+
+function PinCache.StepNpcPatrols()
+	local list = PinCache.npcPatrolPins
+	local child = GetWorldCanvas()
+	if not PinCache.npcPatrolMove or list == nil or #list == 0 or child == nil or WorldMapFrame == nil or not WorldMapFrame:IsShown() or IsCovered() then
+		if PinCache.npcPatrolTicker ~= nil then PinCache.npcPatrolTicker:Hide() end
+
+		return
+	end
+	local w = child:GetWidth() or 0
+	local h = child:GetHeight() or 0
+	if w <= 0 or h <= 0 then return end
+	local now = GetTime()
+	for i = 1, #list do
+		local pin = list[i]
+		local dt = math.min(0.25, math.max(0, now - (pin.patrolLastStep or now)))
+		pin.patrolLastStep = now
+		if pin.patrolPoly ~= nil and not pin.patrolHovered and not IsPinMouseOver(pin) then
+			pin.patrolTime = (pin.patrolTime or 0) + dt
+			local px, py = PinCache.EvalNpcPatrol(pin.patrolPoly, pin.patrolTime)
+			if px ~= nil and py ~= nil then
+				local nx, ny = w * px, h * py
+				pin.worldX, pin.worldY = nx, ny
+				if pin:IsShown() and (pin.patrolAx == nil or math.abs(nx - pin.patrolAx) > 0.15 or math.abs(ny - pin.patrolAy) > 0.15) then
+					local factor = pin.rescaleFactor or 1
+					pin.patrolAx, pin.patrolAy = nx, ny
+					if pin.basePoint ~= nil then pin.baseX, pin.baseY = nx, -ny end
+					pin:ClearAllPoints()
+					pin:SetPoint("CENTER", child, "TOPLEFT", nx / factor, -ny / factor)
+				end
+			end
+		end
+	end
+end
+
+function PinCache.SyncNpcPatrols(child, baseLevel, showPaths, movePins)
+	PinCache.npcPatrolShowPaths = showPaths == true
+	PinCache.npcPatrolMove = movePins == true
+	PinCache.npcPatrolBaseLevel = baseLevel
+	PinCache.RefreshNpcPatrolLayer()
+	local activeMove = PinCache.npcPatrolMove and #PinCache.npcPatrolPins > 0 and WorldMapFrame ~= nil and WorldMapFrame:IsShown() and not IsCovered()
+	if activeMove then
+		if PinCache.npcPatrolTicker == nil then
+			local ticker = CreateFrame("Frame", nil, WorldMapFrame)
+			ticker.elapsed = 0
+			ticker:SetScript("OnUpdate", function(self, elapsed)
+				self.elapsed = self.elapsed + elapsed
+				if self.elapsed < PinCache.npcPatrolInterval then return end
+				self.elapsed = 0
+				PinCache.StepNpcPatrols()
+			end)
+			PinCache.npcPatrolTicker = ticker
+		end
+		local now = GetTime()
+		for i = 1, #PinCache.npcPatrolPins do
+			PinCache.npcPatrolPins[i].patrolLastStep = now
+		end
+		PinCache.npcPatrolTicker:Show()
+	elseif PinCache.npcPatrolTicker ~= nil then
+		PinCache.npcPatrolTicker:Hide()
+	end
+end
 
 function PinCache.ApplyWorldLayout(pin, child, scale)
 	pin.layoutDirty = nil
@@ -3859,6 +4080,12 @@ local function UpdateWorldPins()
 	local now = GetTime()
 	if sameView and (scale == worldScale or MapUtils.IsSmoothZooming ~= nil and MapUtils:IsSmoothZooming() and now - (PinCache.worldLayoutTime or 0) < PinCache.zoomLayoutInterval) then
 		PinCache.CullWorldPins(child, w, h, baseLevel, false)
+		if PinCache.npcPatrolShowPaths and PinCache.npcPatrolLayer ~= nil and not PinCache.npcPatrolLayer.frame:IsShown() and #PinCache.npcPatrolPathPins > 0 then
+			PinCache.RefreshNpcPatrolLayer()
+		end
+		if PinCache.npcPatrolMove and #PinCache.npcPatrolPins > 0 and PinCache.npcPatrolTicker ~= nil and not PinCache.npcPatrolTicker:IsShown() and WorldMapFrame:IsShown() and not IsCovered() then
+			PinCache.SyncNpcPatrols(child, baseLevel, PinCache.npcPatrolShowPaths, PinCache.npcPatrolMove)
+		end
 
 		return
 	end
@@ -3918,6 +4145,9 @@ local function UpdateWorldPins()
 
 	PinCache.worldZoneShown = zoneShown
 	local entries = PinCache.worldEntries
+	local isZoneView = PinCache.IsZoneMapView(mapID)
+	local showPatrolPaths = isZoneView and MapUtils.IsNpcServicePatrolPathEnabled ~= nil and MapUtils:IsNpcServicePatrolPathEnabled()
+	local movePatrolPins = isZoneView and MapUtils.IsNpcServicePatrolMoveEnabled ~= nil and MapUtils:IsNpcServicePatrolMoveEnabled()
 
 	local size = CONST.ICON_SIZE / scale
 	local poiScale = GetPoiScale()
@@ -3935,7 +4165,12 @@ local function UpdateWorldPins()
 			local baseSize = (kind == "dungeon" or kind == "flight") and dungeonSize or size
 			if kind == "crossing" then baseSize = dungeonSize * 0.7 end
 			if kind == "npcservice" then
-				item.kind = "npcservice:" .. (item.entry.primary and item.entry.primary.id or "")
+				local hasPatrol = isZoneView and (showPatrolPaths or movePatrolPins) and item.mapID == mapID and item.entry.npcID ~= nil and item.entry.npcID > 0 and MapUtils.GetNpcServicePatrolPaths ~= nil and MapUtils:GetNpcServicePatrolPaths(mapID, item.entry.npcID) ~= nil
+				if hasPatrol then
+					item.kind = "npcservice:patrol:" .. tostring(item.entry.npcID)
+				else
+					item.kind = "npcservice:" .. (item.entry.primary and item.entry.primary.id or "")
+				end
 			else
 				item.kind = kind or item.entry.transport or "ship"
 			end
@@ -3958,6 +4193,8 @@ local function UpdateWorldPins()
 		pin.keepWorldPin = nil
 	end
 
+	wipe(PinCache.npcPatrolPins)
+	wipe(PinCache.npcPatrolPathPins)
 	for i, cluster in ipairs(clusters) do
 		local item = cluster.items[1]
 		local entry, entryMapID = item.entry, item.mapID
@@ -4020,7 +4257,32 @@ local function UpdateWorldPins()
 		for _, member in ipairs(cluster.items) do
 			x, y = x + member.x, y + member.y
 		end
+		local patrolPaths = nil
+		if isZoneView and (showPatrolPaths or movePatrolPins) and entry.kind == "npcservice" and entryMapID == mapID and entry.npcID ~= nil and entry.npcID > 0 and #cluster.items == 1 and MapUtils.GetNpcServicePatrolPaths ~= nil then
+			patrolPaths = MapUtils:GetNpcServicePatrolPaths(mapID, entry.npcID)
+		end
+		pin.patrolPaths = patrolPaths
+		pin.patrolPoly = patrolPaths ~= nil and patrolPaths[1] or nil
+		if patrolPaths ~= nil then
+			if showPatrolPaths then tinsert(PinCache.npcPatrolPathPins, pin) end
+			if movePatrolPins and pin.patrolPoly ~= nil then
+				if pin.patrolTime == nil then pin.patrolTime = (entry.npcID * 7.3) % 120 end
+				pin.patrolLastStep = now
+				local px, py = PinCache.EvalNpcPatrol(pin.patrolPoly, pin.patrolTime)
+				if px ~= nil and py ~= nil then
+					x, y = px, py
+				end
+				tinsert(PinCache.npcPatrolPins, pin)
+			end
+		else
+			pin.patrolHovered = nil
+			pin.patrolTime = nil
+			pin.patrolLastStep = nil
+			pin.patrolAx = nil
+			pin.patrolAy = nil
+		end
 		pin.worldX, pin.worldY = w * x / #cluster.items, h * y / #cluster.items
+		pin.patrolAx, pin.patrolAy = pin.worldX, pin.worldY
 		pin.worldRadius = math.max(pinSize, dungeonSize) / 2 + 3 / scale
 		pin.layoutSize = pinSize
 		if pin:IsShown() then
@@ -4033,6 +4295,7 @@ local function UpdateWorldPins()
 		end
 	end
 	PinCache.CullWorldPins(child, w, h, baseLevel, true)
+	PinCache.SyncNpcPatrols(child, baseLevel, showPatrolPaths, movePatrolPins)
 end
 
 PinCache.layoutReasons = {
@@ -4235,6 +4498,7 @@ local function UpdateMinimapPins()
 			minimapPins[i] = pin
 		end
 
+		pin.mapID = entry.pinMapID or mapID
 		if restyle or pin.entry ~= entry then
 			pin.entry = entry
 			ApplyIcon(pin, GetEntryIcon(entry))
@@ -4302,9 +4566,21 @@ if worldCanvas ~= nil and CreateFramePool ~= nil then
 			pin.pushed = false
 			pin.hitExtend = nil
 			pin.icon = nil
+			pin.patrolPaths = nil
+			pin.patrolPoly = nil
+			pin.patrolHovered = nil
+			pin.patrolTime = nil
+			pin.patrolLastStep = nil
+			pin.patrolAx = nil
+			pin.patrolAy = nil
 		end
 	)
 	worldUpdater = CreateUpdater(WorldMapFrame, PinCache.PollWorldPins)
+	WorldMapFrame:HookScript("OnHide", PinCache.HideNpcPatrols)
+	WorldMapFrame:HookScript("OnShow", function()
+		if PinCache.npcPatrolShowPaths and #PinCache.npcPatrolPathPins > 0 then PinCache.RefreshNpcPatrolLayer() end
+		if PinCache.npcPatrolMove and #PinCache.npcPatrolPins > 0 then PinCache.SyncNpcPatrols(GetWorldCanvas(), PinCache.npcPatrolBaseLevel, PinCache.npcPatrolShowPaths, PinCache.npcPatrolMove) end
+	end)
 	MapUtils.UpdateWorldPinsNow = UpdateWorldPins
 	MapUtils.CanvasPinUpdaters = MapUtils.CanvasPinUpdaters or {}
 	tinsert(MapUtils.CanvasPinUpdaters, UpdateWorldPins)

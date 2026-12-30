@@ -253,11 +253,24 @@ function GatherNodes.GetPlayer()
 	return wx, wy, instanceID
 end
 
+function GatherNodes.CanAccessTable(tbl)
+	if type(tbl) ~= "table" or GatherNodes.IsSecret(tbl) then return false end
+	if canaccesstable ~= nil then return canaccesstable(tbl) == true end
+	if issecrettable ~= nil then
+		local ok, secret = pcall(issecrettable, tbl)
+		if ok and secret == true then return false end
+	end
+
+	return true
+end
+
 function GatherNodes.FinderActive()
 	if C_Minimap == nil or C_Minimap.GetNumTrackingTypes == nil or C_Minimap.GetTrackingInfo == nil then return true end
-	for index = 1, C_Minimap.GetNumTrackingTypes() do
+	local count = C_Minimap.GetNumTrackingTypes()
+	if type(count) ~= "number" or GatherNodes.IsSecret(count) then return true end
+	for index = 1, count do
 		local info = C_Minimap.GetTrackingInfo(index)
-		if type(info) ~= "table" or GatherNodes.IsSecret(info, info.active, info.spellID) then return true end
+		if not GatherNodes.CanAccessTable(info) or GatherNodes.IsSecret(info.active, info.spellID) then return true end
 		if info.active and GatherNodes.finderSpells[info.spellID] then return true end
 	end
 
@@ -303,10 +316,10 @@ function GatherNodes.Probe(scan, i, j)
 	local offsetY = j * GatherNodes.step
 	Minimap:UpdateMouseoverAtPoint((scan.centerX + offsetX) * scan.scale, (scan.centerY + offsetY) * scan.scale)
 	local data = C_TooltipInfo.GetMinimapMouseover()
-	if type(data) ~= "table" or GatherNodes.IsSecret(data) or type(data.lines) ~= "table" then return end
+	if not GatherNodes.CanAccessTable(data) or not GatherNodes.CanAccessTable(data.lines) then return end
 	local first = #scan.hits + 1
 	for _, line in ipairs(data.lines) do
-		local text = line.leftText
+		local text = GatherNodes.CanAccessTable(line) and line.leftText or nil
 		if type(text) == "string" and not GatherNodes.IsSecret(text) then
 			for _, itemID in ipairs(GatherNodes.ItemsIn(text)) do
 				if not GatherNodes.HasHit(scan.hits, first, itemID) then
@@ -757,6 +770,7 @@ function GatherNodes.CursorToWorld(wx, wy, facing)
 	local radius = GatherNodes.GetViewRadius()
 	if width == nil or width <= 0 or centerX == nil or scale == nil or scale <= 0 or radius == nil then return nil end
 	local cursorX, cursorY = GetCursorPosition()
+	if cursorX == nil or cursorY == nil or GatherNodes.IsSecret(cursorX, cursorY) then return nil end
 	local yardsPerUnit = radius / (width / 2)
 	local a = (cursorX / scale - centerX) * yardsPerUnit
 	local b = (cursorY / scale - centerY) * yardsPerUnit
@@ -954,11 +968,14 @@ end
 
 function GatherNodes.GetTrackedKind()
 	if C_Minimap ~= nil and C_Minimap.GetNumTrackingTypes ~= nil and C_Minimap.GetTrackingInfo ~= nil then
-		for index = 1, C_Minimap.GetNumTrackingTypes() do
-			local info = C_Minimap.GetTrackingInfo(index)
-			if type(info) == "table" and not GatherNodes.IsSecret(info, info.active, info.spellID) and info.active then
-				for kind, spellID in pairs(GatherNodes.blipSpells) do
-					if info.spellID == spellID then return kind end
+		local count = C_Minimap.GetNumTrackingTypes()
+		if type(count) == "number" and not GatherNodes.IsSecret(count) then
+			for index = 1, count do
+				local info = C_Minimap.GetTrackingInfo(index)
+				if GatherNodes.CanAccessTable(info) and not GatherNodes.IsSecret(info.active, info.spellID) and info.active then
+					for kind, spellID in pairs(GatherNodes.blipSpells) do
+						if info.spellID == spellID then return kind end
+					end
 				end
 			end
 		end

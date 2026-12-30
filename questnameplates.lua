@@ -539,7 +539,7 @@ function QN.ApplyBarStyle(bar, plate)
 	local tex = healthBar and healthBar.GetStatusBarTexture and healthBar:GetStatusBarTexture()
 	if tex ~= nil then
 		local okAtlas, atlas = pcall(tex.GetAtlas, tex)
-		if okAtlas and type(atlas) == "string" and atlas ~= "" and not QN.IsSecret(atlas) then
+		if okAtlas and type(atlas) == "string" and not QN.IsSecret(atlas) and atlas ~= "" then
 			if bar.SetStatusBarAtlas ~= nil and pcall(bar.SetStatusBarAtlas, bar, atlas) then return end
 			local fill = bar:GetStatusBarTexture()
 			if fill ~= nil and fill.SetAtlas ~= nil and pcall(fill.SetAtlas, fill, atlas) then return end

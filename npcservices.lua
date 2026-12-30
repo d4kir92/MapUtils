@@ -3,9 +3,12 @@ local Services = {
 	pinsKey = "NPCSERVICEWORLDMAPPINS",
 	minimapKey = "NPCSERVICEMINIMAPPINS",
 	allClassesKey = "NPCSERVICEALLCLASSES",
+	patrolPathKey = "NPCSERVICEPATROLPATH",
+	patrolMoveKey = "NPCSERVICEPATROLMOVE",
 	version = 0,
 	worldCache = {},
 	minimapCache = {},
+	patrolCache = {},
 	mapEntriesWorld = {entries = {}},
 	mapEntriesMinimap = {entries = {}},
 	primaryByMask = {},
@@ -390,6 +393,18 @@ Services.tree = {
 				file = "Interface\\Icons\\INV_Chest_Cloth_17",
 				ringedIfFile = true,
 				ringColor = {0.75, 0.42, 1},
+			},
+			{
+				id = "battlemaster",
+				key = "NPCSERVICE_BATTLEMASTER",
+				bit = 512,
+				maskSlot = 2,
+				priority = 11,
+				default = false,
+				added = "2026-12-30",
+				label = "LID_NPCSERVICE_BATTLEMASTER",
+				atlas = {"Battlemaster"},
+				file = "Interface\\Minimap\\Tracking\\BattleMaster",
 			},
 			{
 				id = "anvil",
@@ -886,7 +901,7 @@ function Services.GetCreatureName(npcID, fallback)
 				local line = lines[1]
 				if type(line) == "table" and Services.CanRead(line) then
 					local text = line.leftText
-					if type(text) == "string" and text ~= "" and (issecretvalue == nil or not issecretvalue(text)) and text ~= RETRIEVING_DATA and text ~= RETRIEVING_ITEM_INFO then
+					if type(text) == "string" and (issecretvalue == nil or not issecretvalue(text)) and text ~= "" and text ~= RETRIEVING_DATA and text ~= RETRIEVING_ITEM_INFO then
 						Services.localNames[npcID] = text
 						Services.missingNames[npcID] = nil
 
@@ -1519,6 +1534,70 @@ function MapUtils:GetNpcServiceEventsSignature()
 	return Services.GetEventsSignature()
 end
 
+function MapUtils:IsNpcServicePatrolPathEnabled()
+	return MapUtils:GetConfig(Services.patrolPathKey, true) == true
+end
+
+function MapUtils:IsNpcServicePatrolMoveEnabled()
+	return MapUtils:GetConfig(Services.patrolMoveKey, true) == true
+end
+
+function MapUtils:GetNpcServicePatrolPaths(mapID, npcID)
+	if mapID == nil or npcID == nil or npcID <= 0 then return nil end
+	local all = MapUtils.NPCSERVICEPATHS
+	if type(all) ~= "table" then return nil end
+	local mapPaths = all[mapID]
+	if type(mapPaths) ~= "table" then return nil end
+	local raw = mapPaths[npcID]
+	if type(raw) ~= "table" or #raw == 0 then return nil end
+	local cache = Services.patrolCache
+	if cache.data ~= all then
+		wipe(cache)
+		cache.data = all
+	end
+	local mapCache = cache[mapID]
+	if mapCache == nil then
+		mapCache = {}
+		cache[mapID] = mapCache
+	end
+	local decoded = mapCache[npcID]
+	if decoded ~= nil then return decoded or nil end
+	decoded = {}
+	for _, poly in ipairs(raw) do
+		local loopFlag = poly[1] == 1
+		local packedPts = poly[2]
+		if type(packedPts) == "table" and #packedPts >= 2 then
+			local pts = {}
+			for _, p in ipairs(packedPts) do
+				tinsert(pts, {math.floor(p / 1000) / 1000, (p % 1000) / 1000})
+			end
+			local segs = {}
+			local total = 0
+			local n = #pts
+			local count = loopFlag and n or (n - 1)
+			for i = 1, count do
+				local a = pts[i]
+				local b = pts[(i % n) + 1]
+				local dx, dy = b[1] - a[1], b[2] - a[2]
+				local len = math.sqrt(dx * dx + dy * dy)
+				segs[i] = len
+				total = total + len
+			end
+			if total > 0 then
+				tinsert(decoded, {
+					loop = loopFlag,
+					points = pts,
+					segs = segs,
+					total = total,
+				})
+			end
+		end
+	end
+	mapCache[npcID] = #decoded > 0 and decoded or false
+
+	return mapCache[npcID] or nil
+end
+
 function MapUtils:GetNpcServicesWorldState(mapID)
 	if mapID == nil or not MapUtils:NpcServicesPinsEnabled(false, mapID) then return "" end
 	local activeMask1, activeMask2 = Services.GetActiveMask(false)
@@ -1526,10 +1605,15 @@ function MapUtils:GetNpcServicesWorldState(mapID)
 	local faction = Services.GetPlayerFaction() or ""
 	local classFile = Services.GetPlayerClass() or ""
 	local allClasses = MapUtils:GetConfig(Services.allClassesKey, false) and "1" or "0"
-	local oneMap = MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap() and MapUtils.IsZoneDetailArtFull ~= nil and MapUtils:IsZoneDetailArtFull() and "1" or "0"
+	local patrolPath = MapUtils:IsNpcServicePatrolPathEnabled() and "1" or "0"
+	local patrolMove = MapUtils:IsNpcServicePatrolMoveEnabled() and "1" or "0"
+	local oneMap = MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap() and MapUtils.IsZoneDetailArtFull ~= nil and MapUtils:IsZoneDetailArtFull()
+	local space = oneMap and MapUtils.GetZoneDetailSpace ~= nil and (MapUtils:GetZoneDetailSpace(mapID) or 0) or 0
+	local sources = oneMap and MapUtils.GetZoneDetailSources ~= nil and MapUtils:GetZoneDetailSources() or nil
+	local sourceCount = type(sources) == "table" and #sources or 0
 	local eventSig = Services.GetEventsSignature()
 
-	return format("%d:%d:%s:%s:%s:%s:%s:%d", activeMask1, activeMask2, faction, classFile, allClasses, oneMap, eventSig, Services.version)
+	return format("%d:%d:%s:%s:%s:%s:%s:%d:%d:%d:%s:%d", activeMask1, activeMask2, faction, classFile, allClasses, patrolPath, patrolMove, oneMap and 1 or 0, space, sourceCount, eventSig, Services.version)
 end
 
 function MapUtils:GetNpcServicesMinimapState()

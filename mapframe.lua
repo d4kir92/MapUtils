@@ -1048,8 +1048,8 @@ end
 function MapUtils:IsWorldMapByDaylight()
 	local daylight = _G["DaylightUI"]
 	if type(daylight) ~= "table" or type(daylight.GetModule) ~= "function" then return false end
-	local skins = daylight:GetModule("Skins")
-	if type(skins) ~= "table" or skins.enabled ~= true or type(skins.db) ~= "table" then return false end
+	local ok, skins = pcall(daylight.GetModule, daylight, "Skins", true)
+	if not ok or type(skins) ~= "table" or skins.enabled ~= true or type(skins.db) ~= "table" then return false end
 
 	return type(skins.db.packs) ~= "table" or skins.db.packs.system ~= false
 end

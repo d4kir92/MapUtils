@@ -254,7 +254,7 @@ function QG.ReadLog(force)
 				local ready = not MapUtils:IsSecret(done) and (done == true or done == 1)
 				if ready then complete[info.questID] = true end
 				local title = info.title
-				if type(title) == "string" and title ~= "" and not MapUtils:IsSecret(title) then
+				if type(title) == "string" and not MapUtils:IsSecret(title) and title ~= "" then
 					local key = string.lower(title)
 					local prev = QG.logByTitle[key]
 					if prev == nil or (ready and not prev.ready) then
@@ -276,7 +276,7 @@ function QG.ReadLog(force)
 				inLog[questID] = true
 				local ready = not MapUtils:IsSecret(isComplete) and (isComplete == 1 or isComplete == true)
 				if ready then complete[questID] = true end
-				if type(title) == "string" and title ~= "" and not MapUtils:IsSecret(title) then
+				if type(title) == "string" and not MapUtils:IsSecret(title) and title ~= "" then
 					local key = string.lower(title)
 					local prev = QG.logByTitle[key]
 					if prev == nil or (ready and not prev.ready) then
@@ -355,15 +355,15 @@ function QG.FindLowLevelTrackingIndex()
 end
 
 function QG.TracksLowLevelQuests()
-	if C_Minimap ~= nil then
-		local filterID = Enum and Enum.MinimapTrackingFilter and Enum.MinimapTrackingFilter.TrivialQuests
-		if filterID ~= nil and C_Minimap.IsFilteredOut ~= nil then
-			local filtered = C_Minimap.IsFilteredOut(filterID)
-			if not MapUtils:IsSecret(filtered) and type(filtered) == "boolean" then return not filtered end
-		end
-
+	if C_Minimap ~= nil and C_Minimap.SetTracking ~= nil then
 		local idx, info = QG.FindLowLevelTrackingIndex()
 		if idx ~= nil and info ~= nil then
+			local filterID = Enum and Enum.MinimapTrackingFilter and Enum.MinimapTrackingFilter.TrivialQuests
+			if filterID ~= nil and C_Minimap.IsFilteredOut ~= nil then
+				local filtered = C_Minimap.IsFilteredOut(filterID)
+				if not MapUtils:IsSecret(filtered) and type(filtered) == "boolean" then return not filtered end
+			end
+
 			return not MapUtils:IsSecret(info.active) and info.active == true
 		end
 	end
@@ -378,15 +378,20 @@ end
 function MapUtils:SetLowLevelQuestsShown(value, ensurePins)
 	local target = value == true
 	local idx = QG.FindLowLevelTrackingIndex()
+	local setViaBlizzard = false
 	if idx ~= nil and C_Minimap ~= nil and C_Minimap.SetTracking ~= nil then
-		pcall(C_Minimap.SetTracking, idx, target)
-	else
+		setViaBlizzard = pcall(C_Minimap.SetTracking, idx, target) == true
+	end
+
+	if not setViaBlizzard then
 		MAUTTAB = MAUTTAB or {}
 		MapUtils:SV(MAUTTAB, "QUESTGIVERLOWLEVEL", target)
 	end
 
-	if MapUtils.SyncOptionCheckbox ~= nil then MapUtils:SyncOptionCheckbox("QUESTGIVERLOWLEVEL", target) end
-	if target and ensurePins then QG.EnsurePinsEnabled() end
+	local effective = setViaBlizzard and QG.TracksLowLevelQuests() or target
+	if MapUtils.SyncOptionCheckbox ~= nil then MapUtils:SyncOptionCheckbox("QUESTGIVERLOWLEVEL", effective) end
+	if effective and ensurePins then QG.EnsurePinsEnabled() end
+	if MapUtils.RefreshPinToggleIcons ~= nil then MapUtils:RefreshPinToggleIcons() end
 	MapUtils:RefreshQuestGivers()
 	if MapUtils.InvalidateMapSearchQuests ~= nil then MapUtils:InvalidateMapSearchQuests() end
 	if WorldMapFrame ~= nil and WorldMapFrame:IsShown() then QG.Update() end
@@ -920,7 +925,7 @@ end
 function QG.GetTitle(questID, fallback)
 	if MapUtils.GetLocalizedQuestTitle ~= nil then return MapUtils:GetLocalizedQuestTitle(questID, fallback) end
 	local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)
-	if type(title) == "string" and title ~= "" and not MapUtils:IsSecret(title) then return title, true end
+	if type(title) == "string" and not MapUtils:IsSecret(title) and title ~= "" then return title, true end
 
 	return fallback, false
 end
@@ -1121,12 +1126,12 @@ end
 function QG.GetFactionName(factionID)
 	if C_Reputation and C_Reputation.GetFactionDataByID then
 		local data = C_Reputation.GetFactionDataByID(factionID)
-		if data and type(data.name) == "string" and data.name ~= "" and not MapUtils:IsSecret(data.name) then return data.name end
+		if type(data) == "table" and not MapUtils:IsSecret(data) and (canaccesstable == nil or canaccesstable(data)) and type(data.name) == "string" and not MapUtils:IsSecret(data.name) and data.name ~= "" then return data.name end
 	end
 
 	if GetFactionInfoByID then
 		local name = GetFactionInfoByID(factionID)
-		if type(name) == "string" and name ~= "" and not MapUtils:IsSecret(name) then return name end
+		if type(name) == "string" and not MapUtils:IsSecret(name) and name ~= "" then return name end
 	end
 
 	return nil
@@ -1471,7 +1476,7 @@ function QG.ReadCreatureName(npcID)
 		for _, region in ipairs({tooltip:GetRegions()}) do
 			if region:GetObjectType() == "FontString" then
 				local value = region:GetText()
-				if type(value) == "string" and value ~= "" and not MapUtils:IsSecret(value) then
+				if type(value) == "string" and not MapUtils:IsSecret(value) and value ~= "" then
 					text = value
 					break
 				end
@@ -1498,7 +1503,7 @@ function QG.LocalName(ref, fallback)
 		name = GetItemInfo(-ref)
 	end
 
-	if type(name) ~= "string" or name == "" or MapUtils:IsSecret(name) then return fallback end
+	if MapUtils:IsSecret(name) or type(name) ~= "string" or name == "" then return fallback end
 	QG.localNames[ref] = name
 
 	return name
@@ -2202,7 +2207,7 @@ end
 function QG.StartWarm()
 	if WorldMapFrame:IsShown() or InCombatLockdown() then return end
 	local mapID = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") or WorldMapFrame:GetMapID()
-	if mapID == nil or not QG.IsShownOnMap(mapID) or not QG.showStarts then return end
+	if mapID == nil or MapUtils:IsSecret(mapID) or not QG.IsShownOnMap(mapID) or not QG.showStarts then return end
 	local questieMask = QG.GetQuestieMask(QG.GetQuestieProfile())
 	if questieMask ~= QG.questieMask then
 		QG.questieMask = questieMask
@@ -2367,6 +2372,7 @@ updater:SetScript(
 			if event == "QUEST_TURNED_IN" then QG.logDirty = true end
 			if event == "MINIMAP_UPDATE_TRACKING" then
 				if MapUtils.SyncOptionCheckbox ~= nil then MapUtils:SyncOptionCheckbox("QUESTGIVERLOWLEVEL", QG.TracksLowLevelQuests()) end
+				if MapUtils.RefreshPinToggleIcons ~= nil then MapUtils:RefreshPinToggleIcons() end
 				if MapUtils.InvalidateMapSearchQuests ~= nil then MapUtils:InvalidateMapSearchQuests() end
 			end
 			if event == "SKILL_LINES_CHANGED" or event == "LEARNED_SPELL_IN_SKILL_LINE" or event == "LEARNED_SPELL_IN_TAB" or event == "PLAYER_LEVEL_UP" then QG.skillsDirty = true end
@@ -2445,7 +2451,7 @@ function QG.GetMinimapSearchMaps()
 	local seen = {}
 	local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
 	local steps = 0
-	while mapID ~= nil and mapID > 0 and not MapUtils:IsSecret(mapID) and not seen[mapID] and steps < 5 do
+	while mapID ~= nil and not MapUtils:IsSecret(mapID) and type(mapID) == "number" and mapID > 0 and not seen[mapID] and steps < 5 do
 		seen[mapID] = true
 		steps = steps + 1
 		if GIVERS[mapID] ~= nil then tinsert(maps, mapID) end
@@ -2579,16 +2585,19 @@ function QG.FindMinimapAtCursor(mapID, cx, cy, mapW, mapH, unitsPerYard)
 	local turnins = {}
 	local seenTurnins = {}
 	if C_QuestLog and C_QuestLog.GetQuestsOnMap and C_QuestLog.ReadyForTurnIn then
-		for _, poi in ipairs(C_QuestLog.GetQuestsOnMap(mapID) or {}) do
-			local accessible = type(poi) == "table" and not MapUtils:IsSecret(poi) and (canaccesstable == nil or canaccesstable(poi))
-			local qid = accessible and poi.questID or nil
-			if qid and not MapUtils:IsSecret(qid) and not seenTurnins[qid] and C_QuestLog.ReadyForTurnIn(qid) and type(poi.x) == "number" and type(poi.y) == "number" and not MapUtils:AnySecret(poi.x, poi.y) then
-				local dx = (poi.x - cx) * mapW * unitsPerYard
-				local dy = (poi.y - cy) * mapH * unitsPerYard
-				local d2 = dx * dx + dy * dy
-				if d2 <= hitSq then
-					seenTurnins[qid] = true
-					tinsert(turnins, {["questID"] = qid, ["dist"] = d2})
+		local pois = C_QuestLog.GetQuestsOnMap(mapID)
+		if type(pois) == "table" and not MapUtils:IsSecret(pois) and (canaccesstable == nil or canaccesstable(pois)) then
+			for _, poi in ipairs(pois) do
+				local accessible = type(poi) == "table" and not MapUtils:IsSecret(poi) and (canaccesstable == nil or canaccesstable(poi))
+				local qid = accessible and poi.questID or nil
+				if qid and not MapUtils:IsSecret(qid) and not seenTurnins[qid] and C_QuestLog.ReadyForTurnIn(qid) and type(poi.x) == "number" and type(poi.y) == "number" and not MapUtils:AnySecret(poi.x, poi.y) then
+					local dx = (poi.x - cx) * mapW * unitsPerYard
+					local dy = (poi.y - cy) * mapH * unitsPerYard
+					local d2 = dx * dx + dy * dy
+					if d2 <= hitSq then
+						seenTurnins[qid] = true
+						tinsert(turnins, {["questID"] = qid, ["dist"] = d2})
+					end
 				end
 			end
 		end
@@ -3232,13 +3241,28 @@ end
 if EventRegistry ~= nil and EventRegistry.RegisterCallback ~= nil then
 	pcall(EventRegistry.RegisterCallback, EventRegistry, "MapCanvas.QuestPin.OnEnter", MapUtils.Profile("questgivers questpin tooltip", function(_, _, questID)
 		if not MapUtils:IsModuleEnabled("QUESTS") then return end
-		if GameTooltip == nil or not GameTooltip:IsShown() then return end
+		if GameTooltip == nil or (GameTooltip.IsForbidden ~= nil and GameTooltip:IsForbidden()) or not GameTooltip:IsShown() then return end
 		if type(questID) ~= "number" or MapUtils:IsSecret(questID) then return end
-		if C_QuestLog == nil or C_QuestLog.ReadyForTurnIn == nil or not C_QuestLog.ReadyForTurnIn(questID) then return end
-		QG.nativeTooltipOwner = GameTooltip:GetOwner()
-		QG.nativeTooltipQuestID = questID
-		QG.nativeFollowUpsAdded = QG.AddFollowUps(GameTooltip, questID, "", QG.INDENT, true)
-		if QG.nativeFollowUpsAdded then GameTooltip:Show() end
+		local changed = false
+		local line1 = _G["GameTooltipTextLeft1"]
+		if line1 ~= nil and line1.SetText ~= nil then
+			local formatted, r, g, b = QG.FormatTurnInLine(questID)
+			if type(formatted) == "string" and formatted ~= "" then
+				line1:SetText(formatted)
+				if r ~= nil and g ~= nil and b ~= nil and line1.SetTextColor ~= nil then line1:SetTextColor(r, g, b) end
+				changed = true
+			end
+		end
+
+		local ready = C_QuestLog ~= nil and C_QuestLog.ReadyForTurnIn ~= nil and C_QuestLog.ReadyForTurnIn(questID)
+		if not MapUtils:IsSecret(ready) and ready then
+			QG.nativeTooltipOwner = GameTooltip:GetOwner()
+			QG.nativeTooltipQuestID = questID
+			QG.nativeFollowUpsAdded = QG.AddFollowUps(GameTooltip, questID, "", QG.INDENT, true)
+			if QG.nativeFollowUpsAdded then changed = true end
+		end
+
+		if changed then GameTooltip:Show() end
 	end), MapUtils)
 end
 
@@ -3306,7 +3330,7 @@ end
 function QG.GetZoneName(mapID)
 	if type(mapID) == "number" and mapID > 0 and C_Map ~= nil and C_Map.GetMapInfo ~= nil then
 		local info = C_Map.GetMapInfo(mapID)
-		if info ~= nil and type(info.name) == "string" and info.name ~= "" and not MapUtils:IsSecret(info.name) then return info.name, false end
+		if info ~= nil and type(info.name) == "string" and not MapUtils:IsSecret(info.name) and info.name ~= "" then return info.name, false end
 	end
 
 	return MapUtils:Trans("LID_IGNOREDQUESTSZONEUNKNOWN"), true

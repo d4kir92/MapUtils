@@ -293,7 +293,7 @@ function MapUtils:GetCachedQuestTagInfo(questID)
 	if cached ~= nil then return cached ~= false and cached or nil end
 	if C_QuestLog == nil or C_QuestLog.GetQuestTagInfo == nil then return nil end
 	local tag = C_QuestLog.GetQuestTagInfo(questID)
-	if type(tag) == "table" then
+	if type(tag) == "table" and not self:IsSecret(tag) and (canaccesstable == nil or canaccesstable(tag)) then
 		local tagID = tag.tagID
 		local tagName = tag.tagName
 		local isElite = tag.isElite
@@ -313,7 +313,7 @@ function MapUtils:GetCachedQuestTagInfo(questID)
 	end
 
 	local title = C_QuestLog.GetTitleForQuestID ~= nil and C_QuestLog.GetTitleForQuestID(questID) or nil
-	if type(title) == "string" and title ~= "" and not self:IsSecret(title) then
+	if type(title) == "string" and not self:IsSecret(title) and title ~= "" then
 		questTagCache[questID] = false
 	end
 
@@ -395,15 +395,15 @@ function MapUtils:GetInstanceDisplayName(instanceMapID, fallbackName)
 	local uiMapID = self.INSTANCEDATA and self.INSTANCEDATA.instanceToMap and self.INSTANCEDATA.instanceToMap[instanceMapID]
 	if uiMapID and C_Map and C_Map.GetMapInfo then
 		local info = C_Map.GetMapInfo(uiMapID)
-		if info and type(info.name) == "string" and info.name ~= "" and not self:IsSecret(info.name) then name = info.name end
+		if info and type(info.name) == "string" and not self:IsSecret(info.name) and info.name ~= "" then name = info.name end
 	end
 
 	if name == nil and GetRealZoneText ~= nil then
 		local ok, localized = pcall(GetRealZoneText, instanceMapID)
-		if ok and type(localized) == "string" and localized ~= "" and not self:IsSecret(localized) then
+		if ok and type(localized) == "string" and not self:IsSecret(localized) and localized ~= "" then
 			local okCur, current = pcall(GetRealZoneText)
 			local curInst = GetInstanceInfo and select(8, GetInstanceInfo())
-			if not okCur or localized ~= current or curInst == instanceMapID then name = localized end
+			if not okCur or (not self:IsSecret(current) and localized ~= current) or curInst == instanceMapID then name = localized end
 		end
 	end
 
@@ -419,7 +419,7 @@ function MapUtils:ResolveDirectInstanceName(questID, quest)
 		local cached = MapUtils.QuestAreaNames[area]
 		if cached == nil then
 			local name = C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(area)
-			if type(name) ~= "string" or name == "" or self:IsSecret(name) then name = false end
+			if self:IsSecret(name) or type(name) ~= "string" or name == "" then name = false end
 			MapUtils.QuestAreaNames[area] = name
 			cached = name
 		end
@@ -429,11 +429,11 @@ function MapUtils:ResolveDirectInstanceName(questID, quest)
 
 	if GetQuestUiMapID ~= nil and C_Map ~= nil and C_Map.GetMapInfo ~= nil then
 		local ok, uiMapID = pcall(GetQuestUiMapID, questID)
-		if ok and type(uiMapID) == "number" and uiMapID > 0 and not self:IsSecret(uiMapID) then
+		if ok and type(uiMapID) == "number" and not self:IsSecret(uiMapID) and uiMapID > 0 then
 			local info = C_Map.GetMapInfo(uiMapID)
 			local instData = self.INSTANCEDATA
 			local isDungeonMap = (info and Enum and Enum.UIMapType and info.mapType == Enum.UIMapType.Dungeon) or (instData and ((instData.dungeonMaps and instData.dungeonMaps[uiMapID]) or (instData.raidMaps and instData.raidMaps[uiMapID])))
-			if isDungeonMap and info and type(info.name) == "string" and info.name ~= "" and not self:IsSecret(info.name) then return info.name end
+			if isDungeonMap and info and type(info.name) == "string" and not self:IsSecret(info.name) and info.name ~= "" then return info.name end
 		end
 	end
 
@@ -667,7 +667,7 @@ function MapUtils:GetQuestLevel(questID, fallbackLevel)
 	if C_QuestLog and C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetInfo then
 		local idx = C_QuestLog.GetLogIndexForQuestID(questID)
 		local info = idx and C_QuestLog.GetInfo(idx)
-		if info and type(info.level) == "number" and info.level > 0 and not self:IsSecret(info.level) then return info.level end
+		if info and type(info.level) == "number" and not self:IsSecret(info.level) and info.level > 0 then return info.level end
 	end
 
 	local quest = MapUtils.QUESTINFO and MapUtils.QUESTINFO[questID]
@@ -702,7 +702,7 @@ end
 function QTL.ReadTitle(questID)
 	if type(questID) ~= "number" or questID <= 0 then return nil end
 	local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)
-	if type(title) == "string" and title ~= "" and not MapUtils:IsSecret(title) then
+	if type(title) == "string" and not MapUtils:IsSecret(title) and title ~= "" then
 		QTL.state[questID] = "loaded"
 		QTL.requestedAt[questID] = nil
 
@@ -906,6 +906,7 @@ function QTL.OnQuestDataLoadResult(questID, success)
 	end
 
 	if questID ~= nil then questTagCache[questID] = nil end
+	if MapUtils.MarkQuestTurnInsTagDirty ~= nil then MapUtils:MarkQuestTurnInsTagDirty() end
 	if MapUtils.OnQuestMetadataLoaded ~= nil then MapUtils:OnQuestMetadataLoaded(questID) end
 	if MapUtils.OnIgnoredQuestTitleLoaded ~= nil then MapUtils:OnIgnoredQuestTitleLoaded(questID) end
 
@@ -1168,19 +1169,23 @@ local function CollectEntries(mapID)
 	wipe(seen)
 
 	for _, source in ipairs(GetZoneChildren(mapID)) do
-		for _, poi in ipairs(C_QuestLog.GetQuestsOnMap(source.mapID) or {}) do
-			local questID = poi and poi.questID
-			if questID and not MapUtils:IsSecret(questID) and not seen[questID] and C_QuestLog.ReadyForTurnIn(questID) and not MapUtils:AnySecret(poi.x, poi.y) and type(poi.x) == "number" and type(poi.y) == "number" and poi.x >= 0 and poi.x <= 1 and poi.y >= 0 and poi.y <= 1 then
-				local x, y = ProjectPosition(source.mapID, mapID, poi.x, poi.y)
-				if x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
-					seen[questID] = true
-					table.insert(entries, {
-						questID = questID,
-						mapID = source.mapID,
-						name = source.name,
-						x = x,
-						y = y
-					})
+		local pois = C_QuestLog.GetQuestsOnMap(source.mapID)
+		if type(pois) == "table" and not MapUtils:IsSecret(pois) and (canaccesstable == nil or canaccesstable(pois)) then
+			for _, poi in ipairs(pois) do
+				local accessible = type(poi) == "table" and not MapUtils:IsSecret(poi) and (canaccesstable == nil or canaccesstable(poi))
+				local questID = accessible and poi.questID or nil
+				if questID and not MapUtils:IsSecret(questID) and not seen[questID] and C_QuestLog.ReadyForTurnIn(questID) and not MapUtils:AnySecret(poi.x, poi.y) and type(poi.x) == "number" and type(poi.y) == "number" and poi.x >= 0 and poi.x <= 1 and poi.y >= 0 and poi.y <= 1 then
+					local x, y = ProjectPosition(source.mapID, mapID, poi.x, poi.y)
+					if x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+						seen[questID] = true
+						table.insert(entries, {
+							questID = questID,
+							mapID = source.mapID,
+							name = source.name,
+							x = x,
+							y = y
+						})
+					end
 				end
 			end
 		end
@@ -1189,19 +1194,22 @@ local function CollectEntries(mapID)
 	for _, source in ipairs(MapUtils:GetOneMapQuestSources(mapID) or {}) do
 		local sourceID, left, right, top, bottom = source[1], source[2], source[3], source[4], source[5]
 		if GetMapType(sourceID) == Enum.UIMapType.Zone then
-			for _, poi in ipairs(C_QuestLog.GetQuestsOnMap(sourceID) or {}) do
-				local accessible = type(poi) == "table" and not MapUtils:IsSecret(poi) and (canaccesstable == nil or canaccesstable(poi))
-				local questID = accessible and poi.questID or nil
-				if questID and not MapUtils:IsSecret(questID) and not seen[questID] and C_QuestLog.ReadyForTurnIn(questID) and type(poi.x) == "number" and type(poi.y) == "number" and not MapUtils:AnySecret(poi.x, poi.y) and poi.x >= 0 and poi.x <= 1 and poi.y >= 0 and poi.y <= 1 then
-					seen[questID] = true
-					local info = C_Map.GetMapInfo(sourceID)
-					table.insert(entries, {
-						questID = questID,
-						mapID = sourceID,
-						name = info and info.name,
-						x = left + poi.x * (right - left),
-						y = top + poi.y * (bottom - top)
-					})
+			local pois = C_QuestLog.GetQuestsOnMap(sourceID)
+			if type(pois) == "table" and not MapUtils:IsSecret(pois) and (canaccesstable == nil or canaccesstable(pois)) then
+				for _, poi in ipairs(pois) do
+					local accessible = type(poi) == "table" and not MapUtils:IsSecret(poi) and (canaccesstable == nil or canaccesstable(poi))
+					local questID = accessible and poi.questID or nil
+					if questID and not MapUtils:IsSecret(questID) and not seen[questID] and C_QuestLog.ReadyForTurnIn(questID) and type(poi.x) == "number" and type(poi.y) == "number" and not MapUtils:AnySecret(poi.x, poi.y) and poi.x >= 0 and poi.x <= 1 and poi.y >= 0 and poi.y <= 1 then
+						seen[questID] = true
+						local info = C_Map.GetMapInfo(sourceID)
+						table.insert(entries, {
+							questID = questID,
+							mapID = sourceID,
+							name = info and info.name,
+							x = left + poi.x * (right - left),
+							y = top + poi.y * (bottom - top)
+						})
+					end
 				end
 			end
 		end
@@ -1238,7 +1246,7 @@ local function IsTextureLoaded(texture)
 	end
 
 	local tex = texture.GetTexture ~= nil and texture:GetTexture() or nil
-	return tex ~= nil and tex ~= "" and not MapUtils:IsSecret(tex)
+	return tex ~= nil and not MapUtils:IsSecret(tex) and tex ~= ""
 end
 
 local function IsCustomTurnInIconReady(tex)
@@ -1554,6 +1562,11 @@ UpdatePins = function()
 end
 
 tinsert(MapUtils.CanvasPinUpdaters, UpdatePins)
+function MapUtils:MarkQuestTurnInsTagDirty()
+	updater.nativeDirty = true
+	updater.layoutMapID = nil
+end
+
 function MapUtils:RefreshQuestTurnIns()
 	dirty = true
 	updater.nativeDirty = true
