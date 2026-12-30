@@ -33,13 +33,6 @@ function MapUtils:HasRevealData()
 	return next(revealData) ~= nil
 end
 
-function MapUtils:IsAddOnActive(name)
-	if C_AddOns and C_AddOns.IsAddOnLoaded then return C_AddOns.IsAddOnLoaded(name) == true end
-	if IsAddOnLoaded then return IsAddOnLoaded(name) == true end
-
-	return false
-end
-
 function MapUtils:IsRevealedByLeatrix()
 	if not MapUtils:IsAddOnActive("Leatrix_Maps") then return false end
 

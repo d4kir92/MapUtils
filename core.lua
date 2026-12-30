@@ -6,6 +6,13 @@ function MapUtils:RegisterOwnCanvasFrame(obj)
 
 	return obj
 end
+
+function MapUtils:IsAddOnActive(name)
+	if C_AddOns and C_AddOns.IsAddOnLoaded then return C_AddOns.IsAddOnLoaded(name) == true end
+	if IsAddOnLoaded then return IsAddOnLoaded(name) == true end
+
+	return false
+end
 local instanceData = MapUtils.INSTANCEDATA or {["dungeonMaps"] = {}, ["raidMaps"] = {}, ["instanceToMap"] = {}, ["art"] = {}}
 local dungeonMaps = instanceData.dungeonMaps
 local raidMaps = instanceData.raidMaps

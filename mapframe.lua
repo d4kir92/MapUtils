@@ -26,6 +26,7 @@ local lastScale = 1
 local blizzardPoint = nil
 local grip = nil
 local scrollBarsShifted = false
+local shiftedScrollBars = setmetatable({}, {__mode = "k"})
 local fader = nil
 local fullscreenApplied = false
 local fullscreenRestore = nil
@@ -506,14 +507,28 @@ function MapUtils:LayoutQuestDetails(inset)
 	local details = QuestMapFrame and QuestMapFrame.DetailsFrame
 	if details == nil or details.ScrollFrame == nil or MAP_SIZE.ClassicUI() then return end
 	if InCombatLockdown() and (details:IsProtected() or details.ScrollFrame:IsProtected()) then return end
-	if MAP_SIZE.detailsHeight == nil then MAP_SIZE.detailsHeight, MAP_SIZE.detailsScrollHeight = details:GetHeight(), details.ScrollFrame:GetHeight() end
-	local delta = -MAP_SIZE.detailsInset
-	if MAP_SIZE.custom and not IsMaximized() and MAP_SIZE.CanResize() then delta = delta + frame:GetHeight() - frame.minimizedHeight end
+	local externalSimple = MAP_SIZE.detailsInset == 0 and self:IsSimpleMapFrameByLeatrix()
+	local resizeDelta = (MAP_SIZE.custom and not IsMaximized() and MAP_SIZE.CanResize()) and (frame:GetHeight() - frame.minimizedHeight) or 0
+	if MAP_SIZE.detailsInset == 0 and resizeDelta == 0 and not MAP_SIZE.detailsModified then return end
+	if externalSimple and not (QuestMapFrame ~= nil and QuestMapFrame:IsShown()) then return end
+	if MAP_SIZE.detailsHeight == nil then
+		local h, sh = details:GetHeight(), details.ScrollFrame:GetHeight()
+		if type(h) ~= "number" or type(sh) ~= "number" or MapUtils:AnySecret(h, sh) or h <= 0 or sh <= 0 then return end
+		local point, _, _, _, y = details:GetPoint(1)
+		if point == "TOPRIGHT" and type(y) == "number" and not MapUtils:IsSecret(y) and y <= -40 then
+			h = h + 46
+			sh = sh + 46
+		end
+		MAP_SIZE.detailsHeight, MAP_SIZE.detailsScrollHeight = h, sh
+	end
+	local effectiveInset = externalSimple and 46 or MAP_SIZE.detailsInset
+	local delta = -effectiveInset + resizeDelta
 	details:SetHeight(max(1, MAP_SIZE.detailsHeight + delta))
 	details.ScrollFrame:SetHeight(max(1, MAP_SIZE.detailsScrollHeight + delta))
+	MAP_SIZE.detailsModified = MAP_SIZE.detailsInset ~= 0 or resizeDelta ~= 0
 	local bg = details.Bg
 	if bg ~= nil then
-		if delta ~= 0 or MAP_SIZE.detailsInset ~= 0 then
+		if delta ~= 0 or effectiveInset ~= 0 then
 			if MAP_SIZE.detailsBg == nil then
 				local saved = {["points"] = {}, ["width"] = bg:GetWidth(), ["height"] = bg:GetHeight()}
 				for i = 1, bg:GetNumPoints() do
@@ -573,12 +588,26 @@ local function ShiftScrollBars(shifted)
 		return
 	end
 	scrollBarsShifted = shifted
+	local bars = GetScrollBars()
+	local barSet = {}
+	for _, bar in ipairs(bars) do
+		barSet[bar] = true
+	end
 	local offset = shifted and GRIP_SIZE or -GRIP_SIZE
-	for _, bar in ipairs(GetScrollBars()) do
-		for i = 1, bar:GetNumPoints() do
-			local point, relativeTo, relativePoint, x, y = bar:GetPoint(i)
-			if point ~= nil and string.find(point, "BOTTOM", 1, true) then
-				bar:SetPoint(point, relativeTo, relativePoint, x, y + offset)
+	for _, bar in ipairs(bars) do
+		if shifted or shiftedScrollBars[bar] then
+			local changed = false
+			for i = 1, bar:GetNumPoints() do
+				local point, relativeTo, relativePoint, x, y = bar:GetPoint(i)
+				if point ~= nil and string.find(point, "BOTTOM", 1, true) and (not shifted or not barSet[relativeTo]) then
+					bar:SetPoint(point, relativeTo, relativePoint, x, y + offset)
+					changed = true
+				end
+			end
+			if shifted then
+				shiftedScrollBars[bar] = changed or nil
+			else
+				shiftedScrollBars[bar] = nil
 			end
 		end
 	end
@@ -1054,6 +1083,17 @@ function MapUtils:IsWorldMapByDaylight()
 	return type(skins.db.packs) ~= "table" or skins.db.packs.system ~= false
 end
 
+function MapUtils:IsSimpleMapFrameByLeatrix()
+	if not MapUtils:IsAddOnActive("Leatrix_Maps") then return false end
+	if type(LeaMapsDB) == "table" and LeaMapsDB["SimpleMapFrame"] == "Off" then return false end
+	if MapUtils:IsAddOnActive("ElvUI") and type(_G["ElvUI"]) == "table" then
+		local elv = _G["ElvUI"][1]
+		if type(elv) == "table" and type(elv.private) == "table" and type(elv.private.skins) == "table" and type(elv.private.skins.blizzard) == "table" and elv.private.skins.blizzard.enable and elv.private.skins.blizzard.worldmap then return false end
+	end
+
+	return true
+end
+
 local NATIVE_BOX = {
 	["inset"] = 0.14,
 	["fill"] = 0.1,
@@ -1263,7 +1303,12 @@ if frame ~= nil then
 	end
 
 	if QuestMapFrame ~= nil then
-		QuestMapFrame:HookScript("OnShow", UpdateGrip)
+		QuestMapFrame:HookScript("OnShow", function()
+			UpdateGrip()
+			if MAP_SIZE.custom and MapUtils:IsSimpleMapFrameByLeatrix() then
+				C_Timer.After(0, function() MapUtils:LayoutQuestDetails() end)
+			end
+		end)
 		QuestMapFrame:HookScript("OnHide", UpdateGrip)
 	end
 

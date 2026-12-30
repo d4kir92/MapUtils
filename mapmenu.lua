@@ -375,6 +375,134 @@ function MapMenu.SetDaylightLook(on)
 	if MapMenu.LayoutIcon ~= nil then MapMenu.LayoutIcon(button, button:GetSize()) end
 end
 
+function MapMenu.ScheduleLeatrixLayout()
+	if MapMenu.leatrixQueued then return end
+	MapMenu.leatrixQueued = true
+	C_Timer.After(0, function()
+		MapMenu.leatrixQueued = nil
+		if map:IsShown() then MapUtils:LayoutMapMenuButton() end
+	end)
+end
+
+function MapMenu.HookLeatrixTitleButton(child)
+	if child == nil then return end
+	MapMenu.leatrixHooked = MapMenu.leatrixHooked or setmetatable({}, {__mode = "k"})
+	if not MapMenu.leatrixHooked[child] then
+		MapMenu.leatrixHooked[child] = true
+		child:HookScript("OnShow", MapMenu.ScheduleLeatrixLayout)
+		child:HookScript("OnHide", MapMenu.ScheduleLeatrixLayout)
+		hooksecurefunc(child, "SetPoint", MapMenu.ScheduleLeatrixLayout)
+	end
+
+	for _, region in ipairs({child:GetRegions()}) do
+		if region ~= nil and (region.IsForbidden == nil or not region:IsForbidden()) and region:IsObjectType("FontString") and not MapMenu.leatrixHooked[region] then
+			MapMenu.leatrixHooked[region] = true
+			hooksecurefunc(region, "SetText", MapMenu.ScheduleLeatrixLayout)
+		end
+	end
+end
+
+function MapMenu.FindLeatrixTitleButton()
+	local container = map.ScrollContainer
+	if container == nil then return nil end
+	local leftmost, leftmostX, fallback = nil, nil, nil
+	for _, child in ipairs({container:GetChildren()}) do
+		if child ~= MapMenu.button and (child.IsForbidden == nil or not child:IsForbidden()) and (child.inTitle or child.glyphCoords ~= nil) then
+			MapMenu.HookLeatrixTitleButton(child)
+			local fading = child.fadeOut ~= nil and child.fadeOut.IsPlaying ~= nil and child.fadeOut:IsPlaying()
+			if child.inTitle and child:IsShown() and not fading then
+				local left = child:GetLeft()
+				if type(left) == "number" and not MapUtils:IsSecret(left) then
+					if leftmostX == nil or left < leftmostX then
+						leftmost = child
+						leftmostX = left
+					end
+				else
+					fallback = child
+				end
+			end
+		end
+	end
+
+	return leftmost or fallback
+end
+
+function MapMenu.GetLeatrixButtonLabelGap(anchor)
+	if anchor == nil then return 0 end
+	local gap = 0
+	for _, region in ipairs({anchor:GetRegions()}) do
+		if region ~= nil and (region.IsForbidden == nil or not region:IsForbidden()) and region:IsObjectType("FontString") and region:IsShown() then
+			local text = region:GetText()
+			if type(text) == "string" and not MapUtils:IsSecret(text) and text ~= "" then
+				local width = region:GetStringWidth()
+				if type(width) == "number" and not MapUtils:IsSecret(width) and width > 0 then
+					gap = math.max(gap, math.ceil(width) + 10)
+				end
+			end
+		end
+	end
+
+	return gap
+end
+
+function MapMenu.LayoutLeatrixSimple(button)
+	MapMenu.RestoreFilter()
+	local container = map.ScrollContainer
+	local border = map.BorderFrame
+	local maxButton = border and border.MaximizeMinimizeFrame or map.MaximizeMinimizeFrame
+	local closeButton = border and border.CloseButton or WorldMapFrameCloseButton
+	local leftmost = MapMenu.FindLeatrixTitleButton()
+	local styleSource = leftmost or (maxButton ~= nil and maxButton:IsVisible() and maxButton) or closeButton
+	local size = MapMenu.navSize
+	if styleSource ~= nil then
+		local h = styleSource:GetHeight()
+		if type(h) == "number" and not MapUtils:IsSecret(h) and h >= 16 and h <= 24 then size = h end
+	end
+
+	button:SetSize(size, size)
+	local strata = "HIGH"
+	local level = 2010
+	if styleSource ~= nil then
+		local s = styleSource:GetFrameStrata()
+		if type(s) == "string" and not MapUtils:IsSecret(s) and s ~= "" then strata = s end
+		local l = styleSource:GetFrameLevel()
+		if type(l) == "number" and not MapUtils:IsSecret(l) then level = l + 1 end
+	end
+
+	MapMenu.leatrixStrata = true
+	if button:GetFrameStrata() ~= strata then button:SetFrameStrata(strata) end
+	button:SetFrameLevel(math.min(9500, level))
+	if leftmost ~= nil then
+		local labelGap = MapMenu.GetLeatrixButtonLabelGap(leftmost)
+		button:SetPoint("RIGHT", leftmost, "LEFT", -6 - labelGap, 0)
+
+		return
+	end
+
+	local anchor = (maxButton ~= nil and maxButton:IsVisible() and maxButton) or (closeButton ~= nil and closeButton:IsVisible() and closeButton) or nil
+	if anchor ~= nil then
+		local dx = -10
+		if QuestMapFrame ~= nil and QuestMapFrame:IsShown() and container ~= nil then
+			local right, aLeft = container:GetRight(), anchor:GetLeft()
+			local cScale, aScale, bScale = container:GetEffectiveScale(), anchor:GetEffectiveScale(), button:GetEffectiveScale()
+			if type(right) == "number" and type(aLeft) == "number" and type(cScale) == "number" and type(aScale) == "number" and type(bScale) == "number" and not MapUtils:AnySecret(right, aLeft, cScale, aScale, bScale) and bScale > 0 then
+				local d = (right * cScale - aLeft * aScale) / bScale - 4
+				if d < dx then dx = d end
+			else
+				button:SetPoint("BOTTOMRIGHT", container, "TOPRIGHT", -4, 1)
+
+				return
+			end
+		end
+
+		button:SetPoint("RIGHT", anchor, "LEFT", dx, 0)
+
+		return
+	end
+
+	if container ~= nil then button:SetPoint("BOTTOMRIGHT", container, "TOPRIGHT", -4, 1) end
+end
+
 function MapUtils:LayoutMapMenuButton()
 	if self.IsSimpleMapFrameActive ~= nil and self:IsSimpleMapFrameActive() then return end
 	local button = MapMenu.button
@@ -383,6 +511,11 @@ function MapUtils:LayoutMapMenuButton()
 	button:ClearAllPoints()
 	MapMenu.daylightLayout = false
 	if MapUtils.IsWorldMapByDaylight ~= nil and MapUtils:IsWorldMapByDaylight() and map.BorderFrame ~= nil then
+		if MapMenu.leatrixStrata then
+			MapMenu.leatrixStrata = nil
+			local parentStrata = map:GetFrameStrata()
+			if type(parentStrata) == "string" and not MapUtils:IsSecret(parentStrata) then button:SetFrameStrata(parentStrata) end
+		end
 		local arrow = map.BorderFrame.MaximizeMinimizeFrame
 		local anchor = (MapUtils.GetWorldMapBoxSource ~= nil and MapUtils:GetWorldMapBoxSource()) or arrow or map.BorderFrame.CloseButton
 		if anchor ~= nil then
@@ -399,6 +532,16 @@ function MapUtils:LayoutMapMenuButton()
 		end
 	end
 	MapMenu.SetDaylightLook(false)
+	if nav ~= nil and MapUtils.IsSimpleMapFrameByLeatrix ~= nil and MapUtils:IsSimpleMapFrameByLeatrix() then
+		MapMenu.LayoutLeatrixSimple(button)
+
+		return
+	end
+	if MapMenu.leatrixStrata then
+		MapMenu.leatrixStrata = nil
+		local parentStrata = map:GetFrameStrata()
+		if type(parentStrata) == "string" and not MapUtils:IsSecret(parentStrata) then button:SetFrameStrata(parentStrata) end
+	end
 	if MapUtils:IsClassicWorldMapSkinned() then
 		local arrow = map.BorderFrame.MaximizeMinimizeFrame
 		local anchor = arrow or map.BorderFrame.CloseButton
@@ -1525,13 +1668,48 @@ end
 if map.SynchronizeDisplayState ~= nil then
 	hooksecurefunc(map, "SynchronizeDisplayState", function()
 		MapUtils:LayoutMapMenuButton()
+		if MapUtils.IsSimpleMapFrameByLeatrix ~= nil and MapUtils:IsSimpleMapFrameByLeatrix() then MapMenu.ScheduleLeatrixLayout() end
 		if QuestMenu.IsAvailable() then MapUtils:RefreshQuestCountMenu() end
 	end)
 end
 
+map:HookScript("OnShow", function()
+	if MapUtils.IsSimpleMapFrameByLeatrix ~= nil and MapUtils:IsSimpleMapFrameByLeatrix() then
+		MapUtils:LayoutMapMenuButton()
+		MapMenu.ScheduleLeatrixLayout()
+	end
+end)
+
+if map.OnMapChanged ~= nil then
+	hooksecurefunc(map, "OnMapChanged", function()
+		if MapUtils.IsSimpleMapFrameByLeatrix ~= nil and MapUtils:IsSimpleMapFrameByLeatrix() then MapMenu.ScheduleLeatrixLayout() end
+	end)
+end
+
+if map.OnFrameSizeChanged ~= nil then
+	hooksecurefunc(map, "OnFrameSizeChanged", function()
+		if MapUtils.IsSimpleMapFrameByLeatrix ~= nil and MapUtils:IsSimpleMapFrameByLeatrix() then MapMenu.ScheduleLeatrixLayout() end
+	end)
+end
+
+if QuestMapFrame ~= nil then
+	QuestMapFrame:HookScript("OnShow", function()
+		if MapUtils.IsSimpleMapFrameByLeatrix ~= nil and MapUtils:IsSimpleMapFrameByLeatrix() then MapMenu.ScheduleLeatrixLayout() end
+	end)
+	QuestMapFrame:HookScript("OnHide", function()
+		if MapUtils.IsSimpleMapFrameByLeatrix ~= nil and MapUtils:IsSimpleMapFrameByLeatrix() then MapMenu.ScheduleLeatrixLayout() end
+	end)
+end
+
 local mapMenuRegenFrame = CreateFrame("Frame")
+mapMenuRegenFrame:RegisterEvent("PLAYER_LOGIN")
 mapMenuRegenFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
-mapMenuRegenFrame:SetScript("OnEvent", function()
+mapMenuRegenFrame:SetScript("OnEvent", function(_, event)
+	if event == "PLAYER_LOGIN" then
+		MapUtils:LayoutMapMenuButton()
+
+		return
+	end
 	if MapMenu.pendingLayout then
 		MapMenu.pendingLayout = nil
 		MapUtils:LayoutMapMenuButton()

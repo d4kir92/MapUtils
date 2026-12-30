@@ -40,10 +40,6 @@ function MapUtils:IsSimpleMapFrameByEllesmere()
 	return MapUtils:IsAddOnActive("EllesmereUI")
 end
 
-function MapUtils:IsSimpleMapFrameByLeatrix()
-	return MapUtils:IsAddOnActive("Leatrix_Maps") and type(LeaMapsDB) == "table" and LeaMapsDB["SimpleMapFrame"] == "On"
-end
-
 local function IsWanted()
 	return (MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("MAPWINDOW")) and MapUtils:IsSimpleMapFrameAvailable() and not MapUtils:IsAddOnActive("ClassicUIForever") and not MapUtils:IsWorldMapByDaylight() and not MapUtils:IsSimpleMapFrameByLeatrix() and not MapUtils:IsSimpleMapFrameByEllesmere() and type(MAUTTAB) == "table" and MAUTTAB["WORLDMAPSIMPLE"] == true
 end
