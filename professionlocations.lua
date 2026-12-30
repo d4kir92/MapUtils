@@ -292,7 +292,7 @@ function ProfessionLocations.CheckSkills()
 	ProfessionLocations.skills = skills
 	ProfessionLocations.skillsSignature = signature
 	wipe(ProfessionLocations.cache)
-	if first and not hadCache then
+	if first and not hadCache and signature == "" then
 		if MapUtils.RefreshPinToggles ~= nil then MapUtils:RefreshPinToggles() end
 
 		return

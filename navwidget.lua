@@ -29,8 +29,9 @@ local LEG_COLORS = {
 }
 
 local function GetNavPalette()
-	if MapUtils.GetUIDesignPalette ~= nil then
-		local ok, pal = pcall(MapUtils.GetUIDesignPalette, MapUtils)
+	if MapUtils.GetUIPalette ~= nil then
+		local design = MapUtils.GetDesign ~= nil and MapUtils:GetDesign() or nil
+		local ok, pal = pcall(MapUtils.GetUIPalette, MapUtils, design)
 		if ok and type(pal) == "table" then return pal end
 	end
 
@@ -79,6 +80,8 @@ local function FormatLegAction(leg)
 end
 
 function NavWidget:IsEnabled()
+	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("NAVIGATION") then return false end
+
 	return MapUtils:GetConfig("NAVENABLED", false) == true
 end
 
@@ -87,7 +90,9 @@ function NavWidget:IsMapOverlayEnabled()
 end
 
 function NavWidget:SyncOptions()
-	if MapUtils.NavSetOption == nil then return end
+	if MapUtils.NavSetOption == nil or not self:IsEnabled() then return end
+	local state = MapUtils.NavGetState ~= nil and MapUtils:NavGetState() or nil
+	if state ~= nil and state.owner ~= nil and state.owner ~= "MapUtils" then return end
 	MapUtils:NavSetOption("highlightTaxi", MapUtils:GetConfig("NAVHIGHLIGHTTAXI", true) == true)
 	MapUtils:NavSetOption("autoFly", MapUtils:GetConfig("NAVAUTOFLY", false) == true)
 end

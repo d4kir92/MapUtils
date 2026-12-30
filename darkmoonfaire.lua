@@ -247,7 +247,8 @@ function Darkmoon.CollectCalendarDay(foundByMonth, offset, monthInfo, day)
 		if okEv and Darkmoon.CanAccessTable(ev) then
 			local calType = ev.calendarType
 			local eventID = ev.eventID
-			if not Darkmoon.IsSecret(calType, eventID) and calType == "HOLIDAY" and eventID ~= nil then
+			local seqType = ev.sequenceType
+			if not Darkmoon.IsSecret(calType, eventID, seqType) and calType == "HOLIDAY" and eventID ~= nil and seqType ~= "INFO" then
 				siteKey = Darkmoon.holidaySites[eventID]
 			end
 		end
@@ -571,12 +572,8 @@ function Darkmoon.ScanPlayerBuff()
 		local elapsed = math.max(0, buffDur - rem)
 		local prevRem = type(store.lastBuffRem) == "number" and store.lastBuffRem or nil
 		local isFresh = prevRem == nil or rem > prevRem + 60
-		if isFresh then
-			if rem >= buffDur - 120 then
-				store.cdRemaining = math.max(0, Darkmoon.cooldownOnline - elapsed)
-			elseif (store.cdRemaining or 0) <= 0 then
-				store.cdRemaining = math.max(0, Darkmoon.cooldownOnline - elapsed)
-			end
+		if isFresh and rem >= buffDur - 120 then
+			store.cdRemaining = math.max(0, Darkmoon.cooldownOnline - elapsed)
 		end
 
 		store.lastBuffSpellID = spellID
@@ -746,6 +743,7 @@ end
 
 function Darkmoon.CheckStateChange()
 	Darkmoon.FlushOnlineTime()
+	if (MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("WORLD")) or (IsInInstance ~= nil and IsInInstance()) then return end
 	local sig = Darkmoon.GetStateSignature()
 	if Darkmoon.lastStateSig ~= sig then
 		Darkmoon.lastStateSig = sig

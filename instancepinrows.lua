@@ -9,6 +9,7 @@ local bossSides = info.bossSides or {}
 local quests = info.quests or {}
 local npcs = info.npcs or {}
 local playerFaction = UnitFactionGroup and UnitFactionGroup("player")
+if issecretvalue ~= nil and issecretvalue(playerFaction) then playerFaction = nil end
 local playerSide = playerFaction == "Alliance" and 1 or playerFaction == "Horde" and 2 or nil
 local function IsParked(x, y)
 	local column = (x - 0.05) / 0.075

@@ -30,9 +30,7 @@ local Party = {
 	["mixinTooltipHook"] = nil,
 	["elapsed"] = 0,
 	["dirty"] = true,
-	["lastMapID"] = nil,
-	["lastScale"] = nil,
-	["lastWidth"] = nil,
+	["hasShownPins"] = false,
 }
 
 MapUtils.PartyMembers = Party
@@ -257,8 +255,10 @@ local function GetTaxiIcon(faction)
 	if faction == "Alliance" then return TAXI_ALLIANCE end
 	if UnitFactionGroup ~= nil then
 		local pf = UnitFactionGroup("player")
-		if pf == "Horde" then return TAXI_HORDE end
-		if pf == "Alliance" then return TAXI_ALLIANCE end
+		if not IsSecret(pf) then
+			if pf == "Horde" then return TAXI_HORDE end
+			if pf == "Alliance" then return TAXI_ALLIANCE end
+		end
 	end
 	return nil
 end
@@ -626,28 +626,29 @@ function Party.HidePins()
 		local pin = Party.pins[i]
 		if pin ~= nil and pin:IsShown() then pin:Hide() end
 	end
+	Party.hasShownPins = false
 end
 
 function Party.UpdatePins()
 	if WorldMapFrame == nil or not WorldMapFrame:IsShown() then
-		Party.HidePins()
+		if Party.hasShownPins then Party.HidePins() end
 		return
 	end
-	if IsInRaid ~= nil and IsInRaid() then
-		Party.HidePins()
+	if (IsInGroup ~= nil and not IsInGroup()) or (IsInRaid ~= nil and IsInRaid()) then
+		if Party.hasShownPins then Party.HidePins() end
 		return
 	end
 	local canvas = WorldMapFrame.GetCanvas ~= nil and WorldMapFrame:GetCanvas() or nil
 	local mapID = WorldMapFrame.GetMapID ~= nil and WorldMapFrame:GetMapID() or nil
 	if canvas == nil or mapID == nil or not IsEnabledForMap(mapID) then
-		Party.HidePins()
+		if Party.hasShownPins then Party.HidePins() end
 		return
 	end
 	local scale = MapUtils.GetCanvasScale ~= nil and MapUtils:GetCanvasScale() or canvas:GetScale()
 	local width = canvas:GetWidth() or 0
 	local height = canvas:GetHeight() or 0
 	if scale == nil or scale <= 0 or width <= 0 or height <= 0 then
-		Party.HidePins()
+		if Party.hasShownPins then Party.HidePins() end
 		return
 	end
 
@@ -688,6 +689,7 @@ function Party.UpdatePins()
 		local pin = Party.pins[i]
 		if pin ~= nil and pin:IsShown() then pin:Hide() end
 	end
+	Party.hasShownPins = count > 0
 end
 
 function MapUtils:RefreshPartyMembers()

@@ -93,6 +93,7 @@ function MapUtils:SetDesign(value, fromShared)
 	RareAlert:ApplyDesign()
 	if MapUtils.SetUIDesign ~= nil then MapUtils:SetUIDesign(value) end
 	if MapUtils.MapSearch ~= nil and MapUtils.MapSearch.ApplyDesign ~= nil then MapUtils.MapSearch.ApplyDesign() end
+	if MapUtils.NavWidget ~= nil and MapUtils.NavWidget.ApplyTheme ~= nil then MapUtils.NavWidget:ApplyTheme() end
 	if MapUtils.CommDebug ~= nil and MapUtils.CommDebug.OnDesignChanged ~= nil then MapUtils.CommDebug:OnDesignChanged() end
 	if not fromShared and MapUtils.SetSharedSetting ~= nil then MapUtils:SetSharedSetting("DESIGN", value) end
 	if MapUtils.SyncDesignControl ~= nil then MapUtils:SyncDesignControl(value) end
@@ -303,6 +304,17 @@ function RareAlert:Rescan()
 	if not self:IsOwner() then return end
 	if self.shownKey == nil and not self:IsEnabledHere() and next(self.pending) == nil then return end
 	for _, unit in ipairs(self.scanUnits) do
+		if next(self.pending) ~= nil and self:Plain(UnitExists, unit) and self:Plain(UnitIsDead, unit) then
+			local guid = self:Plain(UnitGUID, unit)
+			local npcID = self:NpcIDFromGUID(guid)
+			local name = self:Plain(UnitName, unit)
+			local deadKey = guid or (npcID and tostring(npcID)) or name
+			if deadKey ~= nil and self.pending[deadKey] ~= nil then
+				self.pending[deadKey] = nil
+				self.seen[deadKey] = true
+			end
+		end
+
 		if not self:RefreshShown(unit) then self:CheckUnit(unit) end
 	end
 
@@ -633,18 +645,21 @@ end
 
 function RareAlert:ApplyTargetMacros(frame, unit, name, names)
 	if #names > 0 then
-		self:SetTargetMacros(frame, self:BuildCandidateMacros(names))
+		local target, mark = self:BuildCandidateMacros(names)
+		if target ~= nil then
+			self:SetTargetMacros(frame, target, mark)
 
-		return true
+			return true
+		end
 	end
 
-	if not IsSecret(name) then
+	if type(name) == "string" and name ~= "" and not IsSecret(name) then
 		self:SetTargetMacros(frame, "/target " .. name)
 
 		return true
 	end
 
-	if unit ~= nil and unit ~= "mouseover" then
+	if unit ~= nil and not IsSecret(unit) and unit ~= "mouseover" then
 		self:SetTargetMacros(frame, "/target " .. unit)
 
 		return true
@@ -690,7 +705,8 @@ function RareAlert:ApplyPortrait(frame, unit, boss, preserveExisting)
 	end
 
 	local priority = self:GetUnitPriority(unit)
-	if unit ~= nil and UnitExists(unit) and SetPortraitTexture and (not preserveExisting or not self.shownPortraitApplied or priority >= (self.shownPortraitPriority or 0)) then
+	local exists = unit ~= nil and not IsSecret(unit) and self:Plain(UnitExists, unit)
+	if exists and SetPortraitTexture and (not preserveExisting or not self.shownPortraitApplied or priority >= (self.shownPortraitPriority or 0)) then
 		local visible = UnitIsVisible == nil or UnitIsVisible(unit)
 		if (IsSecret(visible) or visible) and pcall(SetPortraitTexture, frame.rarePortrait, unit) then
 			self.shownPortraitApplied = true

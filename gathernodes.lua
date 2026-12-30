@@ -657,6 +657,7 @@ function GatherNodes.GetIcon(index)
 end
 
 function GatherNodes.UpdateIcons()
+	if #GatherNodes.nodes == 0 and (GatherNodes.lastShown or 0) == 0 then return end
 	local shown = 0
 	local wx, wy, instanceID = GatherNodes.GetPlayer()
 	local facing = GatherNodes.GetFacing()
@@ -692,6 +693,8 @@ function GatherNodes.UpdateIcons()
 	for index = shown + 1, #GatherNodes.icons do
 		GatherNodes.icons[index]:Hide()
 	end
+
+	GatherNodes.lastShown = shown
 end
 
 function GatherNodes.OnUpdate()
@@ -774,10 +777,22 @@ function GatherNodes.Refine(node, x, y, mergeYards)
 end
 
 function GatherNodes.UpdateHover()
+	local isHovering = not InCombatLockdown() and not IsInInstance() and Minimap:IsMouseOver() and GameTooltip:IsShown()
+	if not isHovering then
+		if GatherNodes.lastSignature ~= nil or GatherNodes.activeNode ~= nil or GatherNodes.activeItem ~= nil or #GatherNodes.nodes > 0 then
+			GatherNodes.lastSignature = nil
+			GatherNodes.activeNode = nil
+			GatherNodes.activeItem = nil
+			wipe(GatherNodes.nodes)
+		end
+
+		return
+	end
+
 	local wx, wy, instanceID = GatherNodes.GetPlayer()
 	local facing = GatherNodes.GetFacing()
 	local signature = nil
-	if wx ~= nil and facing ~= nil and not InCombatLockdown() and not IsInInstance() and Minimap:IsMouseOver() and GameTooltip:IsShown() then signature = GatherNodes.TooltipSignature() end
+	if wx ~= nil and facing ~= nil then signature = GatherNodes.TooltipSignature() end
 	if signature ~= GatherNodes.lastSignature then
 		GatherNodes.activeNode = nil
 		GatherNodes.activeItem = nil
@@ -810,12 +825,8 @@ function GatherNodes.UpdateHover()
 	end
 
 	local node = GatherNodes.activeNode
-	if node ~= nil and GatherNodes.KindOf(node.item) == GatherNodes.GetTrackedKind() then
-		GatherNodes.nodes = {node}
-	else
-		GatherNodes.nodes = {}
-	end
-
+	wipe(GatherNodes.nodes)
+	if node ~= nil and GatherNodes.KindOf(node.item) == GatherNodes.GetTrackedKind() then GatherNodes.nodes[1] = node end
 	GatherNodes.instanceID = instanceID
 end
 
@@ -823,7 +834,7 @@ function GatherNodes.Refresh()
 	if GatherNodes.overlay == nil then return end
 	GatherNodes.Clear()
 	GatherNodes.nextScan = 0
-	if GatherNodes.IsEnabled() then
+	if GatherNodes.IsEnabled() and not (IsInInstance ~= nil and IsInInstance()) then
 		GatherNodes.overlay:Show()
 	else
 		GatherNodes.overlay:Hide()
@@ -885,7 +896,7 @@ end
 function GatherNodes.OnEvent(_, event, ...)
 	if event == "UNIT_SPELLCAST_SENT" then
 		local unit, target, _, spellID = ...
-		if unit ~= "player" or type(target) ~= "string" or GatherNodes.IsSecret(target) or target == "" then return end
+		if GatherNodes.IsSecret(unit, target) or unit ~= "player" or type(target) ~= "string" or target == "" then return end
 		if not GatherNodes.IsGatherSpell(spellID) then return end
 		GatherNodes.castTarget = target
 		GatherNodes.castTime = GetTime()
@@ -945,7 +956,7 @@ function GatherNodes.GetTrackedKind()
 	if C_Minimap ~= nil and C_Minimap.GetNumTrackingTypes ~= nil and C_Minimap.GetTrackingInfo ~= nil then
 		for index = 1, C_Minimap.GetNumTrackingTypes() do
 			local info = C_Minimap.GetTrackingInfo(index)
-			if type(info) == "table" and info.active then
+			if type(info) == "table" and not GatherNodes.IsSecret(info, info.active, info.spellID) and info.active then
 				for kind, spellID in pairs(GatherNodes.blipSpells) do
 					if info.spellID == spellID then return kind end
 				end
@@ -954,7 +965,7 @@ function GatherNodes.GetTrackedKind()
 	end
 
 	local texture = GetTrackingTexture ~= nil and GetTrackingTexture() or nil
-	if texture == nil then return nil end
+	if texture == nil or GatherNodes.IsSecret(texture) then return nil end
 	for kind, spellID in pairs(GatherNodes.blipSpells) do
 		if GatherNodes.GetSpellTexture(spellID) == texture then return kind end
 	end
@@ -965,7 +976,7 @@ end
 function GatherNodes.UpdateBlips()
 	if not GatherNodes.UsesBlips() then return end
 	local kind = nil
-	if MapUtils:GetConfig(GatherNodes.optionKey, true) == true then kind = GatherNodes.GetTrackedKind() end
+	if GatherNodes.IsEnabled() then kind = GatherNodes.GetTrackedKind() end
 	local file = GatherNodes.GetBlipFiles()[kind or "default"]
 	if file == GatherNodes.blipCurrent or kind == nil and GatherNodes.blipCurrent == nil then return end
 	GatherNodes.blipCurrent = file

@@ -47,7 +47,6 @@ ignore:
   - data/wrath/npcservices.lua
   - data/wrath/questgivers.lua
   - data/wrath/towns.lua
-  - instancepins.lua
   - legacyprogress.lua
   - librarybooks.lua
   - media/246.blp

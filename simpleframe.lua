@@ -93,6 +93,8 @@ local function Place(frame, level, ...)
 	return true
 end
 
+local hiddenHooked = setmetatable({}, {__mode = "k"})
+local pendingRemove = false
 local function HideObject(object)
 	if object == nil or hidden[object] ~= nil then return end
 	local isFrame = object:IsObjectType("Frame")
@@ -109,8 +111,8 @@ local function HideObject(object)
 			object:EnableMouse(false)
 		end
 
-		if not hidden[object]["hooked"] then
-			hidden[object]["hooked"] = true
+		if not hiddenHooked[object] then
+			hiddenHooked[object] = true
 			object:HookScript(
 				"OnShow",
 				function(sel)
@@ -124,19 +126,28 @@ local function HideObject(object)
 end
 
 local function ShowObjects()
+	local blocked = false
 	for object, entry in pairs(hidden) do
 		object:SetAlpha(entry["alpha"])
-		if object:IsObjectType("Frame") and CanChange(object) then
-			if entry["mouse"] ~= nil then object:EnableMouse(entry["mouse"]) end
-			if entry["shown"] then object:Show() end
+		if object:IsObjectType("Frame") then
+			if CanChange(object) then
+				if entry["mouse"] ~= nil then object:EnableMouse(entry["mouse"]) end
+				if entry["shown"] then object:Show() end
+				hidden[object] = nil
+			else
+				blocked = true
+			end
+		else
+			hidden[object] = nil
 		end
-
-		hidden[object] = nil
 	end
+
+	return blocked
 end
 
 local function Shrink(object, factor, keepWidth)
 	if object == nil or sizes[object] ~= nil then return end
+	if object:IsObjectType("Frame") and not CanChange(object) then return end
 	if object:GetNumPoints() >= 2 then return end
 	local width, height = object:GetWidth(), object:GetHeight()
 	if height == nil or height <= NAV_HEIGHT then return end
@@ -335,9 +346,10 @@ end
 function MapUtils:GetSimpleMapTopGap()
 	if not active or bar == nil then return 0 end
 	local mapTop, barTop = map:GetTop(), bar:GetTop()
-	if mapTop == nil or barTop == nil then return 0 end
+	local barScale, mapScale = bar:GetEffectiveScale(), map:GetEffectiveScale()
+	if mapTop == nil or barTop == nil or barScale == nil or mapScale == nil or MapUtils:AnySecret(mapTop, barTop, barScale, mapScale) or mapScale <= 0 then return 0 end
 
-	return max(0, mapTop - barTop * bar:GetEffectiveScale() / map:GetEffectiveScale())
+	return max(0, mapTop - barTop * barScale / mapScale)
 end
 
 local function LayoutFullscreenScroll(scroll, fullscreen)
@@ -453,7 +465,7 @@ local function Layout()
 		local parent = QuestScrollFrame:GetParent()
 		local top, bottom = -50, 0
 		local parentTop, parentBottom, barBottom, backBottom = parent:GetTop(), parent:GetBottom(), bar:GetBottom(), back:GetBottom()
-		if parentTop ~= nil and parentBottom ~= nil and barBottom ~= nil and backBottom ~= nil and not MapUtils:IsSecret(parentTop) and not MapUtils:IsSecret(barBottom) then
+		if parentTop ~= nil and parentBottom ~= nil and barBottom ~= nil and backBottom ~= nil and not MapUtils:AnySecret(parentTop, parentBottom, barBottom, backBottom) then
 			top = barBottom - GAP["questTop"] - parentTop
 			bottom = backBottom - GAP["bottom"] + 1 - parentBottom
 		end
@@ -465,12 +477,13 @@ local function Layout()
 			Save(details.ScrollFrame)
 			details:ClearAllPoints()
 			details:SetPoint("TOPRIGHT", details:GetParent(), "TOPRIGHT", 0, -47)
-			MapUtils:LayoutQuestDetails(46)
+			if MapUtils.LayoutQuestDetails ~= nil then MapUtils:LayoutQuestDetails(46) end
 		end
 	end
 end
 
 local function Apply()
+	pendingRemove = false
 	CreateBar()
 	active = true
 	for _, region in ipairs({map.BorderFrame:GetRegions()}) do
@@ -492,18 +505,26 @@ end
 
 local function Remove()
 	active = false
-	LayoutFullscreenScroll(map.ScrollContainer, false)
+	local blocked = false
+	if not CanChange(map.ScrollContainer) then
+		blocked = true
+	else
+		LayoutFullscreenScroll(map.ScrollContainer, false)
+	end
+
 	if bar ~= nil then
 		bar:Hide()
 		back:Hide()
 	end
 
-	ShowObjects()
+	if ShowObjects() then blocked = true end
 	RestoreSizes()
 	for frame, insets in pairs(hitInsets) do
 		if CanChange(frame) then
 			frame:SetHitRectInsets(unpack(insets))
 			hitInsets[frame] = nil
+		else
+			blocked = true
 		end
 	end
 	for frame in pairs(saved) do
@@ -512,9 +533,14 @@ local function Remove()
 
 	if MapUtils.MapMenuButton ~= nil then MapUtils.MapMenuButton:ClearAllPoints() end
 	for frame, entry in pairs(saved) do
-		if Restore(frame, entry) then saved[frame] = nil end
+		if Restore(frame, entry) then
+			saved[frame] = nil
+		else
+			blocked = true
+		end
 	end
 
+	pendingRemove = blocked
 	if MapUtils.LayoutQuestDetails ~= nil then MapUtils:LayoutQuestDetails(0) end
 
 	if MapUtils.LayoutMapMenuButton ~= nil then MapUtils:LayoutMapMenuButton() end
@@ -550,16 +576,19 @@ if MapUtils:IsSimpleMapFrameAvailable() then
 	end) end
 	local navChildren = map.NavBar:GetNumChildren()
 	map.NavBar:HookScript("OnUpdate", function(nav)
+		if not active then return end
 		local count = nav:GetNumChildren()
 		if count == navChildren then return end
 		navChildren = count
 		ShrinkNavBar()
 	end)
 	QuestMapFrame:HookScript("OnShow", function()
+		if not active then return end
 		Layout()
 		C_Timer.After(0, Layout)
 	end)
 	QuestMapFrame:HookScript("OnHide", function()
+		if not active then return end
 		Layout()
 		C_Timer.After(0, Layout)
 	end)
@@ -573,7 +602,9 @@ if MapUtils:IsSimpleMapFrameAvailable() then
 			if event == "PLAYER_LOGIN" then
 				MapUtils:RefreshSimpleMapFrame()
 			elseif event == "QUEST_LOG_UPDATE" then
-				UpdateQuestCount()
+				if active then UpdateQuestCount() end
+			elseif pendingRemove and not active then
+				Remove()
 			elseif active and map:IsShown() then
 				Layout()
 			end

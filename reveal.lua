@@ -18,7 +18,7 @@ local TINTS = {
 local flavor = MapUtils:GetFlavor()
 local revealData = {}
 local overlayCache = {}
-local states = {}
+local states = setmetatable({}, {__mode = "k"})
 
 function MapUtils:AddRevealData(dataFlavor, artID, data)
 	if dataFlavor ~= flavor then return end
@@ -178,6 +178,7 @@ end
 local function DrawOverlay(pin, state, overlay, layer, drawLayer, subLevel, tint)
 	local tileWidth = layer.tileWidth
 	local tileHeight = layer.tileHeight
+	if tileWidth == nil or tileHeight == nil or tileWidth <= 0 or tileHeight <= 0 then return end
 	local wide = math.ceil(overlay.width / tileWidth)
 	local tall = math.ceil(overlay.height / tileHeight)
 	for row = 1, tall do
@@ -247,7 +248,9 @@ end
 
 local function HookMap(map)
 	if map == nil or map.EnumeratePinsByTemplate == nil then return false end
+	local hookedAny = false
 	for pin in map:EnumeratePinsByTemplate(PIN_TEMPLATE) do
+		hookedAny = true
 		if states[pin] == nil then
 			GetState(pin)
 			hooksecurefunc(pin, "RefreshOverlays", MapUtils.Profile("reveal RefreshPin", RefreshPin))
@@ -256,7 +259,7 @@ local function HookMap(map)
 		end
 	end
 
-	return true
+	return hookedAny
 end
 
 function MapUtils:RefreshReveal()
@@ -265,6 +268,7 @@ function MapUtils:RefreshReveal()
 	end
 end
 
+local worldHooked, bfHooked = false, false
 local loader = CreateFrame("FRAME")
 MapUtils:RegisterEvent(loader, "PLAYER_LOGIN")
 MapUtils:RegisterEvent(loader, "ADDON_LOADED")
@@ -277,7 +281,13 @@ loader:SetScript(
 			return
 		end
 
-		HookMap(WorldMapFrame)
-		if HookMap(BattlefieldMapFrame) then self:UnregisterAllEvents() end
+		if not worldHooked then worldHooked = HookMap(WorldMapFrame) end
+		if not bfHooked then bfHooked = HookMap(BattlefieldMapFrame) end
+		if worldHooked and bfHooked then self:UnregisterAllEvents() end
 	end
 )
+if WorldMapFrame ~= nil and WorldMapFrame.HookScript ~= nil then
+	WorldMapFrame:HookScript("OnShow", function()
+		if not worldHooked and flavor ~= nil and MapUtils:HasRevealData() then worldHooked = HookMap(WorldMapFrame) end
+	end)
+end

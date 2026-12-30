@@ -247,7 +247,8 @@ function QI.ItemIDFromLink(link)
 end
 
 function QI.CleanObjectiveName(text)
-	local cleaned = string.gsub(text, "%s*[:ï¼š]%s*%d+%s*/%s*%d+%s*$", "")
+	local cleaned = string.gsub(text, "\239\188\154", ":")
+	cleaned = string.gsub(cleaned, "%s*:?%s*%d+%s*/%s*%d+%s*$", "")
 	cleaned = string.gsub(cleaned, "^%s*%d+%s*/%s*%d+%s*", "")
 	cleaned = string.gsub(cleaned, "%s*%(%s*%d+%s*/%s*%d+%s*%)%s*$", "")
 	cleaned = string.match(cleaned, "^%s*(.-)%s*$") or ""
@@ -297,11 +298,11 @@ function QI.IndexQuestObjectives(questID, logIndex)
 		local ok, objectives = pcall(C_QuestLog.GetQuestObjectives, questID)
 		if ok and type(objectives) == "table" then
 			for _, obj in ipairs(objectives) do
-				if type(obj) == "table" and obj.type == "item" and type(obj.text) == "string" and not QI.IsSecret(obj.text) then
+				if type(obj) == "table" and not QI.IsSecret(obj.type) and obj.type == "item" and type(obj.text) == "string" and not QI.IsSecret(obj.text) then
 					local fulfilled = type(obj.numFulfilled) == "number" and not QI.IsSecret(obj.numFulfilled) and obj.numFulfilled or nil
 					local required = type(obj.numRequired) == "number" and not QI.IsSecret(obj.numRequired) and obj.numRequired or nil
 					fulfilled, required = QI.ParseObjectiveCounts(obj.text, fulfilled, required)
-					QI.IndexObjective(questID, obj.text, fulfilled, required, obj.finished == true)
+					QI.IndexObjective(questID, obj.text, fulfilled, required, not QI.IsSecret(obj.finished) and obj.finished == true)
 				end
 			end
 
@@ -385,6 +386,7 @@ end
 
 function QI.GetPlayerSide()
 	local faction = UnitFactionGroup and UnitFactionGroup("player")
+	if QI.IsSecret(faction) then return 0 end
 	if faction == "Alliance" then return 1 end
 	if faction == "Horde" then return 2 end
 
@@ -476,19 +478,21 @@ function QI.GetBagQuestInfo(tooltip, itemID)
 		bagItemID = GetContainerItemID(bag, slot)
 	end
 
-	if bagItemID ~= itemID then return false, nil end
+	if QI.IsSecret(bagItemID) or bagItemID ~= itemID then return false, nil end
 	if C_Container and C_Container.GetContainerItemQuestInfo then
 		local info = C_Container.GetContainerItemQuestInfo(bag, slot)
-		if type(info) == "table" then
-			local qid = type(info.questID) == "number" and info.questID > 0 and info.questID or nil
+		if type(info) == "table" and not QI.IsSecret(info) then
+			local qid = not QI.IsSecret(info.questID) and type(info.questID) == "number" and info.questID > 0 and info.questID or nil
+			local isQ = not QI.IsSecret(info.isQuestItem) and info.isQuestItem == true
 
-			return info.isQuestItem == true or qid ~= nil, qid
+			return isQ or qid ~= nil, qid
 		end
 	elseif GetContainerItemQuestInfo then
 		local isQuest, questID = GetContainerItemQuestInfo(bag, slot)
-		local qid = type(questID) == "number" and questID > 0 and questID or nil
+		local qid = not QI.IsSecret(questID) and type(questID) == "number" and questID > 0 and questID or nil
+		local isQ = not QI.IsSecret(isQuest) and (isQuest == true or isQuest == 1)
 
-		return isQuest == true or isQuest == 1 or qid ~= nil, qid
+		return isQ or qid ~= nil, qid
 	end
 
 	return false, nil

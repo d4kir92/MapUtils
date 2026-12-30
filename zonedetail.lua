@@ -1100,8 +1100,9 @@ function base.ApplyBlizzardWorldArtEdits()
 				base.ReplaceWorldArtTexture(texture, edits, useEdits, validOrig)
 			end
 		else
-			for i = 1, select("#", layer:GetRegions()) do
-				local region = select(i, layer:GetRegions())
+			local regions = {layer:GetRegions()}
+			for i = 1, #regions do
+				local region = regions[i]
 				if region ~= nil and region:GetObjectType() == "Texture" then base.ReplaceWorldArtTexture(region, edits, useEdits, validOrig) end
 			end
 		end
@@ -1116,6 +1117,7 @@ local function PreloadTexture(tex)
 		texture:SetPoint("TOPLEFT")
 		texture:SetTexture(tex, nil, nil, "TRILINEAR")
 		texture:SetAlpha(0.01)
+		tinsert(preload.textures, texture)
 	end
 end
 
@@ -1137,6 +1139,7 @@ function preload.Start(parent)
 	preload.frame:SetPoint("TOPLEFT")
 	preload.frame:EnableMouse(false)
 	preload.files = {}
+	preload.textures = {}
 	local queue = {WORLD}
 	for _, continentID in ipairs(CONTINENTS) do
 		if SPACE_OF[continentID] == continentID or MapUtils.WORLDARTEDITS ~= nil then tinsert(queue, continentID) end
@@ -1194,11 +1197,14 @@ function preload.Watch()
 		if elapsed < 0.25 then return end
 		elapsed = 0
 		local loaded = true
-		for i = 1, select("#", self:GetRegions()) do
-			local region = select(i, self:GetRegions())
-			if region.IsObjectLoaded and not region:IsObjectLoaded() then
-				loaded = false
-				break
+		local textures = preload.textures
+		if textures ~= nil then
+			for i = 1, #textures do
+				local region = textures[i]
+				if region ~= nil and region.IsObjectLoaded and not region:IsObjectLoaded() then
+					loaded = false
+					break
+				end
 			end
 		end
 
@@ -1610,7 +1616,7 @@ function base.cull.Run()
 	local vLeft, vRight, vBottom, vTop, originX, originY, viewKey
 	if active then
 		local left, bottom, width, height = scroll:GetRect()
-		if left == nil then
+		if left == nil or effective == nil or effective <= 0 then
 			active = false
 		else
 			local margin = math.max(cull.margin, math.max(width, height) * cull.marginShare)
@@ -1637,28 +1643,6 @@ function base.cull.Run()
 	end
 
 	local Apply = cull.Apply
-	local Set = cull.Set
-
-	if detailed then
-		for _, entry in pairs(base.continents) do
-			for _, texture in pairs(entry.pool) do
-				if texture.culled then Set(texture, false) end
-			end
-		end
-
-		for _, texture in pairs(base.world) do
-			if texture.culled then Set(texture, false) end
-		end
-
-		for _, texture in pairs(base.worldText) do
-			if texture.culled then Set(texture, false) end
-		end
-
-		for _, texture in pairs(base.extra) do
-			if texture.culled then Set(texture, false) end
-		end
-	end
-
 	local full = active and container.built == MODE_FULL
 	for index, list in ipairs(cull.lists) do
 		for _, art in pairs(list) do
@@ -2661,7 +2645,7 @@ function MinimapLayer.GetSources(continentID)
 			local source = extra[childInstance]
 			if source == nil then
 				source = {
-					["id"] = continentID * 1000 + childInstance,
+					["id"] = continentID * 100000 + childInstance,
 					["continentID"] = continentID,
 					["instance"] = childInstance,
 					["mapID"] = child.mapID,
@@ -3299,7 +3283,7 @@ function MinimapLayer.Update()
 	local viewNorm = MinimapLayer.GetViewNorm(scrollContainer)
 	local mixedMaxTiles = MinimapLayer.GetMaxTiles(scrollContainer)
 	MinimapLayer.UpdateExploration(host)
-	local changed = base.Changed(MinimapLayer.viewState, host, style, scale, x, y, viewNorm, mixedMaxTiles, cavesOn, buildingsOn, showUnexplored, fogTint[1], fogTint[2], fogTint[3], fogTint[4], fogTint[5] == true)
+	local changed = base.Changed(MinimapLayer.viewState, host, style, embeddedStyle or false, zoneStart, zoneEnd, cityStart, cityEnd, scale, x, y, scrollContainer:GetWidth() or 0, scrollContainer:GetHeight() or 0, viewNorm, mixedMaxTiles, cavesOn, buildingsOn, showUnexplored, fogTint[1], fogTint[2], fogTint[3], fogTint[4], fogTint[5] == true)
 	if not changed and MinimapLayer.signature ~= nil then return end
 	MinimapLayer.signature = true
 	local spaceWidth, spaceHeight = hostRight - hostLeft, hostBottom - hostTop
@@ -3476,8 +3460,9 @@ function MinimapLayer.Update()
 	if ready or MinimapLayer.waitSince and now - MinimapLayer.waitSince > MinimapLayer.swapTimeout then
 		MinimapLayer.waitSince = nil
 		if now < (base.cull.switchUntil or 0) then
-			MinimapLayer.signature = nil
+			MinimapLayer.releaseAfter = base.cull.switchUntil
 		else
+			MinimapLayer.releaseAfter = nil
 			for key in pairs(MinimapLayer.active) do
 				if not wanted[key] then MinimapLayer.Release(key) end
 			end
@@ -4086,8 +4071,14 @@ local function Install()
 		"OnUpdate",
 		MapUtils.Profile("zonedetail OnUpdate", function()
 			if MapUtils.EnforceSmoothZoomView ~= nil then MapUtils:EnforceSmoothZoomView() end
-			local viewChanged, recheckDue = base.ViewChanged()
-			if viewChanged or MinimapLayer.waitSince ~= nil then
+			local viewChanged = base.ViewChanged()
+			local releaseDue = MinimapLayer.releaseAfter ~= nil and GetTime() >= MinimapLayer.releaseAfter
+			if releaseDue then
+				MinimapLayer.releaseAfter = nil
+				MinimapLayer.signature = nil
+			end
+
+			if viewChanged or MinimapLayer.waitSince ~= nil or releaseDue then
 				base.fade.Update()
 				base.UpdateWorldShortcut()
 				MinimapLayer.Update()
@@ -4095,10 +4086,7 @@ local function Install()
 				if MapUtils.UpdateCityLabels ~= nil then MapUtils:UpdateCityLabels() end
 			end
 
-			if recheckDue or base.blizzardArtDirty then
-				if recheckDue then base.blizzardArtDirty = true end
-				SyncBlizzardArt()
-			end
+			if base.blizzardArtDirty then SyncBlizzardArt() end
 
 			local cull = base.cull
 			if viewChanged or cull.dirty or cull.pending or cull.version ~= cull.textureVersion then cull.RunProfiled() end
@@ -4126,7 +4114,13 @@ loader:SetScript(
 		if event == "MAP_EXPLORATION_UPDATED" then
 			if container then
 				container.built = nil
-				if WorldMapFrame:IsShown() then MapUtils:RefreshZoneDetail() end
+				if WorldMapFrame ~= nil and WorldMapFrame:IsShown() and not loader.explorePending then
+					loader.explorePending = true
+					C_Timer.After(0.15, function()
+						loader.explorePending = nil
+						if container and WorldMapFrame ~= nil and WorldMapFrame:IsShown() then MapUtils:RefreshZoneDetail() end
+					end)
+				end
 			end
 
 			return

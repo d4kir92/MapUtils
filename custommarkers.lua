@@ -83,7 +83,14 @@ end
 
 function CM.GetMapPos(marker, mapID)
 	if marker.mapID == mapID then return marker.x, marker.y end
-	if CM.IsWorldType(mapID) then return CM.ProjectUp(marker.mapID, mapID, marker.x, marker.y) end
+	if CM.IsWorldType(mapID) then
+		local px, py = CM.ProjectUp(marker.mapID, mapID, marker.x, marker.y)
+		if px ~= nil then return px, py end
+		if CM.IsWorldType(marker.mapID) then return CM.ProjectDown(mapID, marker.mapID, marker.x, marker.y) end
+
+		return nil
+	end
+
 	if CM.IsWorldType(marker.mapID) then return CM.ProjectDown(mapID, marker.mapID, marker.x, marker.y) end
 	if marker.continent == nil or marker.wx == nil or marker.wy == nil then return nil end
 	local rect = MapUtils.GetMapRect and MapUtils.GetMapRect(mapID)

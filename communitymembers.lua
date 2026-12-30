@@ -83,7 +83,7 @@ function Community.GetClassFile(classID)
 
 	if GetClassInfo ~= nil then
 		local _, classFile = GetClassInfo(classID)
-		if type(classFile) == "string" then return classFile end
+		if not Comm.IsSecret(classFile) and type(classFile) == "string" then return classFile end
 	end
 
 	return nil
@@ -219,8 +219,8 @@ function Community.GreetAll()
 	local friends = MapUtils.FriendMembers
 	for name in pairs(Community.online) do
 		if sent >= Community.maxGreet then break end
-		local coveredByGuild = guild ~= nil and guild.IsSharing() and IsInGuild() and guild.online[name] ~= nil
-		local coveredByFriends = friends ~= nil and friends.online[name] ~= nil
+		local coveredByGuild = guild ~= nil and guild.IsSharing() and IsInGuild() and guild.online[name] == true
+		local coveredByFriends = friends ~= nil and friends.IsActive() and friends.online[name] ~= nil
 		if not Community.greeted[name] and not coveredByGuild and not coveredByFriends then
 			Community.greeted[name] = true
 			Community.Queue(name, Community.tag .. "H")
@@ -254,7 +254,7 @@ function Community.Broadcast()
 	local friends = MapUtils.FriendMembers
 	local friendsShare = friends ~= nil and friends.IsSharing()
 	for name in pairs(Community.known) do
-		if Community.online[name] ~= nil and not (guildShares and guild.online[name] ~= nil) and not (friendsShare and friends.online[name] ~= nil) then
+		if Community.online[name] ~= nil and not (guildShares and guild.online[name] == true) and not (friendsShare and friends.online[name] ~= nil) then
 			Community.Queue(name, message)
 		end
 	end
@@ -262,9 +262,21 @@ function Community.Broadcast()
 	last.mapID, last.x, last.y, last.time = mapID, x, y, now
 end
 
+function Community.SendPositionTo(name)
+	if not Community.IsSharing() or name == nil or Community.online[name] == nil then return end
+	local guild = MapUtils:GetActiveGuildMap()
+	if guild ~= nil and guild.IsSharing() and IsInGuild() and guild.online[name] == true then return end
+	local friends = MapUtils.FriendMembers
+	if friends ~= nil and friends.IsSharing() and friends.online[name] ~= nil then return end
+	local mapID, x, y = MapUtils.GuildMembers.GetOwnPosition()
+	if mapID == nil then return end
+	local message = Community.BuildMessage(mapID, x, y)
+	if message ~= nil then Community.Queue(name, message) end
+end
+
 function Community.Store(name, mapID, x, y, class, level, taxi, faction)
 	if type(mapID) ~= "number" or mapID <= 0 or type(x) ~= "number" or type(y) ~= "number" then return end
-	if x < 0 or x > 1 or y < 0 or y > 1 or (x == 0 and y == 0) then return end
+	if not (x >= 0 and x <= 1 and y >= 0 and y <= 1) or (x == 0 and y == 0) then return end
 	local now = GetTime()
 	local member = Community.members[name]
 	if member == nil then
@@ -293,13 +305,13 @@ function Community.Receive(name, payload)
 	Community.known[name] = true
 	if payload == "H" then
 		Community.Queue(name, Community.tag .. "A")
-		Community.lastSent.time = nil
+		Community.SendPositionTo(name)
 
 		return
 	end
 
 	if payload == "A" then
-		Community.lastSent.time = nil
+		Community.SendPositionTo(name)
 
 		return
 	end
@@ -339,18 +351,7 @@ function MapUtils:RefreshCommunityMembers()
 	MapUtils:MarkGuildMapDirty()
 end
 
-function Community.OnEvent(_, event, ...)
-	if event == "CHAT_MSG_ADDON" then
-		local prefix, message, chatType, sender = ...
-		if Comm.IsSecret(prefix, message, chatType, sender) or chatType ~= "WHISPER" then return end
-		if type(message) ~= "string" or type(sender) ~= "string" or message == "" or #message > 255 then return end
-		local name = Community.GetName(sender)
-		if name == nil or Comm.IsSelf(name) then return end
-		if prefix == Comm.prefix and message:sub(1, 1) == Community.tag then Community.Receive(name, message:sub(2)) end
-
-		return
-	end
-
+function Community.OnEvent(_, event)
 	if event == "PLAYER_LOGIN" then
 		MapUtils:RefreshCommunityMembers()
 		Community.QueueScan()
@@ -361,8 +362,14 @@ function Community.OnEvent(_, event, ...)
 	Community.QueueScan()
 end
 
+Comm.Register(Community.tag, function(payload, sender, chatType)
+	if chatType ~= "WHISPER" or type(payload) ~= "string" or #payload > 254 then return end
+	local name = Community.GetName(sender)
+	if name ~= nil and not Comm.IsSelfSender(name) then Community.Receive(name, payload) end
+end)
+
 Community.frame = CreateFrame("Frame")
-for _, event in ipairs({"PLAYER_LOGIN", "CLUB_ADDED", "CLUB_REMOVED", "CLUB_UPDATED", "CLUB_MEMBER_ADDED", "CLUB_MEMBER_REMOVED", "CLUB_MEMBER_UPDATED", "CLUB_MEMBER_PRESENCE_UPDATED", "CLUB_MEMBERS_UPDATED", "CHAT_MSG_ADDON"}) do
+for _, event in ipairs({"PLAYER_LOGIN", "CLUB_ADDED", "CLUB_REMOVED", "CLUB_UPDATED", "CLUB_MEMBER_ADDED", "CLUB_MEMBER_REMOVED", "CLUB_MEMBER_UPDATED", "CLUB_MEMBER_PRESENCE_UPDATED", "CLUB_MEMBERS_UPDATED"}) do
 	pcall(Community.frame.RegisterEvent, Community.frame, event)
 end
 

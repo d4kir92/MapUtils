@@ -1228,7 +1228,8 @@ function CommDebug:BuildReport()
 	local now = GetTime()
 	local elapsed = max(1, now - (Comm.statsStarted or now))
 	local ownVer = MapUtils.GetAddonVersion and MapUtils:GetAddonVersion() or "?"
-	local guildName = GetGuildInfo and GetGuildInfo("player") or "-"
+	local guildName = GetGuildInfo and GetGuildInfo("player") or nil
+	if Comm.IsSecret(guildName) or type(guildName) ~= "string" or guildName == "" then guildName = "-" end
 	local wowVer = GetBuildInfo and select(1, GetBuildInfo()) or "?"
 	local isForever = MapUtils.IsForever and MapUtils:IsForever() and "Forever" or "Standard"
 	local t = Comm.traffic
@@ -2819,6 +2820,7 @@ function CommDebug:Update()
 		totals.sent = totals.sent + sent
 		totals.received = totals.received + received
 		totals.dupes = totals.dupes + dupes
+		if peak > totals.peak then totals.peak = peak end
 		totals.bytes = totals.bytes + bytes
 		totals.empty = totals.empty + empty
 

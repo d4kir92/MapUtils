@@ -93,7 +93,10 @@ local function ApplyRowIcon(tex, spec)
 		spec = spec.fallback or spec.file
 	end
 
-	if type(spec) == "string" and spec ~= "" then
+	if type(spec) == "number" then
+		tex:SetTexture(spec)
+		tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	elseif type(spec) == "string" and spec ~= "" then
 		tex:SetTexture(spec)
 		if string.find(string.lower(spec), "interface\\icons\\", 1, true) ~= nil then
 			tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -123,7 +126,7 @@ local function GetZoneName(mapID)
 	local name = ""
 	if C_Map ~= nil and C_Map.GetMapInfo ~= nil then
 		local info = C_Map.GetMapInfo(mapID)
-		if type(info) == "table" and type(info.name) == "string" then name = info.name end
+		if type(info) == "table" and type(info.name) == "string" and not MapUtils:IsSecret(info.name) then name = info.name end
 	end
 
 	Search.zoneNames[mapID] = name
@@ -141,22 +144,26 @@ local function GetIndexKey()
 	local fac = GetPlayerFactionCode() or "N"
 	local loc = GetLocale ~= nil and GetLocale() or "enUS"
 	local evSig = MapUtils.GetNpcServiceEventsSignature ~= nil and MapUtils:GetNpcServiceEventsSignature() or ""
+	local qGen = Search.questGen or 0
 
-	return fac .. ":" .. loc .. ":" .. evSig
+	return fac .. ":" .. loc .. ":" .. evSig .. ":" .. tostring(qGen)
 end
 
-local function AddItem(list, cat, name, sub, mapID, x, y, icon, extraHay, priority, displayName)
-	if type(name) ~= "string" or name == "" or mapID == nil then return end
+local function AddItem(list, cat, name, sub, mapID, x, y, icon, extraHay, priority, displayName, questID, questLevel, questData)
+	if type(name) ~= "string" or name == "" or MapUtils:IsSecret(name) or mapID == nil then return end
 	local zoneName = GetZoneName(mapID)
 	local nameLow = string.lower(name)
 	local hay = nameLow
-	if sub ~= nil and sub ~= "" then hay = hay .. " " .. string.lower(sub) end
-	if extraHay ~= nil and extraHay ~= "" then hay = hay .. " " .. string.lower(extraHay) end
+	if sub ~= nil and sub ~= "" and not MapUtils:IsSecret(sub) then hay = hay .. " " .. string.lower(sub) end
+	if extraHay ~= nil and extraHay ~= "" and not MapUtils:IsSecret(extraHay) then hay = hay .. " " .. string.lower(extraHay) end
 	if zoneName ~= "" then hay = hay .. " " .. string.lower(zoneName) end
 	tinsert(list, {
 		cat = cat,
 		name = name,
 		displayName = displayName,
+		questID = questID,
+		questLevel = questLevel,
+		questData = questData,
 		nameLow = nameLow,
 		sub = sub,
 		mapID = mapID,
@@ -250,12 +257,17 @@ local function StageTownsAndDistricts(st)
 	end
 
 	local cl = MapUtils.CityLabels
-	if type(cl) == "table" and type(cl.data) == "table" then
-		for mapID, entries in pairs(cl.data) do
-			for _, d in ipairs(entries) do
-				local name = (d.areaID ~= nil and C_Map ~= nil and C_Map.GetAreaInfo ~= nil and C_Map.GetAreaInfo(d.areaID)) or d.name
-				if type(name) == "string" and name ~= "" then
-					AddItem(st.items, "place", name, MapUtils:Trans("LID_SEARCH_DISTRICT"), mapID, d.x, d.y, "Interface\\Icons\\INV_Misc_Map_01", d.name, 2)
+	if type(cl) == "table" and type(cl.defaults) == "table" then
+		for mapID, rawEntries in pairs(cl.defaults) do
+			local entries = cl.GetEntries ~= nil and cl.GetEntries(mapID) or rawEntries
+			if type(entries) == "table" then
+				for _, d in ipairs(entries) do
+					local areaName = d.areaID ~= nil and C_Map ~= nil and C_Map.GetAreaInfo ~= nil and C_Map.GetAreaInfo(d.areaID) or nil
+					if MapUtils:IsSecret(areaName) then areaName = nil end
+					local name = (type(areaName) == "string" and areaName ~= "" and areaName) or d.name
+					if type(name) == "string" and name ~= "" and not MapUtils:IsSecret(name) then
+						AddItem(st.items, "place", name, MapUtils:Trans("LID_SEARCH_DISTRICT"), mapID, d.x, d.y, "Interface\\Icons\\INV_Misc_Map_01", d.name, 2)
+					end
 				end
 			end
 		end
@@ -271,9 +283,9 @@ local function StageDungeons(st)
 		for _, entry in ipairs(list) do
 			local rawName = entry.name
 			if type(rawName) == "string" and rawName ~= "" then
-				local locName = MapUtils.GetLocalizedName ~= nil and MapUtils:GetLocalizedName(rawName) or rawName
-				local isRaid = entry.raid == true
-				local tag = isRaid and MapUtils:Trans("LID_QUESTRAID") or MapUtils:Trans("LID_QUESTDUNGEON")
+				local locName = rawName
+				local isRaid = entry.entrance == "raid"
+				local tag = isRaid and MapUtils:Trans("LID_QUESTTAGRAID") or MapUtils:Trans("LID_QUESTTAGDUNGEON")
 				local sub = tag
 				if entry.minLevel ~= nil and entry.maxLevel ~= nil then
 					sub = format("%s (%d-%d)", tag, entry.minLevel, entry.maxLevel)
@@ -357,17 +369,19 @@ local function IndexQuestGiver(st, mapID, giver, playerSide, isCompleted, getTit
 		if type(q) == "table" then
 			local qSide = q[4]
 			local sideOk = qSide == nil or playerSide == nil or qSide == playerSide
+			local ignored = MapUtils.IsQuestIgnored ~= nil and MapUtils:IsQuestIgnored(qid)
 			local done = isCompleted ~= nil and (isCompleted(qid) == true or (q[27] ~= nil and isCompleted(q[27]) == true))
-			if sideOk and not done then
+			if sideOk and not ignored and not done then
 				st.qSeen[qid] = true
-				local title = (getTitle ~= nil and getTitle(qid)) or q[3]
-				if type(title) == "string" and title ~= "" then
+				local liveTitle = getTitle ~= nil and getTitle(qid) or nil
+				if MapUtils:IsSecret(liveTitle) or type(liveTitle) ~= "string" or liveTitle == "" then liveTitle = nil end
+				local title = liveTitle or q[3]
+				if type(title) == "string" and title ~= "" and not MapUtils:IsSecret(title) then
 					local lvl = tonumber(q[1])
-					local resolvedLvl = lvl ~= nil and lvl > 0 and lvl or (MapUtils.GetQuestLevel ~= nil and MapUtils:GetQuestLevel(qid) or nil)
-					local label = resolvedLvl ~= nil and resolvedLvl > 0 and format("[%d] %s", resolvedLvl, title) or title
-					local displayName = MapUtils.FormatQuestTitle ~= nil and MapUtils:FormatQuestTitle(qid, title, resolvedLvl, q, false) or nil
+					local resolvedLvl = lvl ~= nil and lvl > 0 and lvl or nil
 					local sub = giverName ~= "" and giverName or MapUtils:Trans("LID_SEARCH_QUESTS")
-					AddItem(st.items, "quest", label, sub, mapID, x, y, "Interface\\GossipFrame\\AvailableQuestIcon", tostring(qid) .. " " .. title, 4, displayName)
+					local extra = tostring(qid) .. (resolvedLvl ~= nil and (" " .. tostring(resolvedLvl)) or "")
+					AddItem(st.items, "quest", title, sub, mapID, x, y, "Interface\\GossipFrame\\AvailableQuestIcon", extra, 4, nil, qid, resolvedLvl, q)
 				end
 			end
 		end
@@ -424,17 +438,17 @@ local STAGES = {
 
 local RunSearch
 
-local function StepIndex()
-	local st = Search.indexState
-	if st == nil or not Search.indexing then return end
+local function StepIndex(st)
+	st = st or Search.indexState
+	if st == nil or Search.indexState ~= st or not Search.indexing then return end
 	local deadline = debugprofilestop ~= nil and (debugprofilestop() + INDEX_BUDGET_MS) or 0
 	while st.stage <= #STAGES do
 		local done = STAGES[st.stage](st, deadline)
 		if not done then
 			if C_Timer ~= nil and C_Timer.After ~= nil then
-				C_Timer.After(0, StepIndex)
+				C_Timer.After(0, function() StepIndex(st) end)
 			else
-				StepIndex()
+				StepIndex(st)
 			end
 
 			return
@@ -443,9 +457,9 @@ local function StepIndex()
 		st.stage = st.stage + 1
 		if st.stage <= #STAGES and debugprofilestop ~= nil and debugprofilestop() >= deadline then
 			if C_Timer ~= nil and C_Timer.After ~= nil then
-				C_Timer.After(0, StepIndex)
+				C_Timer.After(0, function() StepIndex(st) end)
 			else
-				StepIndex()
+				StepIndex(st)
 			end
 
 			return
@@ -465,14 +479,15 @@ function Search.EnsureIndex()
 	if Search.indexing and Search.indexState ~= nil and Search.indexState.key == key then return false end
 	Search.index = nil
 	Search.indexing = true
-	Search.indexState = {
+	local st = {
 		key = key,
 		faction = GetPlayerFactionCode(),
 		stage = 1,
 		items = {},
 	}
+	Search.indexState = st
 
-	StepIndex()
+	StepIndex(st)
 
 	return Search.index ~= nil
 end
@@ -513,29 +528,28 @@ end
 local function CollectCustomMarkers(results, terms, fullQuery, curMapID)
 	if Search.activeFilter ~= "all" and Search.activeFilter ~= "place" then return end
 	if type(MAUTTAB) ~= "table" or type(MAUTTAB.CUSTOMMARKERS) ~= "table" then return end
-	for mapID, list in pairs(MAUTTAB.CUSTOMMARKERS) do
-		if type(list) == "table" then
-			for _, m in ipairs(list) do
-				local name = type(m.name) == "string" and m.name ~= "" and m.name or MapUtils:Trans("LID_CUSTOMMARKERS")
-				local zoneName = GetZoneName(mapID)
-				local item = {
-					cat = "place",
-					name = name,
-					nameLow = string.lower(name),
-					sub = MapUtils:Trans("LID_CUSTOMMARKERS"),
-					mapID = mapID,
-					zoneName = zoneName,
-					x = m.x,
-					y = m.y,
-					icon = m.icon or "Interface\\Icons\\INV_Misc_Map_01",
-					hay = string.lower(name .. " " .. zoneName),
-					priority = 1,
-				}
-				local score = ScoreItem(item, terms, fullQuery, curMapID)
-				if score ~= nil then
-					item._score = score
-					tinsert(results, item)
-				end
+	for _, m in ipairs(MAUTTAB.CUSTOMMARKERS) do
+		if type(m) == "table" and m.mapID ~= nil then
+			local mapID = m.mapID
+			local name = type(m.name) == "string" and m.name ~= "" and m.name or MapUtils:Trans("LID_CUSTOMMARKERS")
+			local zoneName = GetZoneName(mapID)
+			local item = {
+				cat = "place",
+				name = name,
+				nameLow = string.lower(name),
+				sub = MapUtils:Trans("LID_CUSTOMMARKERS"),
+				mapID = mapID,
+				zoneName = zoneName,
+				x = m.x,
+				y = m.y,
+				icon = m.icon or "Interface\\Icons\\INV_Misc_Map_01",
+				hay = string.lower(name .. " " .. zoneName),
+				priority = 1,
+			}
+			local score = ScoreItem(item, terms, fullQuery, curMapID)
+			if score ~= nil then
+				item._score = score
+				tinsert(results, item)
 			end
 		end
 	end
@@ -577,7 +591,13 @@ local function RenderResults()
 			row.item = item
 			row.idx = idx
 			ApplyRowIcon(row.icon, item.icon)
-			row.title:SetText(item.displayName or item.name)
+			local titleText = item.displayName or item.name
+			if item.cat == "quest" and item.questID ~= nil and MapUtils.FormatQuestTitle ~= nil then
+				local lvl = item.questLevel or (MapUtils.GetQuestLevel ~= nil and MapUtils:GetQuestLevel(item.questID) or nil)
+				titleText = MapUtils:FormatQuestTitle(item.questID, item.name, lvl, item.questData, false) .. MapUtils:FormatQuestGroupSuffix(item.questID, item.questData, false)
+			end
+
+			row.title:SetText(titleText)
 			local zoneLabel = item.zoneName ~= "" and item.zoneName ~= item.name and item.zoneName or (item.sub or "")
 			row.zone:SetText(zoneLabel)
 			row.selBg:SetShown(idx == Search.selectedIdx)
@@ -670,10 +690,13 @@ local function PositionDropdown()
 	local bar = Search.bar
 	if dd == nil or bar == nil then return end
 	dd:ClearAllPoints()
-	local bottom = bar:GetBottom() or 400
+	local uiScale = UIParent ~= nil and UIParent.GetEffectiveScale ~= nil and UIParent:GetEffectiveScale() or 1
+	local bScale = bar.GetEffectiveScale ~= nil and bar:GetEffectiveScale() or uiScale
+	local mScale = map ~= nil and map.GetEffectiveScale ~= nil and map:GetEffectiveScale() or uiScale
+	local bottom = (bar:GetBottom() or 400) * bScale / uiScale
 	local up = bottom < 260
-	local mapRight = (map.GetRight ~= nil and map:GetRight()) or (UIParent ~= nil and UIParent.GetWidth ~= nil and UIParent:GetWidth()) or 1000
-	local barLeft = (bar.GetLeft ~= nil and bar:GetLeft()) or 0
+	local mapRight = (map.GetRight ~= nil and map:GetRight() ~= nil and (map:GetRight() * mScale / uiScale)) or (UIParent ~= nil and UIParent.GetWidth ~= nil and UIParent:GetWidth()) or 1000
+	local barLeft = (bar.GetLeft ~= nil and bar:GetLeft() ~= nil and (bar:GetLeft() * bScale / uiScale)) or 0
 	local alignRight = (barLeft + DROP_WIDTH) > (mapRight - 8)
 	if up and alignRight then
 		dd:SetPoint("BOTTOMRIGHT", bar, "TOPRIGHT", 0, 3)
@@ -848,6 +871,7 @@ local function CreateDropdown()
 			Search.activeFilter = def.id
 			UpdateFilterVisuals()
 			RunSearch()
+			if Search.editbox ~= nil and Search.editbox.SetFocus ~= nil then Search.editbox:SetFocus() end
 		end)
 		Search.filterBtns[i] = chip
 	end
@@ -900,7 +924,13 @@ local function CreateDropdown()
 			end
 
 			GameTooltip:SetOwner(sel, "ANCHOR_RIGHT")
-			GameTooltip:SetText(it.name or "", 1, 1, 1)
+			local tipTitle = it.name or ""
+			if it.cat == "quest" and it.questID ~= nil and MapUtils.FormatQuestTitle ~= nil then
+				local lvl = it.questLevel or (MapUtils.GetQuestLevel ~= nil and MapUtils:GetQuestLevel(it.questID) or nil)
+				tipTitle = MapUtils:FormatQuestTitle(it.questID, it.name, lvl, it.questData, false) .. MapUtils:FormatQuestGroupSuffix(it.questID, it.questData, false)
+			end
+
+			GameTooltip:SetText(tipTitle, 1, 1, 1)
 			if it.sub ~= nil and it.sub ~= "" then GameTooltip:AddLine(it.sub, 1, 0.82, 0, true) end
 			if it.zoneName ~= nil and it.zoneName ~= "" then
 				if it.x ~= nil and it.y ~= nil then
@@ -919,6 +949,7 @@ local function CreateDropdown()
 			GameTooltip:Show()
 		end)
 		row:SetScript("OnLeave", function(sel) if GameTooltip:GetOwner() == sel then GameTooltip:Hide() end end)
+		row:SetScript("OnHide", function(sel) if GameTooltip:GetOwner() == sel then GameTooltip:Hide() end end)
 		row:Hide()
 		Search.rowPool[i] = row
 	end
@@ -1105,6 +1136,11 @@ function Search.Create()
 	Search.Layout()
 end
 
+function MapUtils:InvalidateMapSearchQuests()
+	Search.questGen = (Search.questGen or 0) + 1
+	Search.InvalidateIndex()
+end
+
 function MapUtils:RefreshMapSearch()
 	if not Search.ready then Search.Create() end
 	if Search.editbox ~= nil and Search.editbox.hint ~= nil then Search.editbox.hint:SetText(MapUtils:Trans("LID_SEARCH_PLACEHOLDER")) end
@@ -1117,6 +1153,10 @@ function MapUtils:RefreshMapSearch()
 end
 
 local loader = CreateFrame("Frame")
+loader:RegisterEvent("QUEST_TURNED_IN")
+loader:HookScript("OnEvent", function(_, event)
+	if event == "QUEST_TURNED_IN" then MapUtils:InvalidateMapSearchQuests() end
+end)
 MapUtils:RegisterEvent(loader, "PLAYER_LOGIN")
 loader:SetScript("OnEvent", function() Search.Create() end)
 MapUtils.ProfileTable("MapSearch", Search)

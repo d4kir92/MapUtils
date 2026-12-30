@@ -40,7 +40,6 @@ ignore:
   - data/wrath/npcservices.lua
   - data/wrath/questgivers.lua
   - data/wrath/towns.lua
-  - instancepins.lua
   - media/246.blp
   - media/256.blp
   - media/257.blp

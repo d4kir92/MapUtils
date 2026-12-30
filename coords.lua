@@ -97,7 +97,7 @@ local function LayoutWidget()
 end
 
 local function ShowCoords(key, x, y, px, py, width, height, offsetY)
-	local valid = x ~= nil and y ~= nil and px ~= nil and py ~= nil and x >= 0 and x <= 1 and y >= 0 and y <= 1
+	local valid = x ~= nil and y ~= nil and px ~= nil and py ~= nil and not MapUtils:AnySecret(x, y, px, py) and x >= 0 and x <= 1 and y >= 0 and y <= 1
 	if state.widget then
 		updater[key]:Hide()
 		local text = format("|cffffd100%s|r %s", MapUtils:Trans(key == "player" and "LID_COORDSPLAYER" or "LID_COORDSCURSOR"), valid and FormatCoords(x, y) or "-")
@@ -133,14 +133,24 @@ local function IsLinearMap(mapID)
 end
 
 local function GetPlayerPos(mapID)
-	if mapID == nil then return nil end
+	if mapID == nil or MapUtils:IsSecret(mapID) then return nil end
 	local wy, wx = UnitPosition("player")
+	if MapUtils:AnySecret(wx, wy) then return nil end
+	local now = GetTime()
+	if wx == nil then
+		if mapID == playerPos.mapID and playerPos.wx == nil and now - (playerPos.fallbackTime or 0) < 0.1 then return playerPos.x, playerPos.y end
+		playerPos.fallbackTime = now
+	end
+
 	if wx == nil or wx ~= playerPos.wx or wy ~= playerPos.wy or mapID ~= playerPos.mapID then
 		playerPos.x, playerPos.y = nil, nil
 		if MapUtils.GetPlayerMapPos ~= nil and IsLinearMap(mapID) then playerPos.x, playerPos.y = MapUtils.GetPlayerMapPos(mapID) end
 		if playerPos.x == nil then
 			local pos = C_Map.GetPlayerMapPosition(mapID, "player")
-			if pos ~= nil then playerPos.x, playerPos.y = pos:GetXY() end
+			if pos ~= nil then
+				local px, py = pos:GetXY()
+				if not MapUtils:AnySecret(px, py) then playerPos.x, playerPos.y = px, py end
+			end
 		end
 		playerPos.wx, playerPos.wy, playerPos.mapID = wx, wy, mapID
 	end
@@ -212,6 +222,12 @@ local function RefreshPlayer(child, mapID, width, height, scrollScale, childScal
 	end
 
 	local wy, wx = UnitPosition("player")
+	if MapUtils:AnySecret(wx, wy) then
+		ShowCoords("player")
+
+		return
+	end
+
 	if not viewChanged and wx ~= nil and wx == last.wx and wy == last.wy then return end
 	last.wx, last.wy = wx, wy
 	local x, y = GetPlayerPos(mapID)
@@ -269,6 +285,8 @@ function MapUtils:RefreshCoords()
 	RefreshPlayer(child, mapID, width, height, scrollScale, childScale, scrollLeft, scrollTop, viewChanged)
 	if viewChanged then RefreshWidget() end
 end
+
+local events = nil
 
 local function InitCoords()
 	if updater ~= nil or WorldMapFrame == nil or WorldMapFrame.ScrollContainer == nil then return end
@@ -328,13 +346,14 @@ local function InitCoords()
 	updater.elapsed = 0
 	updater:SetScript("OnUpdate", MapUtils.Profile("coords OnUpdate", function(_, elapsed)
 		updater.elapsed = updater.elapsed + (elapsed or 0)
-		if state.widget and updater.elapsed < 0.05 then return end
+		if updater.elapsed < (state.widget and 0.05 or 0.025) then return end
 		updater.elapsed = 0
 		MapUtils:RefreshCoords()
 	end))
+	if events ~= nil then events:UnregisterAllEvents() end
 end
 
-local events = CreateFrame("Frame")
+events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", InitCoords)

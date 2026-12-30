@@ -44,6 +44,7 @@ end
 local missingMaps = {}
 hooksecurefunc(WorldMapFrame, "Show", function()
 	local mapID = C_Map.GetBestMapForUnit("player")
+	if MapUtils:IsSecret(mapID) then mapID = nil end
 	local _, _, _, _, _, _, _, instanceMapID = GetInstanceInfo()
 	if issecretvalue and issecretvalue(instanceMapID) then instanceMapID = nil end
 	if not mapID and instanceMapID and instanceToMap[instanceMapID] then mapID = instanceToMap[instanceMapID] end
@@ -67,7 +68,8 @@ hooksecurefunc(WorldMapFrame, "Show", function()
 
 	if not MapUtils.nativeInstanceMaps then return end
 	if not IsArtEnabled(mapID) then return end
-	if WorldMapFrame:GetMapID() ~= mapID then MapUtils:SetWorldMapID(mapID) end
+	local currentMapID = WorldMapFrame:GetMapID()
+	if not MapUtils:IsSecret(currentMapID) and currentMapID ~= mapID then MapUtils:SetWorldMapID(mapID) end
 end)
 
 local oldGetMapArtLayers = C_Map.GetMapArtLayers

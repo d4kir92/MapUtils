@@ -10,6 +10,7 @@ local Comm = {
 	joinDelay = 12,
 	retry = 5,
 	maxWait = 120,
+	OWN_CHANNEL = "__OWN_CHANNEL__",
 	joined = false,
 	EMPTYWINDOW = 2,
 	muted = {},
@@ -626,8 +627,12 @@ end
 function Comm.GetTargets(dist, target)
 	local targets = {}
 	if dist == "ALL" or dist == "CHANNEL" then
-		local number = target or Comm.GetChannelNumber()
-		if number ~= nil and Comm.IsEnabled() then tinsert(targets, {"CHANNEL", tostring(number)}) end
+		local ownNumber = Comm.GetChannelNumber()
+		local number = target or ownNumber
+		if number ~= nil and Comm.IsEnabled() then
+			local queuedTarget = (target == nil or target == ownNumber) and Comm.OWN_CHANNEL or tostring(number)
+			tinsert(targets, {"CHANNEL", queuedTarget})
+		end
 	end
 
 	if (dist == "ALL" or dist == "GUILD") and IsInGuild() then tinsert(targets, {"GUILD"}) end
@@ -644,6 +649,7 @@ end
 function Comm.RawSend(prefix, message, chatType, target)
 	if Comm.IsMuted(Comm.GetCategory(prefix, message, chatType)) then return false end
 	if C_ChatInfo == nil or C_ChatInfo.SendAddonMessage == nil then return false end
+	if C_ChatInfo.InChatMessagingLockdown ~= nil and C_ChatInfo.InChatMessagingLockdown() then return false end
 	local ok, result = pcall(C_ChatInfo.SendAddonMessage, prefix, message, chatType, target)
 
 	return ok and (result == nil or result == true or result == 0)
@@ -658,9 +664,36 @@ function Comm.Pump()
 	end
 
 	if GetTime() < Comm.nextSend then return end
-	local item = tremove(Comm.queue, 1)
-	Comm.nextSend = GetTime() + Comm.gap
-	Comm.RawSend(item[1], item[2], item[3], item[4])
+	if C_ChatInfo ~= nil and C_ChatInfo.InChatMessagingLockdown ~= nil and C_ChatInfo.InChatMessagingLockdown() then return end
+	while #Comm.queue > 0 do
+		local item = tremove(Comm.queue, 1)
+		local chatType, target = item[3], item[4]
+		local valid = true
+		if chatType == "CHANNEL" and target == Comm.OWN_CHANNEL then
+			local number = Comm.IsEnabled() and Comm.GetChannelNumber() or nil
+			if number ~= nil then
+				target = tostring(number)
+			else
+				valid = false
+			end
+		elseif chatType == "GUILD" then
+			valid = IsInGuild()
+		elseif chatType == "PARTY" or chatType == "RAID" or chatType == "INSTANCE_CHAT" then
+			valid = Comm.GetGroupType() == chatType
+		end
+
+		if valid then
+			Comm.nextSend = GetTime() + Comm.gap
+			Comm.RawSend(item[1], item[2], chatType, target)
+
+			return
+		end
+	end
+
+	if #Comm.queue == 0 and Comm.ticker ~= nil then
+		Comm.ticker:Cancel()
+		Comm.ticker = nil
+	end
 end
 
 function Comm.Enqueue(prefix, message, chatType, target)
@@ -720,7 +753,7 @@ function Comm.OnEvent(_, event, ...)
 
 	local prefix, message, chatType, sender = ...
 	if Comm.IsSecret(prefix, message, chatType, sender) or prefix ~= Comm.prefix then return end
-	if type(message) ~= "string" or type(sender) ~= "string" or message == "" or Comm.IsSelf(sender) then return end
+	if type(message) ~= "string" or type(sender) ~= "string" or message == "" or Comm.IsSelfSender(sender) then return end
 	local handler = Comm.handlers[message:sub(1, 1)]
 	if handler ~= nil then pcall(handler, message:sub(2), sender, chatType) end
 end

@@ -52,7 +52,6 @@ ignore:
   - data/tbc/towns.lua
   - data/tbc/transports.lua
   - data/tbc/zonemasks.lua
-  - instancepins.lua
   - legacyprogress.lua
   - librarybooks.lua
   - media/2959.blp

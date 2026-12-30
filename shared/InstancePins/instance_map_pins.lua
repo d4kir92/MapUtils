@@ -52,6 +52,8 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.391, 0.716, 257016}, -- Katerina the Cleaner
         {"boss", 0.662, 0.715, 255702}, -- Blazeroar
         {"level", 0.248, 0.502, 900003, true},
+        {"queststart", 0.660, 0.600, 96335},
+        {"questend", 0.660, 0.600, 96335},
         {"queststart", 0.675, 0.600, 96337},
     },
     [900003] = {
@@ -63,7 +65,6 @@ Addon.INSTANCEMAPPINS = {
         {"marker", 0.670, 0.300, "Interface\\Icons\\INV_Misc_Key_03", hint = "Key for basement", tip = "Overseer's Keyring"},
         {"queststart", 0.050, 0.300, 95263},
         {"queststart", 0.125, 0.300, 95454},
-        {"queststart", 0.200, 0.300, 96335},
         {"queststart", 0.350, 0.300, 96369},
     },
     [900004] = {
@@ -91,7 +92,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.448, 0.363, 247209}, -- Elder Shaman Bloodmane
         {"level", 0.850, 0.302, 900004003, true},
         {"level", 0.556, 0.896, 900004005},
-        {"item", 0.500, 0.410, 249693},
+        {"item", 0.501, 0.410, 249693},
     },
     [900004005] = {
         {"boss", 0.559, 0.348, 247207}, -- Blackmaw Behemoth
@@ -194,14 +195,16 @@ Addon.INSTANCEMAPPINS = {
         {"item", 0.566, 0.596, 275521}, -- Crest of Lordaeron
         {"item", 0.591, 0.680, 280438}, -- Abominable Head
         {"item", 0.664, 0.495, 275521}, -- Crest of Lordaeron
+        {"queststart", 0.612, 0.272, 95250},
+        {"questend", 0.612, 0.272, 95250},
     },
     [2998] = { -- Excavation Site: Wetlands
         {"entrance", 0.889, 0.258},
         {"boss", 0.550, 0.360, 260322}, -- Saltspine
         {"boss", 0.325, 0.700, 260326}, -- Relic Guardian
         {"boss", 0.285, 0.450, 260325, ["path"] = {{0.285, 0.450}, {0.315, 0.530}, {0.335, 0.490}, {0.365, 0.480}, {0.415, 0.490}}}, -- Shadetooth
-        {"npc", 0.050, 0.300, 262465},
-        {"npc", 0.125, 0.300, 262681},
+        {"npc", 0.075, 0.497, 262465},
+        {"npc", 0.304, 0.675, 262681},
     },
     [2959] = { -- City of Dalaran
         {"level", 0.616, 0.542, 2959002},
@@ -414,7 +417,6 @@ Addon.INSTANCEMAPPINS = {
         {"objective", 0.410, 0.350, "Interface\\Icons\\INV_Misc_Herb_01", quest = {7029, 7041}}, -- Vyletongue Corruption
         {"objective", 0.490, 0.233, "Interface\\Icons\\INV_Misc_Herb_01", quest = {7029, 7041}}, -- Vyletongue Corruption
         {"objective", 0.543, 0.200, "Interface\\Icons\\INV_Misc_Herb_01", quest = {7029, 7041}}, -- Vyletongue Corruption
-        {"npc", 0.050, 0.300, 13716},
     },
     [230] = { -- Uldaman - Hall of the Keepers
         {"entrance", 0.285, 0.692},
@@ -477,8 +479,9 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.448, 0.851, 5722},
         {"boss", 0.666, 0.874, 5709}, -- Shade of Eranikus
         {"boss", 0.240, 0.457, 8443},
-        {"queststart", 0.050, 0.300, 3374},
-        {"npc", 0.125, 0.300, 15362},
+        {"questend", 0.700, 0.874, 3373},
+        {"queststart", 0.700, 0.874, 3374},
+        {"npc", 0.666, 0.835, 15362},
     },
     [242] = { -- Blackrock Depths - Detention Block
         {"entrance", 0.333, 0.791},
@@ -495,6 +498,7 @@ Addon.INSTANCEMAPPINS = {
         {"npc", 0.499, 0.867, 9020},
         {"npc", 0.522, 0.816, 9021},
         {"npc", 0.533, 0.925, 9023},
+        {"npc", 0.495, 0.650, 15549},
     },
     [250] = {
         {"level", 0.562, 0.505, 251, true},
@@ -618,7 +622,8 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.413, 0.811, 13596}, -- Rotgrip
         {"boss", 0.242, 0.784, 12201},
         {"item", 0.520, 0.830, 258296}, -- Vial of Earth Song Water
-        {"npc", 0.050, 0.300, 12238},
+        {"npc", 0.255, 0.165, 13716},
+        {"npc", 0.268, 0.784, 12238},
     },
     [243] = { -- Blackrock Depths - Shadowforge City
         {"level", 0.595, 0.547, 242},
@@ -641,6 +646,8 @@ Addon.INSTANCEMAPPINS = {
         {"item", 0.615, 0.690, 11309},
         {"questend", 0.546, 0.957, 3801},
         {"questend", 0.546, 0.957, 3802},
+        {"queststart", 0.556, 0.248, 4083},
+        {"questend", 0.556, 0.248, 4083},
         {"npc", 0.495, 0.666, 9500},
         {"npc", 0.548, 0.770, 222530, hint = "It's lower than the bridge, you need to jump onto a platform"},
         {"npc", 0.515, 0.616, 9503},
@@ -699,6 +706,7 @@ Addon.INSTANCEMAPPINS = {
         {"npc", 0.486, 0.396, 10740},
         {"npc", 0.637, 0.355, 10776},
         {"npc", 0.616, 0.455, 16073},
+        {"questend", 0.312, 0.495, 7761},
     },
     [288] = { -- Blackwing Lair - Halls of Strife
         {"level", 0.525, 0.320, 287},
@@ -793,6 +801,7 @@ Addon.INSTANCEMAPPINS = {
     [309] = { -- Scholomance - Headmaster's Study
         {"level", 0.125, 0.080, 308},
         {"boss", 0.406, 0.884, 10508},
+        {"boss", 0.405, 0.810, 16118, hint = "Tier 0.5 Summon (Brazier of Beckoning)"},
         {"boss", 0.670, 0.300, 1853}, -- Darkmaster Gandling
         {"boss", 0.675, 0.140, 10502}, -- Lady Illucia Barov
         {"boss", 0.675, 0.480, 10507}, -- The Ravenian
@@ -810,6 +819,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.565, 0.160, 10435},
         {"boss", 0.372, 0.199, 10440},
         {"boss", 0.455, 0.200, 10439},
+        {"questend", 0.397, 0.202, 5463},
         {"queststart", 0.397, 0.202, 5464},
         {"item", 0.530, 0.513, 13176},
         {"item", 0.700, 0.150, 13176},

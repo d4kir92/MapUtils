@@ -111,14 +111,17 @@ local function MergeRects(runs)
 	for i = 1, #runs do
 		local run = runs[i]
 		local cy, cx1, cx2 = run[1], run[2], run[3]
-		if prevCy ~= nil and cy ~= prevCy + 1 then wipe(active) end
 		if prevCy ~= nil and cy ~= prevCy then
-			local nextActive = {}
-			for k, rect in pairs(active) do
-				if rect[2] == prevCy then nextActive[k] = rect end
-			end
+			if cy ~= prevCy + 1 then
+				wipe(active)
+			else
+				local nextActive = {}
+				for k, rect in pairs(active) do
+					if rect[2] == prevCy then nextActive[k] = rect end
+				end
 
-			active = nextActive
+				active = nextActive
+			end
 		end
 
 		prevCy = cy
@@ -355,6 +358,8 @@ local function LayoutBorder(tex, borderPx, halfBorder)
 end
 
 local function UpdateScaleOnly(scale)
+	lastCursorX = nil
+	lastCursorY = nil
 	local labelScale = 1 / scale
 	local borderPx = math.max(0.2, 1.4 / scale)
 	local halfBorder = borderPx * 0.5
@@ -534,14 +539,15 @@ local function UpdateOverlay()
 end
 
 local function IsCursorOnCanvas(scroll, canvas)
+	local top = nil
 	if GetMouseFoci ~= nil then
 		local foci = GetMouseFoci()
-		local top = foci and foci[1]
-		if top ~= nil and top ~= scroll and top ~= canvas and top ~= scroll.Child and top ~= WorldMapFrame then return false end
+		top = foci and foci[1]
 	elseif GetMouseFocus ~= nil then
-		local top = GetMouseFocus()
-		if top ~= nil and top ~= scroll and top ~= canvas and top ~= scroll.Child and top ~= WorldMapFrame then return false end
+		top = GetMouseFocus()
 	end
+
+	if top ~= nil and top ~= scroll and top ~= canvas and top ~= scroll.Child and top ~= WorldMapFrame and not (MapUtils.IsWorldMapCatcher ~= nil and MapUtils:IsWorldMapCatcher(top)) then return false end
 
 	return true
 end
@@ -619,7 +625,8 @@ updater:SetScript("OnEvent", MapUtils.ProfileEvent("discoveryareas OnEvent", fun
 end))
 
 local function SyncUpdater()
-	if WorldMapFrame:IsShown() and MapUtils:IsDiscoveryAreasEnabled() then
+	local mapID = WorldMapFrame ~= nil and WorldMapFrame.GetMapID ~= nil and WorldMapFrame:GetMapID() or nil
+	if WorldMapFrame ~= nil and WorldMapFrame:IsShown() and MapUtils:IsDiscoveryAreasEnabled() and mapID ~= nil and rawData[mapID] ~= nil then
 		updater:Show()
 	else
 		updater:Hide()

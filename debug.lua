@@ -81,16 +81,21 @@ end
 
 function MapUtils:PrintPlayerPosition()
 	local mapID = C_Map.GetBestMapForUnit("player")
+	if MapUtils:IsSecret(mapID) then mapID = nil end
 	local pos = mapID and C_Map.GetPlayerMapPosition(mapID, "player")
 	if pos ~= nil then
 		local x, y = pos:GetXY()
-		MapUtils:INFO(format("uiMapID: %s  %.3f, %.3f", tostring(mapID), x * 100, y * 100))
+		if not MapUtils:AnySecret(x, y) and type(x) == "number" and type(y) == "number" then
+			MapUtils:INFO(format("uiMapID: %s  %.3f, %.3f", tostring(mapID), x * 100, y * 100))
+		else
+			MapUtils:INFO(format("uiMapID: %s  secret map position", tostring(mapID)))
+		end
 	else
 		MapUtils:INFO(format("uiMapID: %s  no map position", tostring(mapID)))
 	end
 
 	local wy, wx, wz, instanceID = UnitPosition("player")
-	if wx ~= nil then
+	if wx ~= nil and not MapUtils:AnySecret(wy, wx, wz, instanceID) then
 		MapUtils:INFO(format("World: x %.2f, y %.2f, z %.2f, instanceID %s", wx, wy, wz or 0, tostring(instanceID)))
 	else
 		MapUtils:INFO("World position not available here")
@@ -264,7 +269,7 @@ function PinEdit.Track(mapID, entry)
 		entry.name = PinEdit.GetMapName(edit.dest)
 	end
 
-	for _, field in ipairs({"name", "instance", "target", "faction", "entrance"}) do
+	for _, field in ipairs({"name", "instance", "target", "faction", "entrance", "pair"}) do
 		if edit[field] ~= nil then entry[field] = edit[field] end
 	end
 	if edit.path == false then
@@ -299,6 +304,7 @@ function PinEdit.GetAddEntry(record)
 	entry.target = record.target
 	entry.faction = record.faction or ((entry.kind == "pier" or entry.kind == "flight") and "Neutral" or nil)
 	entry.entrance = record.entrance
+	entry.pair = record.pair
 	entry.path = PinEdit.ClonePath(record.path)
 	entry.loop = record.loop == true
 	entry.speed = tonumber(record.speed)
@@ -805,7 +811,7 @@ function PinEdit.ResetAll()
 		entry.instanceMap = entry.origInstanceMap
 		entry.instanceMapLevel = entry.origInstanceMapLevel
 		entry.name = entry.origName
-		for _, field in ipairs({"instance", "target", "faction", "entrance"}) do
+		for _, field in ipairs({"instance", "target", "faction", "entrance", "pair"}) do
 			entry[field] = entry["orig" .. field:sub(1, 1):upper() .. field:sub(2)]
 		end
 		entry.path = PinEdit.ClonePath(entry.origPath)
@@ -821,6 +827,7 @@ function PinEdit.ResetAll()
 		MAUTTAB["PINADDS"] = {}
 	end
 	if MapUtils.InstanceRouteDebug ~= nil then MapUtils.InstanceRouteDebug:ResetAll(PinEdit.GetRouteHost()) end
+	if MapUtils.InvalidateInstanceLevelPairs ~= nil then MapUtils:InvalidateInstanceLevelPairs() end
 
 	wipe(PinEdit.addEntries)
 	PinEdit.selected = nil
@@ -845,7 +852,7 @@ function PinEdit.CreateWindow(name, width, height)
 end
 
 function PinEdit.CreateTypeDropdown(parent)
-	local modern = MapUtils:CheckTemplates("WowStyle1DropdownTemplate")
+	local modern = not MapUtils:IsForever() and not MapUtils:IsGamepadUI() and MapUtils:CheckTemplates("WowStyle1DropdownTemplate")
 	local dropdown = modern and CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate") or MapUtils:CreateButton(nil, parent)
 	dropdown:SetSize(160, 24)
 	local function Select(index)
@@ -1444,6 +1451,12 @@ function MapUtils:ToggleDebugMaskWindow()
 		return
 	end
 
+	if InCombatLockdown() then
+		MapUtils:INFO("Cannot open world map in combat.")
+
+		return
+	end
+
 	WorldMapFrame:Show()
 	if window == nil then
 		window = PinEdit.CreateWindow("MapUtilsDebugMasks", 340, 416)
@@ -1611,7 +1624,8 @@ function MapUtils:PrintTaintReport()
 	end
 
 	local function Check(label, tab)
-		if type(tab) ~= "table" or seen[tab] then return end
+		if type(tab) ~= "table" or MapUtils:IsSecret(tab) or seen[tab] then return end
+		if tab.IsForbidden ~= nil and tab:IsForbidden() then return end
 		seen[tab] = true
 		for key, value in pairs(tab) do
 			if type(key) == "string" then
@@ -1682,9 +1696,11 @@ function MapUtils:PrintTaintReport()
 	end
 
 	if Menu ~= nil and Menu.GetManager ~= nil then
-		local mgr = Menu.GetManager()
-		Check("MenuManager", mgr)
-		if type(mgr) == "table" and type(mgr.openMenu) == "table" then Check("MenuManager.openMenu", mgr.openMenu) end
+		local okM, mgr = pcall(Menu.GetManager)
+		if okM and mgr ~= nil then
+			Check("MenuManager", mgr)
+			if type(mgr) == "table" and not MapUtils:IsSecret(mgr) and type(mgr.openMenu) == "table" then Check("MenuManager.openMenu", mgr.openMenu) end
+		end
 	end
 
 	for name, value in pairs(_G) do
@@ -2203,10 +2219,12 @@ function InstProbe.PickTaxiNodes()
 	local fBit = 3
 	if UnitFactionGroup ~= nil then
 		local f = UnitFactionGroup("player")
-		if f == "Alliance" then
-			fBit = 1
-		elseif f == "Horde" then
-			fBit = 2
+		if not InstProbe.IsSecret(f) then
+			if f == "Alliance" then
+				fBit = 1
+			elseif f == "Horde" then
+				fBit = 2
+			end
 		end
 	end
 	local avail = {}

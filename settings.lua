@@ -231,9 +231,6 @@ function MapUtils:SetModuleEnabled(key, enabled)
 		if MapUtils.RefreshGatherNodes then MapUtils:RefreshGatherNodes() end
 	else
 		MapUtils:SV(MAUTTAB, "MOD_" .. key, val)
-		if maset ~= nil and maset.SyncModuleToggle ~= nil then
-			maset:SyncModuleToggle(key, MapUtils:IsModuleEnabled(key))
-		end
 		if key == "MAPWINDOW" then
 			if MapUtils.RefreshWorldMapFrame then MapUtils:RefreshWorldMapFrame() end
 			if MapUtils.RefreshSimpleMapFrame then MapUtils:RefreshSimpleMapFrame() end
@@ -259,6 +256,7 @@ function MapUtils:SetModuleEnabled(key, enabled)
 		elseif key == "NAVIGATION" then
 			if MapUtils.UpdateWaypointPinBadge then MapUtils:UpdateWaypointPinBadge() end
 			if MapUtils.RefreshMapSearch then MapUtils:RefreshMapSearch() end
+			if MapUtils.RefreshNavWidget then MapUtils:RefreshNavWidget() end
 		elseif key == "SOCIAL" then
 			if MapUtils.RefreshPartyMembers then MapUtils:RefreshPartyMembers() end
 			if MapUtils.RefreshGuildMembers then MapUtils:RefreshGuildMembers() end
@@ -336,7 +334,12 @@ function Preset.Apply(entry, overrides)
 	if MAUTTAB["PRESETSHOWN"] == false then Preset.MarkWhatsNewSeen() end
 	MapUtils:SV(MAUTTAB, "PRESETSHOWN", true)
 	MapUtils:SV(MAUTTAB, "MAPPRESET", entry.key)
-	local useOneMap = overrides and overrides.oneMap ~= nil and overrides.oneMap or (entry.oneMap == true)
+	local useOneMap
+	if overrides ~= nil and overrides.oneMap ~= nil then
+		useOneMap = overrides.oneMap == true
+	else
+		useOneMap = entry.oneMap == true
+	end
 	if (useOneMap or entry.zoom ~= nil) and MapUtils.IsWorldMapWheelZoomAvailable and MapUtils:IsWorldMapWheelZoomAvailable() then
 		MapUtils:SetMapOption("WORLDMAPZOOM", useOneMap or entry.zoom == true)
 	end
@@ -357,7 +360,12 @@ function Preset.Apply(entry, overrides)
 		)
 	end
 
-	local useSimple = overrides and overrides.simple ~= nil and overrides.simple or entry.simple
+	local useSimple
+	if overrides ~= nil and overrides.simple ~= nil then
+		useSimple = overrides.simple == true
+	else
+		useSimple = entry.simple
+	end
 	if useSimple ~= nil and MapUtils.IsSimpleMapFrameAvailable and MapUtils:IsSimpleMapFrameAvailable() and not MapUtils:IsSimpleMapFrameByLeatrix() and not MapUtils:IsSimpleMapFrameByEllesmere() then
 		MapUtils:SetMapOption("WORLDMAPSIMPLE", useSimple == true, function() MapUtils:RefreshSimpleMapFrame() end)
 	end
@@ -1036,8 +1044,8 @@ local function AddTerrainFadeSliders(prefix, city, dep)
 			"CITYTERRAINFADEMODE",
 			MapUtils:GetCityTerrainFadeMode(),
 			{
-				{["value"] = "MAP", ["label"] = MapUtils:Trans("LID_CITYTERRAINFADEMAP")},
-				{["value"] = "CUSTOM", ["label"] = MapUtils:Trans("LID_CITYTERRAINFADECUSTOM")}
+				{["value"] = "MAP", ["label"] = "LID_CITYTERRAINFADEMAP"},
+				{["value"] = "CUSTOM", ["label"] = "LID_CITYTERRAINFADECUSTOM"}
 			},
 			function()
 				UpdateVisibility()
@@ -1435,11 +1443,11 @@ function MapUtils:InitSetting()
 			"MAPVIEWMODE",
 			"PLAYER",
 			{
-				{["value"] = "PLAYER", ["label"] = MapUtils:Trans("LID_MAPVIEWPLAYER")},
-				{["value"] = "CENTERED", ["label"] = MapUtils:Trans("LID_MAPVIEWCENTERED")},
-				{["value"] = "CENTEREDZOOM", ["label"] = MapUtils:Trans("LID_MAPVIEWCENTEREDZOOM")},
-				{["value"] = "ZOOM", ["label"] = MapUtils:Trans("LID_MAPVIEWZOOM")},
-				{["value"] = "LOCATION", ["label"] = MapUtils:Trans("LID_MAPVIEWLOCATION")}
+				{["value"] = "PLAYER", ["label"] = "LID_MAPVIEWPLAYER"},
+				{["value"] = "CENTERED", ["label"] = "LID_MAPVIEWCENTERED"},
+				{["value"] = "CENTEREDZOOM", ["label"] = "LID_MAPVIEWCENTEREDZOOM"},
+				{["value"] = "ZOOM", ["label"] = "LID_MAPVIEWZOOM"},
+				{["value"] = "LOCATION", ["label"] = "LID_MAPVIEWLOCATION"}
 			}, nil, nil, "2026-11-14"
 		),
 		"LID_MAPVIEWMODE",
@@ -1479,8 +1487,8 @@ function MapUtils:InitSetting()
 			"COORDSSTYLE",
 			"WIDGET",
 			{
-				{["value"] = "WIDGET", ["label"] = MapUtils:Trans("LID_COORDSSTYLEWIDGET")},
-				{["value"] = "POSITION", ["label"] = MapUtils:Trans("LID_COORDSSTYLEPOSITION")}
+				{["value"] = "WIDGET", ["label"] = "LID_COORDSSTYLEWIDGET"},
+				{["value"] = "POSITION", ["label"] = "LID_COORDSSTYLEPOSITION"}
 			},
 			function() MapUtils:RefreshCoords() end, nil, "2026-11-12"
 		),
@@ -1597,6 +1605,15 @@ function MapUtils:InitSetting()
 			MapUtils:SV(MAUTTAB, key .. "_ENABLED", true)
 		end
 
+		local worldShared = cfg.worldShared == true
+		local function SetWorldKey(val)
+			if worldShared and MapUtils.SetSharedSetting ~= nil then
+				MapUtils:SetSharedSetting(key, val)
+			else
+				MapUtils:SV(MAUTTAB, key, val)
+			end
+		end
+
 		local row = {
 			["label"] = cfg.label,
 			["desc"] = cfg.desc,
@@ -1617,7 +1634,7 @@ function MapUtils:InitSetting()
 					EnsureEnabled()
 					MapUtils:KeepPinAzerothState(key, true)
 					if not MapUtils:GetPinScopeSetting(key, true, false) and (isZoneOnly or not MapUtils:GetPinScopeSetting(key, true, true)) then
-						MapUtils:SV(MAUTTAB, key, true)
+						SetWorldKey(true)
 					end
 					if mmKey ~= nil and mmDef then SetMM(true) end
 				else
@@ -1631,13 +1648,17 @@ function MapUtils:InitSetting()
 			["setZone"] = function(val)
 				MapUtils:KeepPinAzerothState(key, true)
 				if val then EnsureEnabled() end
-				MapUtils:SV(MAUTTAB, key, val)
+				SetWorldKey(val)
 				NotifyAll()
 			end,
 			["resetRow"] = function()
 				if mod ~= nil then MapUtils:SV(MAUTTAB, "MOD_" .. mod, true) end
 				MAUTTAB[key .. "_ENABLED"] = nil
-				MAUTTAB[key] = nil
+				if worldShared and MapUtils.SetSharedSetting ~= nil then
+					MapUtils:SetSharedSetting(key, SharedDefault(key))
+				else
+					MAUTTAB[key] = nil
+				end
 				MAUTTAB[key .. "_AZEROTH"] = nil
 				MAUTTAB[key .. "_SIZE"] = nil
 				MAUTTAB[key .. "_MINIMAPSIZE"] = nil
@@ -1731,6 +1752,7 @@ function MapUtils:InitSetting()
 		["icon"] = "Interface\\Icons\\INV_Misc_Bone_Skull_02",
 		["minimapKey"] = "DUNGEONMINIMAPPINS",
 		["minimapShared"] = true,
+		["worldShared"] = true,
 		["extras"] = {
 			MakeExtraMinimapSize("DUNGEONWORLDMAPPINS", "DUNGEONMINIMAPPINS", RefreshPins, true, true),
 			MakeExtraExplore("DUNGEON"),
@@ -1744,6 +1766,7 @@ function MapUtils:InitSetting()
 		["icon"] = "Interface\\AddOns\\MapUtils\\media\\meetingstone",
 		["minimapKey"] = "MEETINGSTONEMINIMAPPINS",
 		["minimapShared"] = true,
+		["worldShared"] = true,
 		["extras"] = {
 			MakeExtraMinimapSize("MEETINGSTONEWORLDMAPPINS", "MEETINGSTONEMINIMAPPINS", RefreshPins, true, true),
 			MakeExtraExplore("MEETINGSTONE"),
@@ -2221,9 +2244,9 @@ function MapUtils:InitSetting()
 					"QUESTNAMEPLATEANCHOR",
 					"LEFT",
 					{
-						{["value"] = "LEFT", ["label"] = MapUtils:Trans("LID_QUESTNAMEPLATELEFT")},
-						{["value"] = "RIGHT", ["label"] = MapUtils:Trans("LID_QUESTNAMEPLATERIGHT")},
-						{["value"] = "TOP", ["label"] = MapUtils:Trans("LID_QUESTNAMEPLATETOP")}
+						{["value"] = "LEFT", ["label"] = "LID_QUESTNAMEPLATELEFT"},
+						{["value"] = "RIGHT", ["label"] = "LID_QUESTNAMEPLATERIGHT"},
+						{["value"] = "TOP", ["label"] = "LID_QUESTNAMEPLATETOP"}
 					},
 					RefreshNameplates,
 					nil,

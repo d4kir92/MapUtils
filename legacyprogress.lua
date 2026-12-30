@@ -487,10 +487,21 @@ function MapUtils:GetLegacyProgressVersion()
 end
 
 function Legacy.Invalidate()
+	Legacy.pendingInvalidate = nil
 	Legacy.cache = {}
 	Legacy.dungeonState = nil
 	Legacy.version = (Legacy.version or 0) + 1
 	if MapUtils.RefreshZoneInfo ~= nil and WorldMapFrame ~= nil and WorldMapFrame:IsShown() then MapUtils:RefreshZoneInfo() end
+end
+
+function Legacy.ScheduleInvalidate()
+	if Legacy.pendingInvalidate then return end
+	Legacy.pendingInvalidate = true
+	if C_Timer ~= nil and C_Timer.After ~= nil then
+		C_Timer.After(0.5, Legacy.Invalidate)
+	else
+		Legacy.Invalidate()
+	end
 end
 
 Legacy.frame = CreateFrame("Frame")
@@ -503,7 +514,11 @@ Legacy.frame:SetScript(
 		"legacyprogress OnEvent",
 		function(_, event)
 			if event == "PLAYER_ENTERING_WORLD" then Legacy.foundExplore = {} end
-			Legacy.Invalidate()
+			if event == "CRITERIA_UPDATE" then
+				Legacy.ScheduleInvalidate()
+			else
+				Legacy.Invalidate()
+			end
 		end
 	)
 )

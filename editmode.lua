@@ -833,7 +833,15 @@ function MapUtils:SetMapEditMode(active)
 		if element.OnEditMode ~= nil then element.OnEditMode(EditMode.active) end
 	end
 
-	if not EditMode.active and EditMode.panel ~= nil then EditMode.panel:Hide() end
+	if not EditMode.active then
+		if EditMode.guides ~= nil then
+			EditMode.guides.drag = nil
+			EditMode.guides:Hide()
+		end
+
+		if EditMode.panel ~= nil then EditMode.panel:Hide() end
+	end
+
 	EditMode.UpdateGrid()
 end
 

@@ -247,11 +247,11 @@ function QG.ReadLog(force)
 	if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
 		for index = 1, C_QuestLog.GetNumQuestLogEntries() or 0 do
 			local info = C_QuestLog.GetInfo(index)
-			if info and not info.isHeader and info.questID then
+			if info and not info.isHeader and info.questID and not MapUtils:IsSecret(info.questID) then
 				inLog[info.questID] = true
 				local done = C_QuestLog.IsComplete and C_QuestLog.IsComplete(info.questID)
 				if done == nil then done = info.isComplete end
-				local ready = done == true or done == 1
+				local ready = not MapUtils:IsSecret(done) and (done == true or done == 1)
 				if ready then complete[info.questID] = true end
 				local title = info.title
 				if type(title) == "string" and title ~= "" and not MapUtils:IsSecret(title) then
@@ -272,9 +272,9 @@ function QG.ReadLog(force)
 	elseif GetNumQuestLogEntries and GetQuestLogTitle then
 		for index = 1, GetNumQuestLogEntries() or 0 do
 			local title, level, _, isHeader, _, isComplete, _, questID = GetQuestLogTitle(index)
-			if not isHeader and questID then
+			if not isHeader and questID and not MapUtils:IsSecret(questID) then
 				inLog[questID] = true
-				local ready = isComplete == 1 or isComplete == true
+				local ready = not MapUtils:IsSecret(isComplete) and (isComplete == 1 or isComplete == true)
 				if ready then complete[questID] = true end
 				if type(title) == "string" and title ~= "" and not MapUtils:IsSecret(title) then
 					local key = string.lower(title)
@@ -283,7 +283,7 @@ function QG.ReadLog(force)
 						QG.logByTitle[key] = {
 							["questID"] = questID,
 							["title"] = title,
-							["level"] = type(level) == "number" and level or nil,
+							["level"] = type(level) == "number" and not MapUtils:IsSecret(level) and level or nil,
 							["ready"] = ready
 						}
 					end
@@ -356,6 +356,7 @@ function QG.ReadPlayer()
 	player.showLowLevel = QG.TracksLowLevelQuests()
 	player.level = UnitLevel("player") or 1
 	local faction = UnitFactionGroup("player")
+	if MapUtils:IsSecret(faction) then faction = nil end
 	player.side = faction == "Alliance" and 1 or faction == "Horde" and 2 or 0
 	player.race = select(3, UnitRace("player"))
 	player.class = select(3, UnitClass("player"))
@@ -554,8 +555,9 @@ end
 function QG.IsShownOnMap(mapID)
 	if mapID == nil or C_Map.GetMapInfo(mapID) == nil then return false end
 	local profile = QG.GetQuestieProfile()
+	local questsEnabled = MapUtils.IsModuleEnabled == nil or MapUtils:IsModuleEnabled("QUESTS")
 	QG.showStarts = MapUtils:IsPinShownOnMap("QUESTGIVERWORLDMAPPINS", true, mapID) and not QG.QuestieShowsAllStarts(profile)
-	QG.showEnds = MapUtils:GetQuestTurnInDefault() and MapUtils:GetConfig("QUESTGIVERTURNIN", true) == true and not QG.QuestieShowsTurnIns(profile)
+	QG.showEnds = questsEnabled and MapUtils:GetQuestTurnInDefault() and MapUtils:GetConfig("QUESTGIVERTURNIN", true) == true and not QG.QuestieShowsTurnIns(profile)
 	if not QG.showStarts and not QG.showEnds then return false end
 
 	return #QG.GetSources(mapID) > 0
@@ -840,7 +842,7 @@ function QG.Collect(mapID)
 					spot.localY = localY
 					spot.x = x
 					spot.y = y
-					spot.quests = quests
+					spot.quests = spotQuests
 					spot.turnins = turnins
 					spots[#spots + 1] = spot
 				end
@@ -2225,8 +2227,10 @@ function MapUtils:RefreshQuestGivers()
 	QG.collectSignature = nil
 	QG.sourceGiversKey = nil
 	QG.minimapCacheKey = nil
+	QG.minimapSourceKey = nil
 	lastCollect = 0
 	elapsedTime = 0.25
+	if MapUtils.ClearQuestTagCache ~= nil then MapUtils:ClearQuestTagCache() end
 	QG.HidePins()
 end
 
@@ -2249,12 +2253,15 @@ function MapUtils:OnQuestMetadataLoaded(questID)
 	if type(questID) ~= "number" or questID <= 0 or QG.liveMetadataSeen[questID] then return false end
 	if not QG.HasLiveMetadataChange(questID) then return false end
 	QG.liveMetadataSeen[questID] = true
+	if QG.chainInfoCache ~= nil then wipe(QG.chainInfoCache) end
+	if MapUtils.QuestInstanceNames ~= nil then MapUtils.QuestInstanceNames[questID] = nil end
 	dirty = true
 	QG.stale = true
 	QG.staleBy = "QUEST_DATA_LOAD_RESULT"
 	QG.collectSignature = nil
 	QG.sourceGiversKey = nil
 	QG.minimapCacheKey = nil
+	QG.minimapSourceKey = nil
 	layoutKey = nil
 	lastCollect = 0
 	if WorldMapFrame ~= nil and WorldMapFrame:IsShown() and not QG.metadataRefreshPending then
@@ -2301,6 +2308,8 @@ updater:SetScript(
 			dirty = true
 			QG.logDirty = true
 			QG.minimapCacheKey = nil
+			QG.minimapSourceKey = nil
+			if MapUtils.ClearQuestTagCache ~= nil then MapUtils:ClearQuestTagCache() end
 			QG.ScheduleWarm()
 
 			return
@@ -2313,6 +2322,7 @@ updater:SetScript(
 			QG.collectSignature = nil
 			QG.sourceGiversKey = nil
 			QG.minimapCacheKey = nil
+			QG.minimapSourceKey = nil
 			if event == "QUEST_TURNED_IN" then QG.logDirty = true end
 			if event == "SKILL_LINES_CHANGED" or event == "LEARNED_SPELL_IN_SKILL_LINE" or event == "LEARNED_SPELL_IN_TAB" or event == "PLAYER_LEVEL_UP" then QG.skillsDirty = true end
 			QG.ScheduleWarm()
@@ -2539,7 +2549,14 @@ function QG.FindMinimapAtCursor(mapID, cx, cy, mapW, mapH, unitsPerYard)
 	end
 
 	local available = QG.GetAvailableCache()
-	local active = QG.BuildSourceGivers(mapID, available, true, false)
+	local active
+	if QG.minimapSourceKey == mapID and QG.minimapSourceGivers ~= nil then
+		active = QG.minimapSourceGivers
+	else
+		active = QG.BuildSourceGivers(mapID, available, true, false)
+		QG.minimapSourceKey = mapID
+		QG.minimapSourceGivers = active
+	end
 	local giverQuests = {}
 	local seenGiverQuests = {}
 	for _, item in ipairs(active) do
@@ -2591,7 +2608,16 @@ end
 
 function QG.EnhanceSecretMinimapTooltip(tooltip, prefix, numLines, skipShow)
 	local mapID, cx, cy, mapW, mapH, unitsPerYard, cursorX, cursorY = QG.GetMinimapCursorMapPos()
-	if mapID == nil then return end
+	if mapID == nil then
+		local curX, curY = GetCursorPosition()
+		if curX ~= nil and curY ~= nil and not MapUtils:AnySecret(curX, curY) then
+			QG.lastMinimapCursorX, QG.lastMinimapCursorY = curX, curY
+		end
+		QG.minimapStamped = "none"
+		QG.minimapExpectedLines = numLines
+
+		return
+	end
 	QG.lastMinimapCursorX, QG.lastMinimapCursorY = cursorX, cursorY
 	local turnins, giverQuests = QG.FindMinimapAtCursor(mapID, cx, cy, mapW, mapH, unitsPerYard)
 	if #turnins == 0 and #giverQuests == 0 then
@@ -2741,11 +2767,11 @@ function QG.EnhanceMinimapTooltip(tooltip, skipShow)
 	local appendedAfterLast = nil
 	for index, item in ipairs(rawItems) do
 		local clean = item.clean
-		if clean ~= nil and string.find(clean, "^%[%d+%]") == nil then
+		if clean ~= nil and string.find(clean, "^%[%d+%+?%]") == nil then
 			local lower = string.lower(clean)
 			local logEntry = QG.logByTitle[lower]
 			local nextClean = rawItems[index + 1] and rawItems[index + 1].clean
-			local hasQuestsBelow = nextClean ~= nil and string.find(nextClean, "^%[%d+%]") ~= nil
+			local hasQuestsBelow = nextClean ~= nil and string.find(nextClean, "^%[%d+%+?%]") ~= nil
 			local giverQuests = logEntry == nil and not hasQuestsBelow and giverLookup[lower] or nil
 			if logEntry ~= nil then
 				local formatted, qr, qg, qb, loaded = QG.FormatTurnInLine(logEntry.questID, logEntry.title, logEntry.level)
@@ -3111,9 +3137,12 @@ function QG.OnMinimapTooltipHover(tooltip)
 	if QG.minimapBusy or tooltip ~= GameTooltip or Minimap == nil or not tooltip:IsShown() or not Minimap:IsMouseOver() then return end
 	local owner = tooltip:GetOwner()
 	if owner ~= Minimap and owner ~= UIParent then return end
+	local now = GetTime()
+	if QG.lastMinimapHoverTime ~= nil and now - QG.lastMinimapHoverTime < 0.05 then return end
+	QG.lastMinimapHoverTime = now
 	if QG.minimapStamped == "none" then
 		local cx, cy = GetCursorPosition()
-		if cx ~= nil and cy ~= nil and QG.lastMinimapCursorX ~= nil and math.abs(cx - QG.lastMinimapCursorX) < 3 and math.abs(cy - QG.lastMinimapCursorY) < 3 then return end
+		if cx ~= nil and cy ~= nil and not MapUtils:AnySecret(cx, cy) and QG.lastMinimapCursorX ~= nil and math.abs(cx - QG.lastMinimapCursorX) < 3 and math.abs(cy - QG.lastMinimapCursorY) < 3 then return end
 		QG.minimapStamped = nil
 	elseif QG.minimapStamped == "hit" and (tooltip:NumLines() or 0) < (QG.minimapExpectedLines or 0) then
 		QG.minimapStamped = nil
@@ -3257,6 +3286,7 @@ end
 function QG.NotifyIgnoredChanged()
 	QG.ignoredGen = (QG.ignoredGen or 0) + 1
 	MapUtils:RefreshQuestGivers()
+	if MapUtils.InvalidateMapSearchQuests ~= nil then MapUtils:InvalidateMapSearchQuests() end
 	if WorldMapFrame ~= nil and WorldMapFrame:IsShown() then QG.Update() end
 	if MapUtils.RefreshQuestNameplates ~= nil then MapUtils:RefreshQuestNameplates() end
 	if QG.RefreshIgnoredWindow ~= nil then QG.RefreshIgnoredWindow() end
@@ -3830,7 +3860,7 @@ function QG.SetIgnoredDropdownText(dropdown, text)
 end
 
 function QG.CreateIgnoredDropdown(parent, width, getChoices, getValue, setValue)
-	local modern = not MapUtils:IsGamepadUI() and MapUtils.CheckTemplates ~= nil and MapUtils:CheckTemplates("WowStyle1DropdownTemplate")
+	local modern = not MapUtils:IsGamepadUI() and not MapUtils:IsForever() and MapUtils.CheckTemplates ~= nil and MapUtils:CheckTemplates("WowStyle1DropdownTemplate")
 	local dropdown = modern and CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate") or CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
 	dropdown:SetSize(width, 22)
 	if modern and dropdown.SetupMenu ~= nil then

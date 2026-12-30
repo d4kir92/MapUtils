@@ -41,16 +41,32 @@ function Friends.IsActive()
 	return Friends.IsShown() or Friends.IsSharing()
 end
 
+function Friends.CanAccessTable(tbl)
+	if type(tbl) ~= "table" or Comm.IsSecret(tbl) then return false end
+	if canaccesstable ~= nil then return canaccesstable(tbl) == true end
+	if issecrettable ~= nil then
+		local ok, secret = pcall(issecrettable, tbl)
+		if ok and secret == true then return false end
+	end
+
+	return true
+end
+
 function Friends.GetName(name, realm)
 	if Comm.IsSecret(name, realm) or type(name) ~= "string" or name == "" then return nil end
 	if not name:find("-", 1, true) and type(realm) == "string" and realm ~= "" then name = name .. "-" .. realm:gsub("[%s%-]", "") end
-	if Ambiguate ~= nil then return Ambiguate(name, "none") end
+	if Ambiguate ~= nil then
+		local out = Ambiguate(name, "none")
+		if Comm.IsSecret(out) or type(out) ~= "string" or out == "" then return nil end
+
+		return out
+	end
 
 	return name
 end
 
 function Friends.AddOnline(online, name, how)
-	if name == nil or Comm.IsSelf(name) then return end
+	if name == nil or Comm.IsSelfSender(name) then return end
 	if how.bn ~= nil or online[name] == nil then online[name] = how end
 end
 
@@ -60,7 +76,7 @@ function Friends.ScanCharacters(online)
 	if Comm.IsSecret(count) or type(count) ~= "number" then return end
 	for index = 1, count do
 		local info = C_FriendList.GetFriendInfoByIndex(index)
-		if type(info) == "table" and not Comm.IsSecret(info.connected, info.name) and info.connected and type(info.name) == "string" then
+		if Friends.CanAccessTable(info) and not Comm.IsSecret(info.connected, info.name) and info.connected and type(info.name) == "string" then
 			Friends.AddOnline(online, Friends.GetName(info.name), {
 				whisper = info.name
 			})
@@ -69,7 +85,7 @@ function Friends.ScanCharacters(online)
 end
 
 function Friends.IsSameGame(game, faction)
-	if type(game) ~= "table" or Comm.IsSecret(game.isOnline, game.clientProgram, game.wowProjectID, game.factionName, game.gameAccountID) then return false end
+	if not Friends.CanAccessTable(game) or Comm.IsSecret(game.isOnline, game.clientProgram, game.wowProjectID, game.factionName, game.gameAccountID) then return false end
 	if not game.isOnline or game.clientProgram ~= (BNET_CLIENT_WOW or "WoW") or type(game.gameAccountID) ~= "number" then return false end
 	if WOW_PROJECT_ID ~= nil and game.wowProjectID ~= WOW_PROJECT_ID then return false end
 
@@ -81,17 +97,37 @@ function Friends.ScanBattleNet(online, accounts)
 	local count = BNGetNumFriends()
 	local faction = UnitFactionGroup("player")
 	if Comm.IsSecret(count, faction) or type(count) ~= "number" then return end
+	local hasMulti = C_BattleNet.GetFriendNumGameAccounts ~= nil and C_BattleNet.GetFriendGameAccountInfo ~= nil
 	for index = 1, count do
-		local account = C_BattleNet.GetFriendAccountInfo(index)
-		local game = type(account) == "table" and account.gameAccountInfo
-		if Friends.IsSameGame(game, faction) then
-			local name = Friends.GetName(game.characterName, game.realmName)
-			if name ~= nil then
-				Friends.AddOnline(online, name, {
-					bn = game.gameAccountID
-				})
+		if hasMulti then
+			local numGames = C_BattleNet.GetFriendNumGameAccounts(index)
+			if not Comm.IsSecret(numGames) and type(numGames) == "number" and numGames > 0 then
+				for gameIndex = 1, numGames do
+					local game = C_BattleNet.GetFriendGameAccountInfo(index, gameIndex)
+					if Friends.IsSameGame(game, faction) then
+						local name = Friends.GetName(game.characterName, game.realmName)
+						if name ~= nil then
+							Friends.AddOnline(online, name, {
+								bn = game.gameAccountID
+							})
 
-				accounts[game.gameAccountID] = name
+							accounts[game.gameAccountID] = name
+						end
+					end
+				end
+			end
+		else
+			local account = C_BattleNet.GetFriendAccountInfo(index)
+			local game = Friends.CanAccessTable(account) and account.gameAccountInfo or nil
+			if Friends.IsSameGame(game, faction) then
+				local name = Friends.GetName(game.characterName, game.realmName)
+				if name ~= nil then
+					Friends.AddOnline(online, name, {
+						bn = game.gameAccountID
+					})
+
+					accounts[game.gameAccountID] = name
+				end
 			end
 		end
 	end
@@ -194,15 +230,25 @@ function Friends.Broadcast()
 	local guild = MapUtils:GetActiveGuildMap()
 	local guildShares = guild ~= nil and guild.IsSharing() and IsInGuild()
 	for name in pairs(Friends.known) do
-		if Friends.online[name] ~= nil and not (guildShares and guild.online[name] ~= nil) then Friends.Queue(name, Comm.prefix, message) end
+		if Friends.online[name] ~= nil and not (guildShares and guild.online[name] == true) then Friends.Queue(name, Comm.prefix, message) end
 	end
 
 	last.mapID, last.x, last.y, last.time = mapID, x, y, now
 end
 
+function Friends.SendPositionTo(name)
+	if not Friends.IsSharing() or name == nil or Friends.online[name] == nil then return end
+	local guild = MapUtils:GetActiveGuildMap()
+	if guild ~= nil and guild.IsSharing() and IsInGuild() and guild.online[name] == true then return end
+	local mapID, x, y = MapUtils.GuildMembers.GetOwnPosition()
+	if mapID == nil then return end
+	local message = Friends.BuildMessage(mapID, x, y)
+	if message ~= nil then Friends.Queue(name, Comm.prefix, message) end
+end
+
 function Friends.Store(name, source, mapID, x, y, class, level, taxi, faction)
 	if type(mapID) ~= "number" or mapID <= 0 or type(x) ~= "number" or type(y) ~= "number" then return end
-	if x < 0 or x > 1 or y < 0 or y > 1 or (x == 0 and y == 0) then return end
+	if not (x >= 0 and x <= 1 and y >= 0 and y <= 1) or (x == 0 and y == 0) then return end
 	local now = GetTime()
 	local member = Friends.members[name]
 	if member == nil then
@@ -239,13 +285,13 @@ function Friends.Receive(name, payload)
 	Friends.known[name] = true
 	if payload == "H" then
 		Friends.Queue(name, Comm.prefix, Friends.tag .. "A")
-		Friends.lastSent.time = nil
+		Friends.SendPositionTo(name)
 
 		return
 	end
 
 	if payload == "A" then
-		Friends.lastSent.time = nil
+		Friends.SendPositionTo(name)
 
 		return
 	end

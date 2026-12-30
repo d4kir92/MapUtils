@@ -242,7 +242,7 @@ function MapUtils:IsExternalPinCategoryShownOnMinimap(id)
 	if not Ext.AreAncestorsShown(ext, nil, true) then return false end
 	if not MapUtils:IsPinCategoryEnabled(ext.key) or MapUtils:ArePinsHidden() then return false end
 
-	return MapUtils:GetPinScopeSetting(ext.key, ext.defaultZone, false)
+	return MapUtils:GetConfig(ext.key .. "_MINIMAP", ext.defaultMinimap) == true and MapUtils:GetPinScopeSetting(ext.key, ext.defaultZone, false)
 end
 
 function MapUtils:GetExternalWorldState(mapID)
@@ -291,7 +291,9 @@ function MapUtils:GetExternalWorldItems(mapID)
 	if mapID == nil or #Ext.order == 0 then return nil end
 	local state = MapUtils:GetExternalWorldState(mapID)
 	if state == "" then return nil end
-	local cacheKey = format("%d:%s:%d", mapID, state, Ext.version)
+	local oneMap = MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap() and MapUtils.IsZoneDetailMap ~= nil and MapUtils:IsZoneDetailMap(mapID) == true
+	local space = oneMap and MapUtils:GetZoneDetailSpace() or 0
+	local cacheKey = format("%d:%s:%d:%d:%d", mapID, state, Ext.version, oneMap and 1 or 0, space or 0)
 	local cached = Ext.worldCache[cacheKey]
 	if cached ~= nil then return cached or nil end
 
@@ -315,17 +317,16 @@ function MapUtils:GetExternalWorldItems(mapID)
 		end
 	end
 
-	local oneMap = MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap() and MapUtils.IsZoneDetailMap ~= nil and MapUtils:IsZoneDetailMap(mapID) == true
 	local azeroth = not oneMap and MapUtils:IsAzerothMap(mapID)
 	if (oneMap or azeroth) and C_Map ~= nil and C_Map.GetMapRectOnMap ~= nil then
-		local space = oneMap and MapUtils:GetZoneDetailSpace() or mapID
+		local targetSpace = oneMap and space or mapID
 		local hostLeft, hostRight, hostTop, hostBottom = 0, 1, 0, 1
-		if mapID ~= space then hostLeft, hostRight, hostTop, hostBottom = C_Map.GetMapRectOnMap(mapID, space) end
+		if mapID ~= targetSpace then hostLeft, hostRight, hostTop, hostBottom = C_Map.GetMapRectOnMap(mapID, targetSpace) end
 		if hostLeft ~= nil and hostRight > hostLeft and hostBottom > hostTop then
 			local hostW, hostH = hostRight - hostLeft, hostBottom - hostTop
 			local sources = oneMap and MapUtils:GetZoneDetailSources() or MapUtils:GetAzerothPinSources(mapID)
 			for _, sourceID in ipairs(sources or {}) do
-				if sourceID ~= mapID then Ext.AppendProjectedSource(items, active, sourceID, space, hostLeft, hostTop, hostW, hostH) end
+				if sourceID ~= mapID then Ext.AppendProjectedSource(items, active, sourceID, targetSpace, hostLeft, hostTop, hostW, hostH) end
 			end
 		end
 	end
@@ -472,11 +473,11 @@ function API.RegisterPinCategory(id, def)
 	return RegisterInternal(id, def, false)
 end
 
-function API.UnregisterPinCategory(id)
+local function UnregisterInternal(id, silent)
 	local ext = Ext.byID[id]
 	if ext == nil then return false end
 	for _, child in ipairs(Ext.GetChildren(id)) do
-		API.UnregisterPinCategory(child.id)
+		UnregisterInternal(child.id, true)
 	end
 
 	Ext.byID[id] = nil
@@ -488,16 +489,22 @@ function API.UnregisterPinCategory(id)
 	end
 
 	Ext.UnregisterVisibility(ext)
-	Ext.BumpVersion()
-	if MapUtils.SyncExternalPinToggles ~= nil then
-		MapUtils:SyncExternalPinToggles()
-	elseif MapUtils.UnregisterExternalPinToggle ~= nil then
-		MapUtils:UnregisterExternalPinToggle(id)
+	if not silent then
+		Ext.BumpVersion()
+		if MapUtils.SyncExternalPinToggles ~= nil then
+			MapUtils:SyncExternalPinToggles()
+		elseif MapUtils.UnregisterExternalPinToggle ~= nil then
+			MapUtils:UnregisterExternalPinToggle(id)
+		end
+
+		if MapUtils.RefreshPins ~= nil then MapUtils:RefreshPins() end
 	end
 
-	if MapUtils.RefreshPins ~= nil then MapUtils:RefreshPins() end
-
 	return true
+end
+
+function API.UnregisterPinCategory(id)
+	return UnregisterInternal(id, false)
 end
 
 function API.IsPinCategoryShown(id, mapID)
@@ -511,7 +518,8 @@ end
 function API.SetPinCategoryShown(id, shown, worldScope)
 	local ext = Ext.byID[id]
 	if ext == nil then return false end
-	local azeroth = worldScope == true and not ext.zoneOnly
+	if worldScope == true and ext.zoneOnly then return false end
+	local azeroth = worldScope == true
 	local val = shown == true
 	if azeroth then
 		MapUtils:SetPinAzerothShown(ext.key, ext.defaultZone, val)

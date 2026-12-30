@@ -855,7 +855,19 @@ function Services.SetNodeBoth(node, value)
 		MapUtils:SV(MAUTTAB, node.minimapKey or (node.key .. "_MINIMAP"), target)
 	end
 
-	if target and not MapUtils:GetPinScopeSetting(Services.pinsKey, true, false) then MapUtils:SV(MAUTTAB, Services.pinsKey, true) end
+	if target then
+		if MAUTTAB[Services.pinsKey .. "_ENABLED"] == false then
+			MapUtils:SV(MAUTTAB, Services.pinsKey .. "_ENABLED", true)
+			if MapUtils.SyncOptionCheckbox ~= nil then MapUtils:SyncOptionCheckbox(Services.pinsKey .. "_ENABLED", true) end
+		end
+
+		if not MapUtils:GetPinScopeSetting(Services.pinsKey, true, false) then MapUtils:SV(MAUTTAB, Services.pinsKey, true) end
+		if MapUtils:GetConfig(Services.minimapKey, false) ~= true then
+			MapUtils:SV(MAUTTAB, Services.minimapKey, true)
+			if MapUtils.SyncOptionCheckbox ~= nil then MapUtils:SyncOptionCheckbox(Services.minimapKey, true) end
+		end
+	end
+
 	MapUtils:RefreshNpcServices()
 end
 
@@ -863,20 +875,29 @@ function Services.GetCreatureName(npcID, fallback)
 	if type(npcID) ~= "number" or npcID <= 0 then return fallback end
 	local cached = Services.localNames[npcID]
 	if cached ~= nil then return cached end
-	if Services.missingNames[npcID] then return fallback end
+	local retryAt = Services.missingNames[npcID]
+	if retryAt ~= nil and GetTime() < retryAt then return fallback end
 	if IsInInstance ~= nil and IsInInstance() then return fallback end
 	if C_TooltipInfo ~= nil and C_TooltipInfo.GetHyperlink ~= nil then
 		local ok, data = pcall(C_TooltipInfo.GetHyperlink, "unit:Creature-0-0-0-0-" .. npcID .. "-0000000000")
-		local line = ok and type(data) == "table" and data.lines and data.lines[1] or nil
-		local text = line and line.leftText
-		if type(text) == "string" and text ~= "" and (issecretvalue == nil or not issecretvalue(text)) and text ~= RETRIEVING_DATA and text ~= RETRIEVING_ITEM_INFO then
-			Services.localNames[npcID] = text
+		if ok and type(data) == "table" and Services.CanRead(data) then
+			local lines = data.lines
+			if type(lines) == "table" and Services.CanRead(lines) then
+				local line = lines[1]
+				if type(line) == "table" and Services.CanRead(line) then
+					local text = line.leftText
+					if type(text) == "string" and text ~= "" and (issecretvalue == nil or not issecretvalue(text)) and text ~= RETRIEVING_DATA and text ~= RETRIEVING_ITEM_INFO then
+						Services.localNames[npcID] = text
+						Services.missingNames[npcID] = nil
 
-			return text
+						return text
+					end
+				end
+			end
 		end
 	end
 
-	Services.missingNames[npcID] = true
+	Services.missingNames[npcID] = GetTime() + 5
 
 	return fallback
 end

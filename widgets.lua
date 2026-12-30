@@ -375,7 +375,10 @@ function MapUtils:SyncExternalPinToggles()
 			for btnIndex, button in ipairs(Toggles.buttons) do
 				if button.category == category then
 					button:Hide()
+					button.category = nil
 					tremove(Toggles.buttons, btnIndex)
+					Toggles.freeButtons = Toggles.freeButtons or {}
+					tinsert(Toggles.freeButtons, button)
 					break
 				end
 			end
@@ -438,7 +441,10 @@ function MapUtils:UnregisterExternalPinToggle(id)
 	for btnIndex, button in ipairs(Toggles.buttons) do
 		if button.category == category then
 			button:Hide()
+			button.category = nil
 			tremove(Toggles.buttons, btnIndex)
+			Toggles.freeButtons = Toggles.freeButtons or {}
+			tinsert(Toggles.freeButtons, button)
 			break
 		end
 	end
@@ -515,9 +521,16 @@ function Toggles.Click(category, mouseButton)
 	end
 end
 
-function Toggles.GetFile(category)
+function Toggles.GetPlayerFaction()
 	local faction = UnitFactionGroup("player")
-	if category.factionFile ~= nil and category.factionFile[faction] ~= nil then return category.factionFile[faction] end
+	if MapUtils:IsSecret(faction) then return nil end
+
+	return faction
+end
+
+function Toggles.GetFile(category)
+	local faction = Toggles.GetPlayerFaction()
+	if faction ~= nil and category.factionFile ~= nil and category.factionFile[faction] ~= nil then return category.factionFile[faction] end
 
 	return category.file or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
@@ -526,8 +539,8 @@ function Toggles.GetIcon(category)
 	local poiIcon = Toggles.GetPOIIcon(category)
 	if poiIcon ~= nil and poiIcon.atlas ~= nil then return poiIcon.atlas, true end
 	local atlasList = category.atlas
-	local faction = UnitFactionGroup("player")
-	if category.factionAtlas ~= nil and category.factionAtlas[faction] ~= nil then atlasList = category.factionAtlas[faction] end
+	local faction = Toggles.GetPlayerFaction()
+	if faction ~= nil and category.factionAtlas ~= nil and category.factionAtlas[faction] ~= nil then atlasList = category.factionAtlas[faction] end
 	if atlasList ~= nil and MapUtils.FindAtlas ~= nil then
 		local atlas = MapUtils:FindAtlas(atlasList)
 		if atlas ~= nil then return atlas, true end
@@ -768,13 +781,13 @@ function Toggles.ResetDefaults()
 				MapUtils:SetGuildOption("GUILDMEMBERPINS", category.default)
 			else
 				if category.resetChildren ~= nil then category.resetChildren() end
-				Toggles.Apply(category, false, category.default)
 				MAUTTAB[category.key .. "_AZEROTH"] = nil
-				Toggles.RefreshCategory(category)
+				Toggles.Apply(category, false, category.default)
 			end
 		end
 	end
 
+	MapUtils:SetPinsHidden(false)
 	Notify.ShowText(MapUtils:Trans("LID_RESETPINTOGGLESDONE"))
 	Toggles.Refresh()
 end
@@ -1098,12 +1111,18 @@ ShowFlyoutLevel = function(level, nodes, anchor, headerTitle)
 	panel:SetSize(width, math.max(Flyout.rowHeight, -y + Flyout.pad))
 	panel:ClearAllPoints()
 	local screenW = UIParent ~= nil and UIParent:GetWidth() or 1200
+	local uiScale = UIParent ~= nil and UIParent:GetEffectiveScale() or 1
 	local openLeft = Flyout.openLeft
 	if anchor ~= nil and anchor.GetLeft ~= nil and anchor:GetLeft() ~= nil then
+		local aScale = anchor.GetEffectiveScale ~= nil and anchor:GetEffectiveScale() or uiScale
+		local pScale = panel.GetEffectiveScale ~= nil and panel:GetEffectiveScale() or uiScale
+		local aLeft = anchor:GetLeft() * aScale / uiScale
+		local aRight = anchor:GetRight() * aScale / uiScale
+		local pWidth = width * pScale / uiScale
 		if openLeft then
-			if anchor:GetLeft() - width - 6 < 0 then openLeft = false end
+			if aLeft - pWidth - 6 < 0 then openLeft = false end
 		else
-			if anchor:GetRight() + width + 6 > screenW then openLeft = true end
+			if aRight + pWidth + 6 > screenW then openLeft = true end
 		end
 
 		if openLeft then
@@ -1151,7 +1170,9 @@ function Flyout.OpenForButton(button)
 	Flyout.anchorButton = button
 	Flyout.closeTimer = Flyout.closeDelay
 	local screenW = UIParent ~= nil and UIParent:GetWidth() or 1200
-	local bx = button.GetRight ~= nil and button:GetRight() or screenW
+	local uiScale = UIParent ~= nil and UIParent:GetEffectiveScale() or 1
+	local bScale = button.GetEffectiveScale ~= nil and button:GetEffectiveScale() or uiScale
+	local bx = button.GetRight ~= nil and button:GetRight() ~= nil and (button:GetRight() * bScale / uiScale) or screenW
 	Flyout.openLeft = bx > screenW * 0.5
 	ShowFlyoutLevel(1, nodes, button, Toggles.GetLabel(button.category))
 	Flyout.watcher:Show()
@@ -1244,13 +1265,19 @@ end
 
 function Toggles.GetBadge(category)
 	if category.badge == nil then return nil end
+	local faction = Toggles.GetPlayerFaction()
+	if faction == nil then return nil end
 
-	return category.badge[UnitFactionGroup("player")]
+	return category.badge[faction]
 end
 
 function Toggles.ApplyBadge(button)
 	local file = Toggles.GetBadge(button.category)
-	if file == nil then return end
+	if file == nil then
+		if button.badge ~= nil then button.badge:Hide() end
+
+		return
+	end
 	if button.badge == nil then
 		button.badge = button:CreateTexture(nil, "OVERLAY")
 		button.badge:SetSize(Toggles.size * Toggles.badgeScale, Toggles.size * Toggles.badgeScale)
@@ -1259,6 +1286,7 @@ function Toggles.ApplyBadge(button)
 
 	button.badge:SetTexture(file)
 	button.badge:SetTexCoord(unpack(Toggles.badgeCoords))
+	button.badge:Show()
 end
 
 function Toggles.ApplyIcon(button)
@@ -1281,7 +1309,19 @@ function Toggles.ApplyIcon(button)
 end
 
 function Toggles.CreateButton(category)
-	local button = CreateFrame("Button", nil, Toggles.content)
+	local free = Toggles.freeButtons
+	local button = free ~= nil and tremove(free) or nil
+	if button ~= nil then
+		button.category = category
+		button.iconKey = nil
+		button.subDot:Hide()
+		Toggles.ApplyIcon(button)
+		button:Show()
+
+		return button
+	end
+
+	button = CreateFrame("Button", nil, Toggles.content)
 	button:SetSize(Toggles.size, Toggles.size)
 	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	button.category = category
@@ -1592,6 +1632,7 @@ function Toggles.Layout()
 	Toggles.content:SetSize(frame:GetSize())
 	Toggles.content.bg:SetShown(sidebar)
 	Toggles.edge = edge
+	if Toggles.clip ~= nil then Toggles.clip:SetScript("OnUpdate", edge ~= nil and Toggles.SlideUpdateFn or nil) end
 	Toggles.LayoutHandle(edge)
 	if edge == nil or Widgets.IsEditing() then
 		Toggles.open = edge ~= nil
@@ -1603,12 +1644,15 @@ function Toggles.Layout()
 	Toggles.Refresh()
 end
 
+function Toggles.SlideUpdateFn(self, elapsed)
+	Toggles.OnSlideUpdate(self, elapsed)
+end
+
 function Toggles.Create()
 	Toggles.frame = Widgets.CreateFrame()
 	Toggles.clip = CreateFrame("Frame", nil, Toggles.frame)
 	Toggles.clip:SetAllPoints(Toggles.frame)
 	if Toggles.clip.SetClipsChildren ~= nil then Toggles.clip:SetClipsChildren(true) end
-	Toggles.clip:SetScript("OnUpdate", function(self, elapsed) Toggles.OnSlideUpdate(self, elapsed) end)
 	Toggles.content = CreateFrame("Frame", nil, Toggles.clip)
 	Toggles.content.bg = Toggles.content:CreateTexture(nil, "BACKGROUND")
 	Toggles.content.bg:SetAllPoints(Toggles.content)
@@ -1671,19 +1715,30 @@ function Notify.Show(label, azeroth, value)
 	Notify.ShowText(MapUtils:Trans(key, nil, label))
 end
 
+function Notify.UpdateFn(self, elapsed)
+	Notify.OnUpdate(self, elapsed)
+end
+
 function Notify.ShowText(text)
 	if Notify.frame == nil or Widgets.IsEditing() then return end
 	Notify.Render(text)
 	Notify.remaining = Notify.holdTime + Notify.fadeTime
 	Notify.frame.text:SetAlpha(1)
+	Notify.frame:SetScript("OnUpdate", Notify.UpdateFn)
 end
 
 function Notify.OnUpdate(_, elapsed)
-	if Notify.remaining == nil or Widgets.IsEditing() then return end
+	if Notify.remaining == nil or Widgets.IsEditing() then
+		if Notify.frame ~= nil then Notify.frame:SetScript("OnUpdate", nil) end
+
+		return
+	end
+
 	Notify.remaining = Notify.remaining - elapsed
 	if Notify.remaining <= 0 then
 		Notify.remaining = nil
 		Notify.frame.text:SetText("")
+		Notify.frame:SetScript("OnUpdate", nil)
 
 		return
 	end
@@ -1696,9 +1751,11 @@ function Notify.Layout()
 	if frame == nil then return end
 	if Widgets.IsEditing() then
 		Notify.remaining = nil
+		frame:SetScript("OnUpdate", nil)
 		frame.text:SetAlpha(1)
 		Notify.Render(MapUtils:Trans("LID_NOTIFYWIDGET"))
 	elseif Notify.remaining == nil then
+		frame:SetScript("OnUpdate", nil)
 		Notify.Render("")
 	end
 
@@ -1723,7 +1780,6 @@ function Notify.Create()
 		OnEditMode = Notify.Layout,
 	}
 
-	frame:SetScript("OnUpdate", function(self, elapsed) Notify.OnUpdate(self, elapsed) end)
 	MapUtils:RegisterMapEditElement(Notify.element)
 end
 
@@ -1816,8 +1872,12 @@ function Party.GetEntry(unit)
 	local mapID = MapUtils:GetUnitMapPosition(unit)
 	local known = mapID ~= nil
 	local info = MapUtils.GetPartyMemberInfo ~= nil and MapUtils:GetPartyMemberInfo(unit) or {}
-	local _, class = UnitClass(unit)
-	local color = info.color or (class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class])
+	local color = info.color
+	if color == nil then
+		local _, class = UnitClass(unit)
+		if class ~= nil and not MapUtils:IsSecret(class) and RAID_CLASS_COLORS ~= nil then color = RAID_CLASS_COLORS[class] end
+	end
+
 	if not known or color == nil then
 		color = {
 			r = Party.offColor[1],
@@ -1828,7 +1888,13 @@ function Party.GetEntry(unit)
 
 	info.known = known
 	info.mapID = mapID
-	return info.name or UnitName(unit) or unit, color, known, info
+	local name = info.name
+	if name == nil then
+		local raw = UnitName(unit)
+		if type(raw) == "string" and raw ~= "" and not MapUtils:IsSecret(raw) then name = raw end
+	end
+
+	return name or unit, color, known, info
 end
 
 function Party.GetSample()
@@ -2185,7 +2251,7 @@ function Player.SyncFollow()
 		end
 	end
 
-	if not exists then MapUtils:SetFollowUnit(nil) end
+	MapUtils:SetFollowUnit(nil)
 end
 
 function Player.OnClick(_, mouseButton)
@@ -2252,7 +2318,7 @@ end
 
 function MapSettings.GetIcon(button)
 	if button.key ~= "CITYMAPSTYLE" then return button.icon end
-	if UnitFactionGroup("player") == "Horde" then return MapSettings.hordeCityIcon end
+	if Toggles.GetPlayerFaction() == "Horde" then return MapSettings.hordeCityIcon end
 
 	return button.icon
 end

@@ -389,7 +389,7 @@ function CityLabels.HideAll()
 	end
 
 	CityLabels.lastState = nil
-	if CityLabels.panel ~= nil and not (MapUtils.IsDebug ~= nil and MapUtils:IsDebug()) then CityLabels.panel:Hide() end
+	if CityLabels.panel ~= nil and (WorldMapFrame == nil or not WorldMapFrame:IsShown() or not (MapUtils.IsDebug ~= nil and MapUtils:IsDebug())) then CityLabels.panel:Hide() end
 end
 
 function CityLabels.BuildStateKey(states, scale, debugOn)

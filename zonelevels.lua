@@ -423,9 +423,10 @@ function ZoneInfo.OnLeave(frame)
 	ZoneInfo.Refresh()
 end
 
-function ZoneInfo.UpdateMouse(frame, zoneID)
+function ZoneInfo.UpdateMouse(frame, zoneID, modOn)
 	local editMode = MapUtils.IsMapEditMode ~= nil and MapUtils:IsMapEditMode()
-	local canHover = not editMode and zoneID ~= nil and MapUtils.HasLegacyProgress ~= nil and MapUtils:HasLegacyProgress(zoneID)
+	local legacyOn = modOn ~= false and MapUtils:GetConfig("LEGACYPROGRESS", true) ~= false
+	local canHover = not editMode and legacyOn and zoneID ~= nil and MapUtils.HasLegacyProgress ~= nil and MapUtils:HasLegacyProgress(zoneID)
 	ZoneInfo.zoneID = canHover and zoneID or nil
 	if InCombatLockdown ~= nil and InCombatLockdown() and frame:IsProtected() then return end
 	frame:EnableMouse(canHover == true)
@@ -482,7 +483,7 @@ function ZoneInfo.Update()
 	local zoneID = nil
 	if title == nil then title, body, zoneID = ZoneInfo.GetZoneContent(mapID, x, y) end
 	body = body or ""
-	ZoneInfo.UpdateMouse(frame, zoneID)
+	ZoneInfo.UpdateMouse(frame, zoneID, modOn)
 	if MapUtils.IsMapEditElementVisible ~= nil and not MapUtils:IsMapEditElementVisible(ZoneInfo.element) then
 		ZoneInfo.key = nil
 		frame:Hide()

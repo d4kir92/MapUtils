@@ -20,19 +20,22 @@ local function IsLocked()
 	return type(BattlefieldMapOptions) == "table" and BattlefieldMapOptions.locked == true
 end
 
-local function CheckForeign()
-	if not foreign and math.abs(frame:GetScale() - lastScale) > SCALE_EPSILON then foreign = true end
-	if foreign then grip:Hide() end
-
-	return foreign
-end
-
 local function IsFinite(value)
+	if MapUtils:IsSecret(value) then return false end
+
 	return type(value) == "number" and value == value and value > -math.huge and value < math.huge
 end
 
 local function IsFinitePositive(value)
 	return IsFinite(value) and value > 0
+end
+
+local function CheckForeign()
+	local s = frame:GetScale()
+	if not foreign and IsFinitePositive(s) and math.abs(s - lastScale) > SCALE_EPSILON then foreign = true end
+	if foreign then grip:Hide() end
+
+	return foreign
 end
 
 local function ToUi()
@@ -76,6 +79,7 @@ end
 
 local function SetScale(value)
 	if not IsFinitePositive(value) then return end
+	if InCombatLockdown() and frame.IsProtected ~= nil and frame:IsProtected() then return end
 	lastScale = value
 	local current = frame:GetScale()
 	if not IsFinitePositive(current) or math.abs(current - value) > SCALE_EPSILON then frame:SetScale(value) end

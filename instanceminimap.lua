@@ -127,24 +127,30 @@ end
 local function FindRawOverlay()
 	if WorldMapFrame == nil or not WorldMapFrame:IsShown() then return nil, nil end
 	local cached = IM.cachedOverlay
-	if cached ~= nil and cached.art ~= nil and cached:IsShown() then
-		local artKey = GetOverlayArtKey(cached.art)
-		if artKey ~= nil then return cached, artKey end
+	if cached ~= nil then
+		if (cached.IsForbidden == nil or not cached:IsForbidden()) and cached.art ~= nil and cached:IsShown() then
+			local artKey = GetOverlayArtKey(cached.art)
+			if artKey ~= nil then return cached, artKey end
+		end
+
+		return nil, nil
 	end
+
 	local container = WorldMapFrame.ScrollContainer
 	if container == nil then return nil, nil end
 	local children = {container:GetChildren()}
 	for i = 1, #children do
 		local child = children[i]
-		if child ~= nil and child.art ~= nil and child.bg ~= nil and child.credit ~= nil then
+		if child ~= nil and (child.IsForbidden == nil or not child:IsForbidden()) and child.art ~= nil and child.bg ~= nil and child.credit ~= nil then
 			HookOverlay(child)
+			IM.cachedOverlay = child
 			if child:IsShown() then
-				IM.cachedOverlay = child
 				local artKey = GetOverlayArtKey(child.art)
 				if artKey ~= nil then return child, artKey end
 			end
 		end
 	end
+
 	return nil, nil
 end
 
@@ -588,18 +594,25 @@ local function ClearOverlayPlanState(overlay)
 end
 
 local function HideVisuals()
+	if not IM.visualsActive and IM.planOverlay == nil and IM.activeInst == nil and IM.activeKey == nil then return end
+	IM.visualsActive = false
 	ClearOverlayPlanState(IM.planOverlay)
-	if IM.plan ~= nil then IM.plan:Hide() end
-	DetachToggleButton(IM.planOverlay)
+	if IM.plan ~= nil and IM.plan:IsShown() then IM.plan:Hide() end
+	if IM.btnAttached then
+		DetachToggleButton(IM.planOverlay or IM.btnOverlay)
+		IM.btnAttached = false
+	end
+
 	HidePlanArrow()
+	IM.planOverlay = nil
 	IM.activeInst = nil
 	IM.activeFloor = nil
 	IM.activeKey = nil
 	IM.btnOn = nil
+	IM.btnCompact = nil
 	IM.drag = nil
 end
 
--- returns true when the player dot moved on the plan
 local function UpdatePlayerDot(mapData, instID)
 	local wx, wy, _, facing, _, showArrow = MapUtils:GetLiveInstancePosition("MapUtils_Minimap", instID, true)
 	if wx == nil then
@@ -636,7 +649,6 @@ local function UpdatePlayerDot(mapData, instID)
 	return moved
 end
 
--- per-frame dot update between the throttled refreshes, so the dot glides instead of stepping
 local function UpdatePlayerDotFrame()
 	local mapData = IM.dotMap
 	if mapData == nil or IM.plan == nil or not IM.plan:IsShown() or IM.baseW <= 0 or mapData.w == nil or mapData.w <= 0 then return end
@@ -684,6 +696,28 @@ local function UpdatePlanArrow(mapData, instID)
 	if IM.arrow ~= nil and IM.arrowPx ~= nil and not IM.arrow:IsShown() then IM.arrow:Show() end
 end
 
+local function OverlayIsMinimapOn()
+	return IM.activeInst ~= nil and IsMinimapViewOn(IM.activeInst)
+end
+
+local function OverlayMinimapLabel()
+	return MapUtils.Trans ~= nil and MapUtils:Trans("LID_MINIMAPVIEW") or "Minimap view"
+end
+
+local function OverlayMinimapToggle()
+	local curInst = IM.activeInst
+	if curInst == nil then return end
+	SetMinimapViewOn(curInst, not IsMinimapViewOn(curInst))
+	if IM.btn ~= nil then UpdateButtonVisual(IM.btn, curInst) end
+	IM.activeFloor = nil
+	Refresh()
+end
+
+local function OverlayOnWheel(delta)
+	local plan = IM.plan
+	if plan ~= nil and plan.onWheel ~= nil then plan.onWheel(plan, delta) end
+end
+
 Refresh = function()
 	local overlay, artKey = FindRawOverlay()
 	if overlay == nil then
@@ -693,19 +727,29 @@ Refresh = function()
 	local instID, floorIdx = MatchOverlayData(artKey)
 	local mapData = GetMapData(instID)
 	if mapData == nil then
-		ClearOverlayPlanState(overlay)
-		if IM.plan ~= nil then IM.plan:Hide() end
-		DetachToggleButton(overlay)
-		HidePlanArrow()
-		IM.activeInst = nil
-		IM.activeFloor = nil
-		IM.activeKey = artKey
-		IM.btnOn = nil
-		IM.drag = nil
+		if IM.visualsActive or IM.activeKey ~= artKey then
+			ClearOverlayPlanState(overlay)
+			if IM.plan ~= nil and IM.plan:IsShown() then IM.plan:Hide() end
+			if IM.btnAttached then
+				DetachToggleButton(overlay)
+				IM.btnAttached = false
+			end
+			HidePlanArrow()
+			IM.visualsActive = false
+			IM.activeInst = nil
+			IM.activeFloor = nil
+			IM.activeKey = artKey
+			IM.btnOn = nil
+			IM.btnCompact = nil
+			IM.drag = nil
+		end
+
 		return
 	end
 
+	IM.visualsActive = true
 	local floorChanged = IM.activeInst ~= instID or IM.activeFloor ~= floorIdx
+	local keyChanged = IM.activeKey ~= artKey
 	IM.activeInst = instID
 	IM.activeFloor = floorIdx
 	IM.activeKey = artKey
@@ -724,41 +768,31 @@ Refresh = function()
 	elseif IM.btnOverlay ~= overlay then
 		IM.btnOverlay = overlay
 	end
-	overlay._muIsMinimapOn = function() return IM.activeInst ~= nil and IsMinimapViewOn(IM.activeInst) end
-	overlay._muMinimapLabel = function() return MapUtils.Trans ~= nil and MapUtils:Trans("LID_MINIMAPVIEW") or "Minimap view" end
-	overlay._muMinimapToggle = function()
-		local curInst = IM.activeInst
-		if curInst == nil then return end
-		SetMinimapViewOn(curInst, not IsMinimapViewOn(curInst))
-		if IM.btn ~= nil then UpdateButtonVisual(IM.btn, curInst) end
-		IM.activeFloor = nil
-		Refresh()
-	end
+	overlay._muIsMinimapOn = OverlayIsMinimapOn
+	overlay._muMinimapLabel = OverlayMinimapLabel
+	overlay._muMinimapToggle = OverlayMinimapToggle
 	local minimapOn = IsMinimapViewOn(instID)
 	local toolbarEnabled = overlay.IsToolbarEnabled == nil or overlay:IsToolbarEnabled() ~= false
 	local wasPlanShown = overlay._muPlanShown == true
 	local needsDock = overlay.toolbar ~= nil and (IM.btn:GetParent() ~= overlay.toolbar or overlay.toolbar.extraButton ~= IM.btn)
-	local btnNeedsLayout = floorChanged or needsDock or (IM.btn:IsShown() ~= toolbarEnabled) or IM.btnOn ~= minimapOn
 	local compactMode = false
 	if minimapOn then
 		local plan = EnsurePlan(overlay, instID, mapData)
 		local wasHidden = not plan:IsShown()
 		overlay._muPlanShown = true
 		overlay._muPinCanvas = plan.canvas
-		overlay._muOnWheel = function(delta)
-			if plan.onWheel ~= nil then plan.onWheel(plan, delta) end
-		end
-		if floorChanged or wasHidden or overlay._muPinProject == nil then
+		overlay._muOnWheel = OverlayOnWheel
+		if floorChanged or keyChanged or wasHidden or overlay._muPinProject == nil then
 			overlay._muPinProject = BuildPinProjector(artKey, mapData)
 		end
 		compactMode = overlay._muPinProject == nil
 		plan:Show()
-		if floorChanged or wasHidden then
+		if floorChanged or keyChanged or wasHidden then
 			ApplyFloorStyling(floorIdx)
 		end
-		LayoutPlan(overlay, mapData, floorIdx, floorChanged or wasHidden)
+		LayoutPlan(overlay, mapData, floorIdx, floorChanged or keyChanged or wasHidden)
 		UpdatePlanArrow(mapData, instID)
-		if (floorChanged or wasHidden or not wasPlanShown) and overlay.SyncMinimapPins ~= nil then
+		if (floorChanged or keyChanged or wasHidden or not wasPlanShown) and overlay.SyncMinimapPins ~= nil then
 			overlay.SyncMinimapPins()
 		end
 	else
@@ -769,8 +803,11 @@ Refresh = function()
 		end
 		HidePlanArrow()
 	end
+	local btnNeedsLayout = floorChanged or keyChanged or needsDock or (IM.btn:IsShown() ~= toolbarEnabled) or IM.btnOn ~= minimapOn or IM.btnCompact ~= compactMode
 	if btnNeedsLayout then
 		IM.btnOn = minimapOn
+		IM.btnCompact = compactMode
+		IM.btnAttached = true
 		UpdateButtonVisual(IM.btn, instID)
 		AttachToggleButton(IM.btn, overlay, compactMode)
 	end
