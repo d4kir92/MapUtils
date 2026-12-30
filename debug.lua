@@ -334,7 +334,7 @@ function MapUtils:ApplyPinEdits(mapID, list, enabledKinds)
 end
 
 function MapUtils:GetDebugInstancePins(info, skipRefresh)
-	if info.key == nil then return nil end
+	if info == nil or info.key == nil then return nil end
 	local mapKey = "instance:" .. info.key
 	PinEdit.instanceMapKey = mapKey
 	if PinEdit.instanceRows[mapKey] ~= nil then return PinEdit.instanceRows[mapKey] end
@@ -376,7 +376,7 @@ function MapUtils:GetDebugInstancePins(info, skipRefresh)
 			row.speed = entry.speed
 		end
 		if entry.kind == "item" and row[4] == nil then row[4] = 134400 end
-		row.debugEntry, row.debugMapKey = entry, mapKey
+		if debugging then row.debugEntry, row.debugMapKey = entry, mapKey end
 		tinsert(rows, row)
 	end
 	PinEdit.instanceRows[mapKey] = rows

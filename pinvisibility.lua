@@ -52,6 +52,7 @@ local PinVisibility = {
 		["LIBRARYBOOKWORLDMAPPINS"] = false,
 		["PROFESSIONWORLDMAPPINS"] = true,
 		["DARKMOONWORLDMAPPINS"] = true,
+		["CUSTOMMARKERWORLDMAPPINS"] = true,
 	},
 	parentModules = {
 		["PIERS"] = "MAPICONS",

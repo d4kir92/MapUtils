@@ -20,6 +20,11 @@ local EXCLUDED_KEYS = {
 	["SHAREDSETTINGS"] = true,
 	["CONVERGENCECAPTURES"] = true,
 	["POIICONS"] = true,
+	["TRANSPORTSYNC"] = true,
+	["TRANSPORTLOG"] = true,
+	["captures"] = true,
+	["flightKnowledge"] = true,
+	["flightKnowledgeVersion"] = true,
 }
 
 local function CanEncode()

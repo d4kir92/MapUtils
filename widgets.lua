@@ -782,6 +782,7 @@ function Toggles.ResetDefaults()
 			else
 				if category.resetChildren ~= nil then category.resetChildren() end
 				MAUTTAB[category.key .. "_AZEROTH"] = nil
+				MAUTTAB[category.key] = category.default
 				Toggles.Apply(category, false, category.default)
 			end
 		end

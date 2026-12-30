@@ -347,17 +347,29 @@ function QN.AddEntry(entries, seen, kind, level, progress, have, need, dedupeKey
 	if dedupeKey ~= nil then seen[dedupeKey] = entry end
 end
 
+function QN.CanAccessTable(tbl)
+	if type(tbl) ~= "table" or QN.IsSecret(tbl) then return false end
+	if canaccesstable ~= nil then return canaccesstable(tbl) == true end
+	if issecrettable ~= nil then
+		local ok, secret = pcall(issecrettable, tbl)
+		if ok and secret == true then return false end
+	end
+
+	return true
+end
+
 function QN.FromTooltip(unit, entries, seen, tipMine)
 	if not MapUtils:IsForever() or C_TooltipInfo == nil or C_TooltipInfo.GetUnit == nil then return end
 	local types = Enum and Enum.TooltipDataLineType
 	if types == nil or types.QuestObjective == nil then return end
 	local ok, data = pcall(C_TooltipInfo.GetUnit, unit)
-	if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return end
+	if not ok or not QN.CanAccessTable(data) or not QN.CanAccessTable(data.lines) then return end
 	local me = QN.Plain(UnitName, "player")
 	local mine = true
 	local questTitle = nil
 	for _, line in ipairs(data.lines) do
-		local kind, text = line.type, line.leftText
+		local kind, text = nil, nil
+		if QN.CanAccessTable(line) then kind, text = line.type, line.leftText end
 		if not QN.IsSecret(kind) and not QN.IsSecret(text) and type(text) == "string" then
 			if kind == types.QuestTitle then
 				questTitle = string.lower(text)

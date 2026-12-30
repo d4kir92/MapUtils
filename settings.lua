@@ -378,6 +378,14 @@ function Preset.Apply(entry, overrides)
 
 	for key, enabled in pairs(entry.pins or {}) do
 		MapUtils:SetMapOption(key .. "_ENABLED", enabled == true)
+		if enabled == true and key ~= "GUILDMEMBERPINS" then
+			if MapUtils.KeepPinAzerothState ~= nil then MapUtils:KeepPinAzerothState(key, true) end
+			if (key == "DUNGEONWORLDMAPPINS" or key == "MEETINGSTONEWORLDMAPPINS") and MapUtils.SetSharedSetting ~= nil then
+				MapUtils:SetSharedSetting(key, true)
+			else
+				MapUtils:SV(MAUTTAB, key, true)
+			end
+		end
 	end
 
 	for key, azeroth in pairs(entry.pinAzeroth or {}) do
@@ -1149,7 +1157,10 @@ function MapUtils:InitSetting()
 		MAUTTAB["PRESETSHOWN"] = true
 	end
 
-	if not isFirstUse and MAUTTAB["SEARCHWIDGET"] == nil then MAUTTAB["SEARCHWIDGET"] = true end
+	if not isFirstUse and MAUTTAB["SEARCHWIDGET"] == nil then
+		MAUTTAB["SEARCHWIDGET"] = true
+		if MapUtils.RefreshMapSearch ~= nil then MapUtils:RefreshMapSearch() end
+	end
 
 	MapUtils:SetVersion()
 	MapUtils:SetAppendTab(MAUTTAB)
@@ -1574,11 +1585,25 @@ function MapUtils:InitSetting()
 		local mmKey = cfg.minimapKey
 		local mmDef = cfg.minimapDefault ~= false
 		local mmShared = cfg.minimapShared == true
+		local zoneDef = cfg.zoneDefault ~= false
 		local refreshFn = cfg.refresh or RefreshPins
 		local isZoneOnly = cfg.zoneOnly == true or MapUtils:IsPinZoneOnly(key)
+		local function SyncControls()
+			local enCb = optionCheckboxes[key .. "_ENABLED"]
+			if enCb ~= nil then enCb:SetChecked(MapUtils:GetConfig(key .. "_ENABLED", true) == true) end
+			if mmKey ~= nil then
+				local mmCb = optionCheckboxes[mmKey]
+				if mmCb ~= nil then mmCb:SetChecked(MapUtils:GetConfig(mmKey, mmShared and SharedDefault(mmKey) or mmDef) == true) end
+			end
+			if mod ~= nil and maset ~= nil and maset.SyncModuleToggle ~= nil then maset:SyncModuleToggle(mod, MapUtils:IsModuleEnabled(mod)) end
+		end
+
 		local function NotifyAll()
 			refreshFn()
+			SyncControls()
 			if MapUtils.RefreshPinToggles then MapUtils:RefreshPinToggles() end
+			Appearance.Sync()
+			if maset ~= nil then maset:UpdateDependencies() end
 		end
 
 		local function GetMM()
@@ -1625,15 +1650,15 @@ function MapUtils:InitSetting()
 			["configureTooltip"] = cfg.configureTooltip,
 			["pageTooltip"] = cfg.pageTooltip,
 			["getEnabled"] = function()
-				local worldOn = MapUtils:IsPinCategoryEnabled(key) and (MapUtils:GetPinScopeSetting(key, true, false) or (not isZoneOnly and MapUtils:GetPinScopeSetting(key, true, true)))
+				local worldOn = MapUtils:IsPinCategoryEnabled(key) and (MapUtils:GetPinScopeSetting(key, zoneDef, false) or (not isZoneOnly and MapUtils:GetPinScopeSetting(key, zoneDef, true)))
 
 				return worldOn or GetMM()
 			end,
 			["setEnabled"] = function(val)
 				if val then
 					EnsureEnabled()
-					MapUtils:KeepPinAzerothState(key, true)
-					if not MapUtils:GetPinScopeSetting(key, true, false) and (isZoneOnly or not MapUtils:GetPinScopeSetting(key, true, true)) then
+					MapUtils:KeepPinAzerothState(key, zoneDef)
+					if not MapUtils:GetPinScopeSetting(key, zoneDef, false) and (isZoneOnly or not MapUtils:GetPinScopeSetting(key, zoneDef, true)) then
 						SetWorldKey(true)
 					end
 					if mmKey ~= nil and mmDef then SetMM(true) end
@@ -1644,9 +1669,9 @@ function MapUtils:InitSetting()
 
 				NotifyAll()
 			end,
-			["getZone"] = function() return MapUtils:IsPinCategoryEnabled(key) and MapUtils:GetPinScopeSetting(key, true, false) end,
+			["getZone"] = function() return MapUtils:IsPinCategoryEnabled(key) and MapUtils:GetPinScopeSetting(key, zoneDef, false) end,
 			["setZone"] = function(val)
-				MapUtils:KeepPinAzerothState(key, true)
+				MapUtils:KeepPinAzerothState(key, zoneDef)
 				if val then EnsureEnabled() end
 				SetWorldKey(val)
 				NotifyAll()
@@ -1669,14 +1694,16 @@ function MapUtils:InitSetting()
 						MAUTTAB[mmKey] = nil
 					end
 				end
+
+				SyncControls()
 			end,
 		}
 
 		if not isZoneOnly then
-			row.getAzeroth = function() return MapUtils:IsPinCategoryEnabled(key) and MapUtils:GetPinScopeSetting(key, true, true) end
+			row.getAzeroth = function() return MapUtils:IsPinCategoryEnabled(key) and MapUtils:GetPinScopeSetting(key, zoneDef, true) end
 			row.setAzeroth = function(val)
 				if val then EnsureEnabled() end
-				MapUtils:SetPinAzerothShown(key, true, val)
+				MapUtils:SetPinAzerothShown(key, zoneDef, val)
 				NotifyAll()
 			end
 		end
@@ -1802,6 +1829,7 @@ function MapUtils:InitSetting()
 			["label"] = "LID_SPIRITHEALERS",
 			["desc"] = "LID_SUBSPIRITHEALERSDESC",
 			["icon"] = "Interface\\AddOns\\MapUtils\\media\\spirithealer",
+			["zoneDefault"] = false,
 			["minimapKey"] = "SPIRITHEALERMINIMAPPINS",
 			["minimapDefault"] = false,
 			["extras"] = {
@@ -1835,6 +1863,7 @@ function MapUtils:InitSetting()
 			["label"] = "LID_ICONROW_TOWNS",
 			["desc"] = "LID_TOWNPOIS",
 			["icon"] = "Interface\\Icons\\Spell_Arcane_TeleportStormWind",
+			["zoneDefault"] = false,
 			["refresh"] = refreshPoi,
 			["extras"] = {
 				MakeExtraCheckbox("TOWNPOISEXTENDED", false, "LID_TOWNPOISEXTENDED", "LID_TOWNPOISEXTENDEDDESC", refreshPoi),
@@ -1847,6 +1876,7 @@ function MapUtils:InitSetting()
 			["label"] = "LID_ICONROW_CAPITALS",
 			["desc"] = "LID_CAPITALPOIS",
 			["icon"] = "Interface\\Icons\\INV_BannerPVP_02",
+			["zoneDefault"] = false,
 			["refresh"] = refreshPoi,
 			["extras"] = {
 				MakeExtraCheckbox("CAPITALPOISOPPOSITEFACTION", false, "LID_CAPITALPOISOPPOSITEFACTION", "LID_CAPITALPOISOPPOSITEFACTIONDESC", refreshPoi),
@@ -2034,6 +2064,8 @@ function MapUtils:InitSetting()
 		if MapUtils.RefreshQuestGivers then MapUtils:RefreshQuestGivers() end
 		if MapUtils.RefreshQuestTurnIns then MapUtils:RefreshQuestTurnIns() end
 		if MapUtils.RefreshPinToggles then MapUtils:RefreshPinToggles() end
+		Appearance.Sync()
+		if maset ~= nil then maset:UpdateDependencies() end
 	end
 
 	maset:AddIconMatrix({
@@ -2194,6 +2226,27 @@ function MapUtils:InitSetting()
 			for _, key in ipairs({"QUESTGIVEREVENT", "QUESTGIVERDAILY", "QUESTGIVERREP", "QUESTGIVERPVP", "QUESTGIVERCLOTH"}) do
 				local added = key == "QUESTGIVERCLOTH" and "2026-11-20" or (key == "QUESTGIVERREP" or key == "QUESTGIVERPVP") and "2026-11-16" or ADDED_1104
 				Requires(AddCheckbox(key, false, function() MapUtils:RefreshQuestGivers() end, nil, added, questIcons[key]), "QUESTGIVERWORLDMAPPINS_ENABLED")
+			end
+
+			if MapUtils.IsLowLevelQuestsShown ~= nil and MapUtils.SetLowLevelQuestsShown ~= nil then
+				local lowLevel = maset:AddCheckbox({
+					["label"] = "LID_QUESTGIVERLOWLEVEL",
+					["search"] = "QUESTGIVERLOWLEVEL low level trivial",
+					["added"] = "2026-12-30",
+					["icon"] = {
+						["atlas"] = "TrivialQuests",
+						["fallback"] = "Interface\\Minimap\\Tracking\\TrivialQuests",
+					},
+					["value"] = MapUtils:IsLowLevelQuestsShown(),
+					["func"] = function(value)
+						MapUtils:SetLowLevelQuestsShown(value)
+						Appearance.Sync()
+						maset:UpdateDependencies()
+					end,
+				})
+				optionCheckboxes["QUESTGIVERLOWLEVEL"] = lowLevel
+				Requires(lowLevel, "QUESTGIVERWORLDMAPPINS_ENABLED")
+				AddTooltip(lowLevel, "LID_QUESTGIVERLOWLEVEL", "LID_QUESTGIVERLOWLEVELDESC")
 			end
 
 			local unexplored = AddCheckbox("QUESTGIVERSHOWUNEXPLORED", true, function() MapUtils:RefreshQuestGivers() end, "LID_SHOWUNEXPLORED", "2026-12-07")

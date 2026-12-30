@@ -88,6 +88,7 @@ function Ext.BuildEntry(ext, raw, sourceMapID)
 	if type(raw) ~= "table" then return nil end
 	local x, y = tonumber(raw.x), tonumber(raw.y)
 	if x == nil or y == nil then return nil end
+	local fallbackIcon = (ext.atlas ~= nil and MapUtils.FindAtlas ~= nil and MapUtils:FindAtlas(ext.atlas)) or ext.icon
 
 	return {
 		kind = ext.kind,
@@ -100,7 +101,7 @@ function Ext.BuildEntry(ext, raw, sourceMapID)
 		name = raw.name or ext.label,
 		subtitle = raw.subtitle,
 		lines = raw.lines,
-		icon = raw.icon or ext.icon,
+		icon = raw.icon or fallbackIcon,
 		data = raw.data,
 		raw = raw,
 	}

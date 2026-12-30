@@ -67,8 +67,19 @@ function QI.NpcIDFromGUID(guid)
 	return tonumber(npcID)
 end
 
+function QI.CanAccessTable(tbl)
+	if type(tbl) ~= "table" or QI.IsSecret(tbl) then return false end
+	if canaccesstable ~= nil then return canaccesstable(tbl) == true end
+	if issecrettable ~= nil then
+		local ok, secret = pcall(issecrettable, tbl)
+		if ok and secret == true then return false end
+	end
+
+	return true
+end
+
 function QI.GetUnitNpcID(tooltip, data)
-	if type(data) == "table" then
+	if QI.CanAccessTable(data) then
 		local npcID = QI.NpcIDFromGUID(data.guid)
 		if npcID ~= nil then return npcID end
 	end
@@ -395,7 +406,7 @@ end
 
 function QI.GetItemDetails(tooltip, data)
 	local itemID, itemName = nil, nil
-	if type(data) == "table" and type(data.id) == "number" and not QI.IsSecret(data.id) then itemID = data.id end
+	if QI.CanAccessTable(data) and type(data.id) == "number" and not QI.IsSecret(data.id) then itemID = data.id end
 	if tooltip.GetItem then
 		local name, link = tooltip:GetItem()
 		if type(name) == "string" and name ~= "" and not QI.IsSecret(name) then itemName = name end
@@ -427,9 +438,9 @@ end
 
 function QI.ScanTooltipFlags(tooltip, data)
 	local isQuestLine, isStartLine = false, false
-	if type(data) == "table" and type(data.lines) == "table" then
+	if QI.CanAccessTable(data) and QI.CanAccessTable(data.lines) then
 		for _, entry in ipairs(data.lines) do
-			local text = type(entry) == "table" and entry.leftText or nil
+			local text = QI.CanAccessTable(entry) and entry.leftText or nil
 			if type(text) == "string" and not QI.IsSecret(text) then
 				if ITEM_BIND_QUEST and text == ITEM_BIND_QUEST then isQuestLine = true end
 				if ITEM_STARTS_QUEST and text == ITEM_STARTS_QUEST then

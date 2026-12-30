@@ -135,7 +135,7 @@ end
 local function GetPlayerPos(mapID)
 	if mapID == nil or MapUtils:IsSecret(mapID) then return nil end
 	local wy, wx = UnitPosition("player")
-	if MapUtils:AnySecret(wx, wy) then return nil end
+	if MapUtils:AnySecret(wx, wy) then wx, wy = nil, nil end
 	local now = GetTime()
 	if wx == nil then
 		if mapID == playerPos.mapID and playerPos.wx == nil and now - (playerPos.fallbackTime or 0) < 0.1 then return playerPos.x, playerPos.y end
@@ -215,18 +215,16 @@ end
 local function RefreshPlayer(child, mapID, width, height, scrollScale, childScale, scrollLeft, scrollTop, viewChanged)
 	local last = state.last
 	if not state.playerOn or C_Map == nil or C_Map.GetPlayerMapPosition == nil then
-		ShowCoords("player")
-		last.wx, last.wy = nil, nil
+		if last.wx ~= nil or last.playerShown then
+			ShowCoords("player")
+			last.wx, last.wy, last.playerShown = nil, nil, false
+		end
 
 		return
 	end
 
 	local wy, wx = UnitPosition("player")
-	if MapUtils:AnySecret(wx, wy) then
-		ShowCoords("player")
-
-		return
-	end
+	if MapUtils:AnySecret(wx, wy) then wx, wy = nil, nil end
 
 	if not viewChanged and wx ~= nil and wx == last.wx and wy == last.wy then return end
 	last.wx, last.wy = wx, wy
@@ -235,6 +233,7 @@ local function RefreshPlayer(child, mapID, width, height, scrollScale, childScal
 	local childWidth, childHeight = child:GetSize()
 	if x == nil or y == nil or left == nil or top == nil or childWidth == nil or childHeight == nil then
 		ShowCoords("player")
+		last.playerShown = false
 
 		return
 	end
@@ -243,6 +242,7 @@ local function RefreshPlayer(child, mapID, width, height, scrollScale, childScal
 	local px = (left * scale - scrollLeft + x * childWidth * scale) / width
 	local py = (scrollTop - top * scale + y * childHeight * scale) / height
 	if px >= 0 and px <= 1 and py >= 0 and py <= 1 then
+		last.playerShown = true
 		ShowCoords("player", x, y, px, py, width, height, 0.1)
 	else
 		ShowCoords("player")

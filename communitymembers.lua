@@ -144,8 +144,8 @@ end
 function Community.Scan()
 	Community.scanPending = nil
 	local online, rosterZones, clubNames, statuses = {}, {}, {}, {}
-	local guildType = Enum and Enum.ClubType and Enum.ClubType.Guild or 1
-	local charType = Enum and Enum.ClubType and Enum.ClubType.Character or 2
+	local guildType = Enum and Enum.ClubType and Enum.ClubType.Guild or 2
+	local charType = Enum and Enum.ClubType and Enum.ClubType.Character or 1
 	local okClubs, clubs = pcall(C_Club.GetSubscribedClubs)
 	if okClubs and Community.CanAccessTable(clubs) then
 		for _, club in ipairs(clubs) do
@@ -193,6 +193,7 @@ function Community.Deliver(name, message)
 end
 
 function Community.Pump()
+	if C_ChatInfo ~= nil and C_ChatInfo.InChatMessagingLockdown ~= nil and C_ChatInfo.InChatMessagingLockdown() then return end
 	local key = tremove(Community.order, 1)
 	if key == nil then
 		Community.sender:Cancel()
@@ -206,9 +207,10 @@ function Community.Pump()
 	if item ~= nil then Community.Deliver(item[1], item[2]) end
 end
 
-function Community.Queue(name, message)
-	if Community.outbox[name] == nil then tinsert(Community.order, name) end
-	Community.outbox[name] = {name, message}
+function Community.Queue(name, message, isPos)
+	local key = isPos and (name .. "\001P") or name
+	if Community.outbox[key] == nil then tinsert(Community.order, key) end
+	Community.outbox[key] = {name, message}
 	if Community.sender == nil then Community.sender = C_Timer.NewTicker(Community.sendDelay, MapUtils.Profile("community Pump", Community.Pump)) end
 end
 
@@ -255,7 +257,7 @@ function Community.Broadcast()
 	local friendsShare = friends ~= nil and friends.IsSharing()
 	for name in pairs(Community.known) do
 		if Community.online[name] ~= nil and not (guildShares and guild.online[name] == true) and not (friendsShare and friends.online[name] ~= nil) then
-			Community.Queue(name, message)
+			Community.Queue(name, message, true)
 		end
 	end
 
@@ -271,7 +273,7 @@ function Community.SendPositionTo(name)
 	local mapID, x, y = MapUtils.GuildMembers.GetOwnPosition()
 	if mapID == nil then return end
 	local message = Community.BuildMessage(mapID, x, y)
-	if message ~= nil then Community.Queue(name, message) end
+	if message ~= nil then Community.Queue(name, message, true) end
 end
 
 function Community.Store(name, mapID, x, y, class, level, taxi, faction)

@@ -653,6 +653,7 @@ if WorldMapFrame.OnMapChanged ~= nil then
 	hooksecurefunc(WorldMapFrame, "OnMapChanged", function()
 		dirty = true
 		HideTooltip()
+		SyncUpdater()
 		if WorldMapFrame:IsShown() and MapUtils:IsDiscoveryAreasEnabled() then UpdateOverlay() end
 	end)
 end

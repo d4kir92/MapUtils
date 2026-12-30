@@ -518,6 +518,7 @@ function Transport.AcquirePin(list, index, parent)
 		pin:EnableMouse(true)
 		pin:SetScript("OnEnter", Transport.OnPinEnter)
 		pin:SetScript("OnLeave", Transport.OnPinLeave)
+		pin:SetScript("OnHide", Transport.OnPinLeave)
 		list[index] = pin
 	end
 
@@ -525,6 +526,7 @@ function Transport.AcquirePin(list, index, parent)
 end
 
 function Transport.ShowPin(pin, id, route, size, angle, zoning, physicalHeight, keepPoints)
+	local routeChanged = pin.routeID ~= id
 	pin.routeID = id
 	local icon = Transport.media .. (route.icon or Transport.icons[route.kind] or Transport.icons.ship)
 	local iconChanged = pin.icon ~= icon
@@ -568,7 +570,7 @@ function Transport.ShowPin(pin, id, route, size, angle, zoning, physicalHeight, 
 
 	if not keepPoints then pin:ClearAllPoints() end
 	if not pin:IsShown() then pin:Show() end
-	if GameTooltip:IsOwned(pin) and GetTime() - (pin.tooltipTime or 0) >= 1 then Transport.RefreshTooltip(pin) end
+	if GameTooltip:IsOwned(pin) and (routeChanged or GetTime() - (pin.tooltipTime or 0) >= 1) then Transport.RefreshTooltip(pin) end
 end
 
 function Transport.HideFrom(list, first)

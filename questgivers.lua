@@ -336,20 +336,60 @@ function QG.ReadSkills(force)
 	end
 end
 
-function QG.TracksLowLevelQuests()
-	if not C_Minimap then return false end
+function QG.FindLowLevelTrackingIndex()
+	if C_Minimap == nil or C_Minimap.GetNumTrackingTypes == nil or C_Minimap.GetTrackingInfo == nil then return nil end
 	local filterID = Enum and Enum.MinimapTrackingFilter and Enum.MinimapTrackingFilter.TrivialQuests
-	if filterID and C_Minimap.IsFilteredOut then return not C_Minimap.IsFilteredOut(filterID) end
-	if not C_Minimap.GetNumTrackingTypes or not C_Minimap.GetTrackingInfo then return false end
-	for index = 1, C_Minimap.GetNumTrackingTypes() do
+	local count = C_Minimap.GetNumTrackingTypes()
+	if type(count) ~= "number" or MapUtils:IsSecret(count) then return nil end
+	for index = 1, count do
 		local info = C_Minimap.GetTrackingInfo(index)
-		if info and info.active then
+		if type(info) == "table" and not MapUtils:IsSecret(info) and (canaccesstable == nil or canaccesstable(info)) then
 			local filter = filterID and C_Minimap.GetTrackingFilter and C_Minimap.GetTrackingFilter(index)
-			if (filter and filter.filterID == filterID) or info.name == MINIMAP_TRACKING_TRIVIAL_QUESTS then return true end
+			local filterMatch = type(filter) == "table" and not MapUtils:IsSecret(filter) and (canaccesstable == nil or canaccesstable(filter)) and not MapUtils:IsSecret(filter.filterID) and filter.filterID == filterID
+			local nameMatch = MINIMAP_TRACKING_TRIVIAL_QUESTS ~= nil and not MapUtils:IsSecret(info.name) and info.name == MINIMAP_TRACKING_TRIVIAL_QUESTS
+			if filterMatch or nameMatch then return index, info end
 		end
 	end
 
-	return false
+	return nil
+end
+
+function QG.TracksLowLevelQuests()
+	if C_Minimap ~= nil then
+		local filterID = Enum and Enum.MinimapTrackingFilter and Enum.MinimapTrackingFilter.TrivialQuests
+		if filterID ~= nil and C_Minimap.IsFilteredOut ~= nil then
+			local filtered = C_Minimap.IsFilteredOut(filterID)
+			if not MapUtils:IsSecret(filtered) and type(filtered) == "boolean" then return not filtered end
+		end
+
+		local idx, info = QG.FindLowLevelTrackingIndex()
+		if idx ~= nil and info ~= nil then
+			return not MapUtils:IsSecret(info.active) and info.active == true
+		end
+	end
+
+	return MapUtils:GetConfig("QUESTGIVERLOWLEVEL", false) == true
+end
+
+function MapUtils:IsLowLevelQuestsShown()
+	return QG.TracksLowLevelQuests()
+end
+
+function MapUtils:SetLowLevelQuestsShown(value, ensurePins)
+	local target = value == true
+	local idx = QG.FindLowLevelTrackingIndex()
+	if idx ~= nil and C_Minimap ~= nil and C_Minimap.SetTracking ~= nil then
+		pcall(C_Minimap.SetTracking, idx, target)
+	else
+		MAUTTAB = MAUTTAB or {}
+		MapUtils:SV(MAUTTAB, "QUESTGIVERLOWLEVEL", target)
+	end
+
+	if MapUtils.SyncOptionCheckbox ~= nil then MapUtils:SyncOptionCheckbox("QUESTGIVERLOWLEVEL", target) end
+	if target and ensurePins then QG.EnsurePinsEnabled() end
+	MapUtils:RefreshQuestGivers()
+	if MapUtils.InvalidateMapSearchQuests ~= nil then MapUtils:InvalidateMapSearchQuests() end
+	if WorldMapFrame ~= nil and WorldMapFrame:IsShown() then QG.Update() end
 end
 
 function QG.ReadPlayer()
@@ -1411,8 +1451,9 @@ function QG.ReadCreatureName(npcID)
 	local text = nil
 	if C_TooltipInfo ~= nil and C_TooltipInfo.GetHyperlink ~= nil then
 		local ok, data = pcall(C_TooltipInfo.GetHyperlink, link)
-		local line = ok and type(data) == "table" and data.lines and data.lines[1] or nil
-		text = line and line.leftText
+		local lines = ok and type(data) == "table" and not MapUtils:IsSecret(data) and (canaccesstable == nil or canaccesstable(data)) and data.lines or nil
+		local line = type(lines) == "table" and not MapUtils:IsSecret(lines) and (canaccesstable == nil or canaccesstable(lines)) and lines[1] or nil
+		text = type(line) == "table" and not MapUtils:IsSecret(line) and (canaccesstable == nil or canaccesstable(line)) and line.leftText or nil
 	end
 
 	if MapUtils:IsSecret(text) then return nil end
@@ -2324,6 +2365,10 @@ updater:SetScript(
 			QG.minimapCacheKey = nil
 			QG.minimapSourceKey = nil
 			if event == "QUEST_TURNED_IN" then QG.logDirty = true end
+			if event == "MINIMAP_UPDATE_TRACKING" then
+				if MapUtils.SyncOptionCheckbox ~= nil then MapUtils:SyncOptionCheckbox("QUESTGIVERLOWLEVEL", QG.TracksLowLevelQuests()) end
+				if MapUtils.InvalidateMapSearchQuests ~= nil then MapUtils:InvalidateMapSearchQuests() end
+			end
 			if event == "SKILL_LINES_CHANGED" or event == "LEARNED_SPELL_IN_SKILL_LINE" or event == "LEARNED_SPELL_IN_TAB" or event == "PLAYER_LEVEL_UP" then QG.skillsDirty = true end
 			QG.ScheduleWarm()
 			if event == "UPDATE_FACTION" then
@@ -2535,8 +2580,9 @@ function QG.FindMinimapAtCursor(mapID, cx, cy, mapW, mapH, unitsPerYard)
 	local seenTurnins = {}
 	if C_QuestLog and C_QuestLog.GetQuestsOnMap and C_QuestLog.ReadyForTurnIn then
 		for _, poi in ipairs(C_QuestLog.GetQuestsOnMap(mapID) or {}) do
-			local qid = poi.questID
-			if qid and not seenTurnins[qid] and not MapUtils:IsSecret(qid) and C_QuestLog.ReadyForTurnIn(qid) and type(poi.x) == "number" and type(poi.y) == "number" then
+			local accessible = type(poi) == "table" and not MapUtils:IsSecret(poi) and (canaccesstable == nil or canaccesstable(poi))
+			local qid = accessible and poi.questID or nil
+			if qid and not MapUtils:IsSecret(qid) and not seenTurnins[qid] and C_QuestLog.ReadyForTurnIn(qid) and type(poi.x) == "number" and type(poi.y) == "number" and not MapUtils:AnySecret(poi.x, poi.y) then
 				local dx = (poi.x - cx) * mapW * unitsPerYard
 				local dy = (poi.y - cy) * mapH * unitsPerYard
 				local d2 = dx * dx + dy * dy
@@ -2549,12 +2595,13 @@ function QG.FindMinimapAtCursor(mapID, cx, cy, mapW, mapH, unitsPerYard)
 	end
 
 	local available = QG.GetAvailableCache()
+	local sourceKey = format("%d:%d", mapID, QG.availableGen or 0)
 	local active
-	if QG.minimapSourceKey == mapID and QG.minimapSourceGivers ~= nil then
+	if QG.minimapSourceKey == sourceKey and QG.minimapSourceGivers ~= nil then
 		active = QG.minimapSourceGivers
 	else
 		active = QG.BuildSourceGivers(mapID, available, true, false)
-		QG.minimapSourceKey = mapID
+		QG.minimapSourceKey = sourceKey
 		QG.minimapSourceGivers = active
 	end
 	local giverQuests = {}
@@ -2907,7 +2954,7 @@ function QG.NpcIDFromGUID(guid)
 end
 
 function QG.GetUnitNpcID(tooltip, data)
-	if type(data) == "table" then
+	if type(data) == "table" and not MapUtils:IsSecret(data) and (canaccesstable == nil or canaccesstable(data)) then
 		local npcID = QG.NpcIDFromGUID(data.guid)
 		if npcID ~= nil then return npcID end
 	end
@@ -3134,7 +3181,7 @@ function QG.OnMinimapTooltipPostCall(tooltip)
 end
 
 function QG.OnMinimapTooltipHover(tooltip)
-	if QG.minimapBusy or tooltip ~= GameTooltip or Minimap == nil or not tooltip:IsShown() or not Minimap:IsMouseOver() then return end
+	if QG.minimapBusy or tooltip ~= GameTooltip or Minimap == nil or (tooltip.IsForbidden ~= nil and tooltip:IsForbidden()) or not tooltip:IsShown() or not Minimap:IsMouseOver() then return end
 	local owner = tooltip:GetOwner()
 	if owner ~= Minimap and owner ~= UIParent then return end
 	local now = GetTime()
@@ -4532,6 +4579,16 @@ function MapUtils:GetQuestGiverMenuNodes()
 		})
 	end
 
+	tinsert(out, {divider = true})
+	tinsert(out, {
+		id = "lowlevel",
+		key = "QUESTGIVERLOWLEVEL",
+		label = "LID_QUESTTYPELOWLEVEL",
+		atlas = {"TrivialQuests"},
+		file = "Interface\\Minimap\\Tracking\\TrivialQuests",
+		getChecked = function() return MapUtils:IsLowLevelQuestsShown() end,
+		toggle = function() MapUtils:SetLowLevelQuestsShown(not MapUtils:IsLowLevelQuestsShown(), true) end,
+	})
 	tinsert(out, {divider = true})
 	tinsert(out, {
 		id = "showall",

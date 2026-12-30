@@ -1643,6 +1643,7 @@ function base.cull.Run()
 	end
 
 	local Apply = cull.Apply
+	local Set = cull.Set
 	local full = active and container.built == MODE_FULL
 	for index, list in ipairs(cull.lists) do
 		for _, art in pairs(list) do
@@ -3196,7 +3197,8 @@ function MinimapLayer.UpdateCityDetail(force)
 	local cityStart, cityEnd = MapUtils:GetTerrainFadeThresholds(true)
 	local viewNorm = MinimapLayer.GetViewNorm(scroll)
 	local terrainFrame = MinimapLayer.frame
-	local changed = base.Changed(MinimapLayer.cityState, host, MapUtils:GetCanvasScale(scroll) or 0, width or 0, height or 0, viewNorm, world, container:IsShown(), GetEmbeddedCityStyle(host) or false, cityStart or 0, cityEnd or 0, terrainFrame and terrainFrame:GetAlpha() or 0, container.signature or false)
+	local scale = MapUtils:GetCanvasScale(scroll) or 0
+	local changed = base.Changed(MinimapLayer.cityState, host, scale, width or 0, height or 0, viewNorm, world, container:IsShown(), GetEmbeddedCityStyle(host) or false, cityStart or 0, cityEnd or 0, terrainFrame and terrainFrame:GetAlpha() or 0, container.signature or false)
 	if not force and not changed then return end
 	local embeddedStyle = GetEmbeddedCityStyle(host)
 	for mapID, city in pairs(cities) do
@@ -3213,7 +3215,7 @@ function MinimapLayer.UpdateCityDetail(force)
 		local onCityMap = host == mapID
 		local embedded = embeddedStyle and city and city.frame:IsShown()
 		local detailStyle = GetStyle(mapID)
-		local canShow = supported and detailStyle ~= "MAP" and width > 0 and height > 0 and (onCityMap or embedded or world and city and city.count > 0)
+		local canShow = supported and detailStyle ~= "MAP" and width ~= nil and height ~= nil and width > 0 and height > 0 and (onCityMap or embedded or world and city and city.count > 0)
 		local level = embedded and city.frame:GetFrameLevel() + 4
 		if canShow and MinimapLayer.ShowCityDetail(mapID, detail, host, width, height, level) then
 			local mask = (embedded or world and not onCityMap) and city and city.masked and city.mask or nil
@@ -3226,7 +3228,7 @@ function MinimapLayer.UpdateCityDetail(force)
 			if detailStyle == "TERRAIN" then
 				alpha = MinimapLayer.maxAlpha
 			elseif onCityMap or embedded then
-				local tilePixels = detail.frame:GetWidth() * MinimapLayer.tile / 1024 * MapUtils:GetCanvasScale(scroll) * viewNorm
+				local tilePixels = detail.frame:GetWidth() * MinimapLayer.tile / 1024 * scale * viewNorm
 				alpha = MinimapLayer.maxAlpha * math.max(0, math.min(1, MinimapLayer.GetTerrainShare(tilePixels, cityStart, cityEnd)))
 			elseif terrainFrame then
 				alpha = terrainFrame:GetAlpha()

@@ -862,7 +862,7 @@ function Services.SetNodeBoth(node, value)
 		end
 
 		if not MapUtils:GetPinScopeSetting(Services.pinsKey, true, false) then MapUtils:SV(MAUTTAB, Services.pinsKey, true) end
-		if MapUtils:GetConfig(Services.minimapKey, false) ~= true then
+		if MapUtils:GetConfig(Services.minimapKey, true) ~= true then
 			MapUtils:SV(MAUTTAB, Services.minimapKey, true)
 			if MapUtils.SyncOptionCheckbox ~= nil then MapUtils:SyncOptionCheckbox(Services.minimapKey, true) end
 		end
@@ -1582,7 +1582,7 @@ function MapUtils:GetNpcServiceWorldItems(mapID)
 
 	local oneMap = MapUtils.IsOneMap ~= nil and MapUtils:IsOneMap() and MapUtils.IsZoneDetailMap ~= nil and MapUtils:IsZoneDetailMap(mapID) == true and (MapUtils.IsZoneDetailArtFull == nil or MapUtils:IsZoneDetailArtFull())
 	if oneMap and C_Map ~= nil and C_Map.GetMapRectOnMap ~= nil then
-		local space = MapUtils:GetZoneDetailSpace()
+		local space = MapUtils:GetZoneDetailSpace(mapID)
 		local hostLeft, hostRight, hostTop, hostBottom = 0, 1, 0, 1
 		if mapID ~= space then hostLeft, hostRight, hostTop, hostBottom = C_Map.GetMapRectOnMap(mapID, space) end
 		if hostLeft ~= nil and hostRight > hostLeft and hostBottom > hostTop then

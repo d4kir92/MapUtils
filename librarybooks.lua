@@ -256,6 +256,11 @@ function LibraryBooks.OnMapShow()
 		function()
 			LibraryBooks.showPending = false
 			if WorldMapFrame == nil or not WorldMapFrame:IsShown() then return end
+			if InCombatLockdown ~= nil and InCombatLockdown() then
+				LibraryBooks.dirty = true
+
+				return
+			end
 			LibraryBooks.RunCheck(true)
 		end
 	)

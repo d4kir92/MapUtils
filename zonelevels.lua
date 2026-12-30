@@ -380,12 +380,17 @@ function ZoneInfo.GetLabelContent()
 	local label = ZoneInfo.label
 	if label == nil or MAP_AREA_LABEL_TYPE == nil or label.labelInfoByType == nil or label.GetHighestPriorityLabelInfo == nil then return nil end
 	local info = label:GetHighestPriorityLabelInfo()
-	if info == nil or info.name == nil or info.name == "" or info == label.labelInfoByType[MAP_AREA_LABEL_TYPE.AREA_NAME] then return nil end
+	if info == nil or info == label.labelInfoByType[MAP_AREA_LABEL_TYPE.AREA_NAME] then return nil end
+	local name = info.name
+	if name == nil or MapUtils:IsSecret(name) or type(name) ~= "string" or name == "" then return nil end
 	local description = info.description
-	if type(description) == "function" then description = description() end
-	if type(description) ~= "string" or description == "" then return ZoneInfo.Colorize(info.name, info.nameColor), "" end
+	if type(description) == "function" then
+		local ok, res = pcall(description)
+		description = ok and res or nil
+	end
+	if MapUtils:IsSecret(description) or type(description) ~= "string" or description == "" then return ZoneInfo.Colorize(name, info.nameColor), "" end
 
-	return ZoneInfo.Colorize(info.name, info.nameColor), ZoneInfo.Colorize(description, info.descriptionColor)
+	return ZoneInfo.Colorize(name, info.nameColor), ZoneInfo.Colorize(description, info.descriptionColor)
 end
 
 function ZoneInfo.GetSample()
@@ -464,13 +469,16 @@ function ZoneInfo.Update()
 		if sameCursor and now - quick.time < ZoneInfo.quickRecheck then
 			local label = ZoneInfo.label
 			local labelInfo = label and label.GetHighestPriorityLabelInfo and label:GetHighestPriorityLabelInfo()
-			if quick.label == labelInfo and quick.name == (labelInfo and labelInfo.name) and quick.mapID == WorldMapFrame:GetMapID() then return end
+			local curName = labelInfo and labelInfo.name
+			if MapUtils:IsSecret(curName) then curName = nil end
+			if quick.label == labelInfo and quick.name == curName and quick.mapID == WorldMapFrame:GetMapID() then return end
 		end
 	end
 
 	local label = ZoneInfo.label
 	local labelInfo = label and label.GetHighestPriorityLabelInfo and label:GetHighestPriorityLabelInfo()
 	local labelName = labelInfo and labelInfo.name
+	if MapUtils:IsSecret(labelName) then labelName = nil end
 	local mapID = WorldMapFrame:GetMapID()
 	local container = WorldMapFrame.ScrollContainer
 	quick.cursorX, quick.cursorY, quick.mapID, quick.label, quick.name, quick.time = cursorX, cursorY, mapID, labelInfo, labelName, now
@@ -492,6 +500,8 @@ function ZoneInfo.Update()
 	end
 
 	if MapUtils.IsMapEditMode ~= nil and MapUtils:IsMapEditMode() then title, body = ZoneInfo.GetSample() end
+	if MapUtils:IsSecret(title) then title = nil end
+	if MapUtils:IsSecret(body) then body = "" end
 	local align = MapUtils.GetMapEditAlign ~= nil and MapUtils:GetMapEditAlign(ZoneInfo.element) or "LEFT"
 	local key = format("%s|%s|%s", tostring(title), body, align)
 	if ZoneInfo.key == key then return end

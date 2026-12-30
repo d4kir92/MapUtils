@@ -5340,7 +5340,7 @@ local function FixSuperTrackedFrame()
 	end
 
 	local function IsBlizzardHidden(self)
-		if C_Navigation.HasValidScreenPosition ~= nil and not C_Navigation.HasValidScreenPosition() then return true end
+		if C_Navigation ~= nil and C_Navigation.HasValidScreenPosition ~= nil and not C_Navigation.HasValidScreenPosition() then return true end
 		if self.transparentUntil ~= nil and self.transparentUntil > GetTime() then return true end
 		if self.GetTargetAlphaBaseValue == nil then return false end
 		local base = self:GetTargetAlphaBaseValue()

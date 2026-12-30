@@ -743,7 +743,7 @@ end
 
 function Darkmoon.CheckStateChange()
 	Darkmoon.FlushOnlineTime()
-	if (MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("WORLD")) or (IsInInstance ~= nil and IsInInstance()) then return end
+	if (MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("DARKMOONFAIRE")) or (IsInInstance ~= nil and IsInInstance()) then return end
 	local sig = Darkmoon.GetStateSignature()
 	if Darkmoon.lastStateSig ~= sig then
 		Darkmoon.lastStateSig = sig
@@ -768,8 +768,13 @@ function Darkmoon.OnEvent(_, event, unit)
 	if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
 		Darkmoon.ScanPlayerBuff()
 		Darkmoon.RequestCalendar()
-		if Darkmoon.ScanCalendar() then MapUtils:RefreshDarkmoonFaire() end
-		Darkmoon.lastStateSig = Darkmoon.GetStateSignature()
+		local calChanged = Darkmoon.ScanCalendar()
+		local sig = Darkmoon.GetStateSignature()
+		if calChanged or (Darkmoon.lastStateSig ~= nil and Darkmoon.lastStateSig ~= sig) then
+			MapUtils:RefreshDarkmoonFaire()
+		else
+			Darkmoon.lastStateSig = sig
+		end
 		if Darkmoon.ticker == nil and C_Timer ~= nil and C_Timer.NewTicker ~= nil then
 			Darkmoon.ticker = C_Timer.NewTicker(60, Darkmoon.CheckStateChange)
 		end

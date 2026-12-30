@@ -149,7 +149,7 @@ end
 
 function Render.ReportLines(lines)
 	tinsert(lines, "")
-	tinsert(lines, "Map context: " .. ((WorldMapFrame and WorldMapFrame:IsShown()) and Render.BenchContext() or "map closed"))
+	tinsert(lines, "Map context: " .. ((WorldMapFrame and WorldMapFrame:IsShown() and WorldMapFrame.ScrollContainer) and Render.BenchContext() or "map closed"))
 	tinsert(lines, "tex / masks per state are averaged texture counts (every " .. Render.stateSampleInterval .. " s while the map is open); hitches skip the frame after each count (profiler's own cost)")
 	tinsert(lines, "")
 	tinsert(lines, format("Hitches >= %d ms (last %d): time, state, frame ms, MapUtils lua ms, memory change (gc = Lua garbage collection ran), top self ms", Render.hitchThreshold * 1000, Render.hitchMax))
@@ -550,7 +550,8 @@ function Render.BenchSetLayers(states)
 end
 
 function Render.BenchContext()
-	local scroll = WorldMapFrame.ScrollContainer
+	local scroll = WorldMapFrame and WorldMapFrame.ScrollContainer
+	if scroll == nil then return "no scroll" end
 	local mapID = WorldMapFrame:GetMapID()
 	local info = mapID and C_Map.GetMapInfo(mapID)
 	local width, height = scroll:GetSize()

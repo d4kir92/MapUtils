@@ -268,7 +268,7 @@ function MapUtils:RefreshReveal()
 	end
 end
 
-local worldHooked, bfHooked = false, false
+local worldHooked, bfHooked, bfShowHooked = false, false, false
 local loader = CreateFrame("FRAME")
 MapUtils:RegisterEvent(loader, "PLAYER_LOGIN")
 MapUtils:RegisterEvent(loader, "ADDON_LOADED")
@@ -283,11 +283,24 @@ loader:SetScript(
 
 		if not worldHooked then worldHooked = HookMap(WorldMapFrame) end
 		if not bfHooked then bfHooked = HookMap(BattlefieldMapFrame) end
+		if not bfShowHooked and BattlefieldMapFrame ~= nil and BattlefieldMapFrame.HookScript ~= nil then
+			bfShowHooked = true
+			BattlefieldMapFrame:HookScript("OnShow", function()
+				if not bfHooked and flavor ~= nil and MapUtils:HasRevealData() then
+					bfHooked = HookMap(BattlefieldMapFrame)
+					if worldHooked and bfHooked then loader:UnregisterAllEvents() end
+				end
+			end)
+		end
+
 		if worldHooked and bfHooked then self:UnregisterAllEvents() end
 	end
 )
 if WorldMapFrame ~= nil and WorldMapFrame.HookScript ~= nil then
 	WorldMapFrame:HookScript("OnShow", function()
-		if not worldHooked and flavor ~= nil and MapUtils:HasRevealData() then worldHooked = HookMap(WorldMapFrame) end
+		if not worldHooked and flavor ~= nil and MapUtils:HasRevealData() then
+			worldHooked = HookMap(WorldMapFrame)
+			if worldHooked and bfHooked then loader:UnregisterAllEvents() end
+		end
 	end)
 end

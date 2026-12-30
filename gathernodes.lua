@@ -777,7 +777,7 @@ function GatherNodes.Refine(node, x, y, mergeYards)
 end
 
 function GatherNodes.UpdateHover()
-	local isHovering = not InCombatLockdown() and not IsInInstance() and Minimap:IsMouseOver() and GameTooltip:IsShown()
+	local isHovering = not InCombatLockdown() and not IsInInstance() and Minimap:IsMouseOver() and GameTooltip ~= nil and (GameTooltip.IsForbidden == nil or not GameTooltip:IsForbidden()) and GameTooltip:IsShown() and GameTooltip:IsOwned(Minimap)
 	if not isHovering then
 		if GatherNodes.lastSignature ~= nil or GatherNodes.activeNode ~= nil or GatherNodes.activeItem ~= nil or #GatherNodes.nodes > 0 then
 			GatherNodes.lastSignature = nil
@@ -904,7 +904,7 @@ function GatherNodes.OnEvent(_, event, ...)
 		GatherNodes.Learn()
 	elseif event == "GET_ITEM_INFO_RECEIVED" then
 		local itemID = ...
-		if GatherNodes.herbNamesMissing and GatherNodes.knownItems[itemID] then
+		if itemID ~= nil and not GatherNodes.IsSecret(itemID) and GatherNodes.herbNamesMissing and GatherNodes.knownItems[itemID] then
 			GatherNodes.LoadHerbNames()
 			GatherNodes.ResetLines()
 		end

@@ -98,17 +98,20 @@ local pendingRemove = false
 local function HideObject(object)
 	if object == nil or hidden[object] ~= nil then return end
 	local isFrame = object:IsObjectType("Frame")
-	hidden[object] = {
+	local entry = {
 		["alpha"] = object:GetAlpha(),
 		["shown"] = object:IsShown(),
 		["mouse"] = isFrame and object:IsMouseEnabled() or nil
 	}
 
+	hidden[object] = entry
 	object:SetAlpha(0)
 	if isFrame then
 		if CanChange(object) then
 			object:Hide()
 			object:EnableMouse(false)
+		else
+			entry.pendingHide = true
 		end
 
 		if not hiddenHooked[object] then
@@ -118,9 +121,24 @@ local function HideObject(object)
 				function(sel)
 					if not active or hidden[sel] == nil then return end
 					sel:SetAlpha(0)
-					if CanChange(sel) then sel:Hide() end
+					if CanChange(sel) then
+						sel:Hide()
+					else
+						hidden[sel].pendingHide = true
+					end
 				end
 			)
+		end
+	end
+end
+
+local function FlushPendingHides()
+	for object, entry in pairs(hidden) do
+		if entry.pendingHide and object:IsObjectType("Frame") and CanChange(object) then
+			entry.pendingHide = nil
+			object:SetAlpha(0)
+			object:Hide()
+			object:EnableMouse(false)
 		end
 	end
 end
@@ -236,12 +254,17 @@ local function ShrinkNavBar()
 end
 
 local function RestoreSizes()
+	local blocked = false
 	for object, size in pairs(sizes) do
 		if not object:IsObjectType("Frame") or CanChange(object) then
 			object:SetSize(size[1], size[2])
 			sizes[object] = nil
+		else
+			blocked = true
 		end
 	end
+
+	return blocked
 end
 
 local function GetQuestCounts()
@@ -518,7 +541,7 @@ local function Remove()
 	end
 
 	if ShowObjects() then blocked = true end
-	RestoreSizes()
+	if RestoreSizes() then blocked = true end
 	for frame, insets in pairs(hitInsets) do
 		if CanChange(frame) then
 			frame:SetHitRectInsets(unpack(insets))
@@ -605,8 +628,9 @@ if MapUtils:IsSimpleMapFrameAvailable() then
 				if active then UpdateQuestCount() end
 			elseif pendingRemove and not active then
 				Remove()
-			elseif active and map:IsShown() then
-				Layout()
+			elseif active then
+				FlushPendingHides()
+				if map:IsShown() then Layout() end
 			end
 		end
 	)

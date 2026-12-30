@@ -1427,10 +1427,11 @@ function MapUtils:BindQuestCountMenu(button)
 	button:RegisterForClicks("RightButtonUp")
 	if button.SetPassThroughButtons ~= nil then
 		if InCombatLockdown() then
-			QuestMenu.pendingPassThrough = button
+			QuestMenu.pendingPassThrough = QuestMenu.pendingPassThrough or {}
+			QuestMenu.pendingPassThrough[button] = true
 		else
 			button:SetPassThroughButtons("LeftButton")
-			if QuestMenu.pendingPassThrough == button then QuestMenu.pendingPassThrough = nil end
+			if QuestMenu.pendingPassThrough ~= nil then QuestMenu.pendingPassThrough[button] = nil end
 		end
 	end
 
@@ -1521,16 +1522,26 @@ function MapUtils:RefreshQuestCountMenu()
 	C_Timer.After(0, QuestMenu.SyncBlizzardButton)
 end
 
+if map.SynchronizeDisplayState ~= nil then
+	hooksecurefunc(map, "SynchronizeDisplayState", function()
+		MapUtils:LayoutMapMenuButton()
+		if QuestMenu.IsAvailable() then MapUtils:RefreshQuestCountMenu() end
+	end)
+end
+
+local mapMenuRegenFrame = CreateFrame("Frame")
+mapMenuRegenFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+mapMenuRegenFrame:SetScript("OnEvent", function()
+	if MapMenu.pendingLayout then
+		MapMenu.pendingLayout = nil
+		MapUtils:LayoutMapMenuButton()
+	end
+end)
+
 if QuestMenu.IsAvailable() then
 	QuestMenu.AttachBlizzard()
 	map:HookScript("OnShow", function() MapUtils:RefreshQuestCountMenu() end)
 	map:HookScript("OnHide", function() if QuestMenu.dialog ~= nil and QuestMenu.dialog:IsShown() then QuestMenu.dialog:Hide() end end)
-	if map.SynchronizeDisplayState ~= nil then
-		hooksecurefunc(map, "SynchronizeDisplayState", function()
-			MapUtils:LayoutMapMenuButton()
-			MapUtils:RefreshQuestCountMenu()
-		end)
-	end
 	if QuestMapFrame ~= nil then
 		QuestMapFrame:HookScript("OnShow", function() MapUtils:RefreshQuestCountMenu() end)
 		QuestMapFrame:HookScript("OnHide", function() MapUtils:RefreshQuestCountMenu() end)
@@ -1544,14 +1555,12 @@ if QuestMenu.IsAvailable() then
 
 	autoFrame:SetScript("OnEvent", function(_, event)
 		if event == "PLAYER_REGEN_ENABLED" then
-			if MapMenu.pendingLayout then
-				MapMenu.pendingLayout = nil
-				MapUtils:LayoutMapMenuButton()
-			end
+			if QuestMenu.pendingPassThrough ~= nil then
+				for btn in pairs(QuestMenu.pendingPassThrough) do
+					if btn.SetPassThroughButtons ~= nil then btn:SetPassThroughButtons("LeftButton") end
+				end
 
-			if QuestMenu.pendingPassThrough ~= nil and QuestMenu.pendingPassThrough.SetPassThroughButtons ~= nil then
-				QuestMenu.pendingPassThrough:SetPassThroughButtons("LeftButton")
-				QuestMenu.pendingPassThrough = nil
+				wipe(QuestMenu.pendingPassThrough)
 			end
 
 			if QuestMenu.pendingAutoTrack then

@@ -242,7 +242,7 @@ function CM.UpdatePins()
 		pin.icon:SetTexture(CM.ResolveIcon(marker.icon))
 		pin:SetSize(CM.size / pinScale, CM.size / pinScale)
 		CM.SetRoundInset(pin, 1 / scale)
-		pin.label:SetFont(font, CM.labelSize / pinScale, "OUTLINE")
+		pin.label:SetFont(font, math.max(1, CM.labelSize / pinScale), "OUTLINE")
 		pin.label:SetText(marker.name or "")
 		pin:SetFrameLevel(canvas:GetFrameLevel() + CM.level)
 		MapUtils:SetCanvasPinScale(pin, scale)
@@ -268,6 +268,7 @@ function CM.Save()
 	local marker = dialog.marker
 	if marker == nil then
 		marker = dialog.pending
+		if marker == nil then return end
 		tinsert(CM.GetList(), marker)
 	end
 

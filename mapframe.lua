@@ -150,7 +150,11 @@ end
 
 local function SetScale(value)
 	if type(value) ~= "number" or value ~= value or value <= 0 or value == math.huge then return end
-	if IsLocked() then return end
+	if IsLocked() then
+		MAP_SIZE.combatPending = true
+
+		return
+	end
 	lastScale = value
 	if math.abs(frame:GetScale() - value) > SCALE_EPSILON then frame:SetScale(value) end
 end
@@ -563,7 +567,11 @@ end
 
 local function ShiftScrollBars(shifted)
 	if shifted == scrollBarsShifted then return end
-	if IsLocked() then return end
+	if IsLocked() then
+		MAP_SIZE.combatPending = true
+
+		return
+	end
 	scrollBarsShifted = shifted
 	local offset = shifted and GRIP_SIZE or -GRIP_SIZE
 	for _, bar in ipairs(GetScrollBars()) do
@@ -643,7 +651,11 @@ function MAP_SIZE.RestoreFromFullscreen()
 		fullscreenRestore = nil
 		return
 	end
-	if IsLocked() then return end
+	if IsLocked() then
+		MAP_SIZE.combatPending = true
+
+		return
+	end
 	local restore = fullscreenRestore
 	fullscreenApplied = false
 	fullscreenRestore = nil
@@ -669,7 +681,11 @@ end
 local function Apply()
 	if applying or sizing ~= nil or dragging or not frame:IsShown() then return end
 	if MapUtils:IsWorldMapFullscreen() then
-		if IsLocked() then return end
+		if IsLocked() then
+			MAP_SIZE.combatPending = true
+
+			return
+		end
 		MAP_SIZE.CaptureFullscreenRestore()
 		applying = true
 		local scaleChanged = math.abs(frame:GetScale() - 1) > SCALE_EPSILON
@@ -694,7 +710,12 @@ local function Apply()
 		return
 	end
 	if not ready then return end
-	if IsLocked() or CheckForeign() then return end
+	if IsLocked() then
+		MAP_SIZE.combatPending = true
+
+		return
+	end
+	if CheckForeign() then return end
 	applying = true
 	local maxMode = IsMaximized()
 	local preservePos = foreignMove or MapUtils:IsWorldMapByOneForAll()
@@ -1265,9 +1286,22 @@ if frame ~= nil then
 	MapUtils:RegisterEvent(loader, "PLAYER_LOGIN")
 	MapUtils:RegisterEvent(loader, "DISPLAY_SIZE_CHANGED")
 	MapUtils:RegisterEvent(loader, "UI_SCALE_CHANGED")
+	MapUtils:RegisterEvent(loader, "PLAYER_REGEN_ENABLED")
 	loader:SetScript(
 		"OnEvent",
 		function(_, event)
+			if event == "PLAYER_REGEN_ENABLED" then
+				if ready and MAP_SIZE.combatPending then
+					MAP_SIZE.combatPending = nil
+					if frame:IsShown() then
+						Apply()
+						MAP_SIZE.LayoutBorder()
+					end
+				end
+
+				return
+			end
+
 			if event ~= "PLAYER_LOGIN" then
 				if ready and frame:IsShown() and MapUtils:IsWorldMapFullscreen() then Apply() end
 				return
@@ -1945,14 +1979,14 @@ function SmoothZoom.IsCustomPin(pin, parent, parentW, parentH, canvas)
 
 	if pin.GetNumPoints ~= nil and pin:GetNumPoints() ~= 1 then return false end
 	local point, relTo, relPoint, offX, offY = pin:GetPoint(1)
-	if point == nil or relTo == nil or relPoint == nil or type(offX) ~= "number" or type(offY) ~= "number" then return false end
+	if point == nil or relTo == nil or relPoint == nil or type(offX) ~= "number" or type(offY) ~= "number" or MapUtils:AnySecret(offX, offY) then return false end
 	if relTo ~= parent and relTo ~= canvas and not SmoothZoom.IsUnderCanvas(relTo, canvas) then return false end
 	local refW, refH = parentW, parentH
-	if (relTo ~= parent or type(refW) ~= "number" or refW <= 0 or type(refH) ~= "number" or refH <= 0) and relTo.GetSize ~= nil then refW, refH = relTo:GetSize() end
-	if type(refW) ~= "number" or refW <= 0 or type(refH) ~= "number" or refH <= 0 then return false end
+	if (relTo ~= parent or type(refW) ~= "number" or MapUtils:IsSecret(refW) or refW <= 0 or type(refH) ~= "number" or MapUtils:IsSecret(refH) or refH <= 0) and relTo.GetSize ~= nil then refW, refH = relTo:GetSize() end
+	if type(refW) ~= "number" or type(refH) ~= "number" or MapUtils:AnySecret(refW, refH) or refW <= 0 or refH <= 0 then return false end
 	if pin.GetSize ~= nil then
 		local w, h = pin:GetSize()
-		if type(w) ~= "number" or type(h) ~= "number" or w < 2 or h < 2 or w > 128 or h > 128 then return false end
+		if type(w) ~= "number" or type(h) ~= "number" or MapUtils:AnySecret(w, h) or w < 2 or h < 2 or w > 128 or h > 128 then return false end
 		if w >= refW * 0.4 then return false end
 		if h >= refH * 0.4 then return false end
 	end
@@ -1979,15 +2013,15 @@ function SmoothZoom.CaptureCustomPinAnchor(pin, state, parent, parentW, parentH,
 
 	if pin.GetNumPoints ~= nil and pin:GetNumPoints() ~= 1 then return false end
 	local point, relTo, relPoint, offX, offY = pin:GetPoint(1)
-	if point == nil or relTo == nil or relPoint == nil or type(offX) ~= "number" or type(offY) ~= "number" then return false end
+	if point == nil or relTo == nil or relPoint == nil or type(offX) ~= "number" or type(offY) ~= "number" or MapUtils:AnySecret(offX, offY) then return false end
 	if relTo ~= parent and relTo ~= canvas and not SmoothZoom.IsUnderCanvas(relTo, canvas) then return false end
 	local anchorW, anchorH = parentW, parentH
-	if (relTo ~= parent or type(anchorW) ~= "number" or anchorW <= 0 or type(anchorH) ~= "number" or anchorH <= 0) and relTo.GetSize ~= nil then anchorW, anchorH = relTo:GetSize() end
-	if type(anchorW) ~= "number" or anchorW <= 0 or type(anchorH) ~= "number" or anchorH <= 0 then return false end
-	if type(decodeScale) ~= "number" or decodeScale <= 0 then decodeScale = 1 end
+	if (relTo ~= parent or type(anchorW) ~= "number" or MapUtils:IsSecret(anchorW) or anchorW <= 0 or type(anchorH) ~= "number" or MapUtils:IsSecret(anchorH) or anchorH <= 0) and relTo.GetSize ~= nil then anchorW, anchorH = relTo:GetSize() end
+	if type(anchorW) ~= "number" or type(anchorH) ~= "number" or MapUtils:AnySecret(anchorW, anchorH) or anchorW <= 0 or anchorH <= 0 then return false end
+	if type(decodeScale) ~= "number" or MapUtils:IsSecret(decodeScale) or decodeScale <= 0 then decodeScale = 1 end
 	local cx, cy = offX * decodeScale, offY * decodeScale
 	local curScale = pin.GetScale ~= nil and pin:GetScale() or nil
-	if relPoint == "TOPLEFT" and type(curScale) == "number" and curScale > 0 and math.abs(curScale - decodeScale) > 0.0005 then
+	if relPoint == "TOPLEFT" and type(curScale) == "number" and not MapUtils:IsSecret(curScale) and curScale > 0 and math.abs(curScale - decodeScale) > 0.0005 then
 		local outA = cx < -anchorW * 0.15 or cx > anchorW * 1.15 or cy > anchorH * 0.15 or cy < -anchorH * 1.15
 		if outA then
 			local bx, by = offX * curScale, offY * curScale
@@ -2299,7 +2333,10 @@ function SmoothZoom.HookUnitPin(pin)
 	end
 	if pin.SetScale ~= nil then
 		hooksecurefunc(pin, "SetScale", function(self)
-			if not SmoothZoom.rescalingUnitPin then SmoothZoom.RescaleUnitPin(self) end
+			if not SmoothZoom.rescalingUnitPin then
+				if SmoothZoom.unitPinAppliedScale ~= nil then SmoothZoom.unitPinAppliedScale[self] = nil end
+				SmoothZoom.RescaleUnitPin(self)
+			end
 		end)
 	end
 end
@@ -2309,6 +2346,10 @@ function SmoothZoom.RescaleUnitPin(pin, scale)
 	SmoothZoom.HookUnitPin(pin)
 	local effectiveScale = SmoothZoom.GetEffectiveUnitPinScale(pin, scale)
 	if effectiveScale == nil then return end
+	SmoothZoom.unitPinAppliedScale = SmoothZoom.unitPinAppliedScale or setmetatable({}, {__mode = "k"})
+	local prev = SmoothZoom.unitPinAppliedScale[pin]
+	if prev ~= nil and math.abs(prev - effectiveScale) <= 0.0005 then return end
+	SmoothZoom.unitPinAppliedScale[pin] = effectiveScale
 	local sizes = pin.dataProvider and pin.dataProvider.unitPinSizes or SmoothZoom.defaultUnitPinSizes
 	SmoothZoom.rescalingUnitPin = true
 	for unit, size in pairs(sizes) do
@@ -5803,6 +5844,7 @@ if frame ~= nil and WheelZoom.container ~= nil then
 		MapView.Save(hadPending)
 		MapView.followView = nil
 		WheelZoom.userChangedView = false
+		SmoothZoom.anim = nil
 		SmoothZoom.center = nil
 		SmoothZoom.view = nil
 		SmoothZoom.drag = nil

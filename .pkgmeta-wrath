@@ -50,7 +50,6 @@ ignore:
   - data/tbc/questgivers.lua
   - data/tbc/revealdata.lua
   - data/tbc/towns.lua
-  - data/tbc/transports.lua
   - data/tbc/zonemasks.lua
   - legacyprogress.lua
   - librarybooks.lua

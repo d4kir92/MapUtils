@@ -263,7 +263,7 @@ function RareAlert:GetUnitName(unit, info)
 end
 
 function RareAlert:CheckUnit(unit, allowElite, force)
-	if unit == nil or (not force and not self:IsEnabledHere()) then return false end
+	if unit == nil or IsSecret(unit) or type(unit) ~= "string" or (not force and not self:IsEnabledHere()) then return false end
 	local exists = UnitExists(unit)
 	if IsSecret(exists) or not exists then return false end
 	local key, info = self:IdentifyUnit(unit, allowElite)
@@ -300,15 +300,20 @@ function RareAlert:Announce(name)
 	if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound, SOUNDKIT.RAID_WARNING, "Master") end
 end
 
+function RareAlert:Plain(func, ...)
+	if func == nil then return nil end
+	local value = func(...)
+	if IsSecret(value) then return nil end
+
+	return value
+end
+
 function RareAlert:Rescan()
 	if not self:IsOwner() then return end
 	if self.shownKey == nil and not self:IsEnabledHere() and next(self.pending) == nil then return end
 	for _, unit in ipairs(self.scanUnits) do
 		if next(self.pending) ~= nil and self:Plain(UnitExists, unit) and self:Plain(UnitIsDead, unit) then
-			local guid = self:Plain(UnitGUID, unit)
-			local npcID = self:NpcIDFromGUID(guid)
-			local name = self:Plain(UnitName, unit)
-			local deadKey = guid or (npcID and tostring(npcID)) or name
+			local deadKey = self:IdentifyUnit(unit)
 			if deadKey ~= nil and self.pending[deadKey] ~= nil then
 				self.pending[deadKey] = nil
 				self.seen[deadKey] = true
@@ -754,7 +759,7 @@ function RareAlert:MatchesShown(key, info)
 end
 
 function RareAlert:RefreshShown(unit)
-	if self.shownKey == nil or self.frame == nil or not self.frame:IsShown() or unit == nil then return false end
+	if self.shownKey == nil or self.frame == nil or not self.frame:IsShown() or unit == nil or IsSecret(unit) or type(unit) ~= "string" then return false end
 	local exists = UnitExists(unit)
 	if IsSecret(exists) or not exists then return false end
 	local dead = UnitIsDead(unit)
@@ -793,7 +798,7 @@ function RareAlert:RefreshShownFromScan()
 end
 
 function RareAlert:CheckDeath(unit)
-	if self.shownKey == nil or self.frame == nil or not self.frame:IsShown() or unit == nil then return end
+	if self.shownKey == nil or self.frame == nil or not self.frame:IsShown() or unit == nil or IsSecret(unit) or type(unit) ~= "string" then return end
 	local exists = UnitExists(unit)
 	if IsSecret(exists) or not exists then return end
 	local dead = UnitIsDead(unit)

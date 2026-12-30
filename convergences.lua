@@ -466,7 +466,14 @@ end
 function Convergence.OnAddonMessage(prefix, message, sender)
 	if Convergence.IsSecret(prefix, message, sender) then return end
 	if prefix ~= Convergence.prefix or type(message) ~= "string" or type(sender) ~= "string" then return end
-	if MapUtils.Comm.IsSelfSender ~= nil and MapUtils.Comm.IsSelfSender(sender) or MapUtils.Comm.IsSelf(sender) then return end
+	local comm = MapUtils.Comm
+	if comm ~= nil then
+		if comm.IsSelfSender ~= nil then
+			if comm.IsSelfSender(sender) then return end
+		elseif comm.IsSelf ~= nil and comm.IsSelf(sender) then
+			return
+		end
+	end
 	if message == "Q" then
 		Convergence.Reply(sender)
 
@@ -828,7 +835,7 @@ function Convergence.MaybeScan()
 end
 
 function Convergence.OnMinimapMouseover(tooltip)
-	if not MapUtils:IsForever() or Minimap == nil or tooltip == nil then return end
+	if not MapUtils:IsForever() or Minimap == nil or tooltip == nil or (tooltip.IsForbidden ~= nil and tooltip:IsForbidden()) then return end
 	local now = GetTime()
 	if now - Convergence.lastHover < Convergence.hoverInterval then return end
 	Convergence.lastHover = now
@@ -839,8 +846,8 @@ function Convergence.OnMinimapMouseover(tooltip)
 	if mapID == nil or Convergence.IsSecret(mapID) then return end
 	local centerX, centerY = Minimap:GetCenter()
 	local scale = Minimap:GetEffectiveScale()
-	if centerX == nil or centerY == nil or scale == nil or scale <= 0 then return end
 	local cursorX, cursorY = GetCursorPosition()
+	if centerX == nil or centerY == nil or scale == nil or cursorX == nil or cursorY == nil or Convergence.IsSecret(centerX, centerY, scale, cursorX, cursorY) or scale <= 0 then return end
 	local x, y, rect = Convergence.GetOffsetMapPos(mapID, cursorX / scale - centerX, cursorY / scale - centerY)
 	if x == nil then return end
 	Convergence.AddSample(mapID, variant, x, y, rect)

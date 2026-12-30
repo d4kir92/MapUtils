@@ -1190,8 +1190,9 @@ local function CollectEntries(mapID)
 		local sourceID, left, right, top, bottom = source[1], source[2], source[3], source[4], source[5]
 		if GetMapType(sourceID) == Enum.UIMapType.Zone then
 			for _, poi in ipairs(C_QuestLog.GetQuestsOnMap(sourceID) or {}) do
-				local questID = poi.questID
-				if questID and not seen[questID] and C_QuestLog.ReadyForTurnIn(questID) and type(poi.x) == "number" and type(poi.y) == "number" and poi.x >= 0 and poi.x <= 1 and poi.y >= 0 and poi.y <= 1 then
+				local accessible = type(poi) == "table" and not MapUtils:IsSecret(poi) and (canaccesstable == nil or canaccesstable(poi))
+				local questID = accessible and poi.questID or nil
+				if questID and not MapUtils:IsSecret(questID) and not seen[questID] and C_QuestLog.ReadyForTurnIn(questID) and type(poi.x) == "number" and type(poi.y) == "number" and not MapUtils:AnySecret(poi.x, poi.y) and poi.x >= 0 and poi.x <= 1 and poi.y >= 0 and poi.y <= 1 then
 					seen[questID] = true
 					local info = C_Map.GetMapInfo(sourceID)
 					table.insert(entries, {
@@ -1490,6 +1491,7 @@ UpdatePins = function()
 
 	local pinScale = scale / MapUtils:GetPinSizeFactor("QUESTTURNINWORLDMAPPINS")
 	local superTracked = C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID and C_SuperTrack.GetSuperTrackedQuestID() or 0
+	if MapUtils:IsSecret(superTracked) then superTracked = 0 end
 	if not collected and not nativeChanged and updater.layoutMapID == mapID and updater.layoutScale == scale and updater.layoutWidth == width and updater.layoutHeight == height and updater.layoutPinScale == pinScale and updater.layoutSuperTracked == superTracked then return end
 	updater.layoutMapID, updater.layoutScale, updater.layoutWidth, updater.layoutHeight, updater.layoutPinScale, updater.layoutSuperTracked = mapID, scale, width, height, pinScale, superTracked
 	local items = updater.items

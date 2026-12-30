@@ -969,7 +969,7 @@ function Search.Layout()
 	if frame == nil then return end
 	local isEditing = MapUtils.IsMapEditMode ~= nil and MapUtils:IsMapEditMode()
 	local instShown = MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown()
-	local enabled = MapUtils:GetConfig("SEARCHWIDGET", false) == true
+	local enabled = type(MAUTTAB) == "table" and MAUTTAB["SEARCHWIDGET"] == true
 	local visible = enabled
 	if visible and MapUtils.IsMapEditElementVisible ~= nil then visible = MapUtils:IsMapEditElementVisible(Search.element) end
 	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("NAVIGATION") then visible = false end
@@ -1154,9 +1154,12 @@ end
 
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("QUEST_TURNED_IN")
-loader:HookScript("OnEvent", function(_, event)
-	if event == "QUEST_TURNED_IN" then MapUtils:InvalidateMapSearchQuests() end
-end)
 MapUtils:RegisterEvent(loader, "PLAYER_LOGIN")
-loader:SetScript("OnEvent", function() Search.Create() end)
+loader:SetScript("OnEvent", function(_, event)
+	if event == "QUEST_TURNED_IN" then
+		MapUtils:InvalidateMapSearchQuests()
+	elseif event == "PLAYER_LOGIN" then
+		Search.Create()
+	end
+end)
 MapUtils.ProfileTable("MapSearch", Search)

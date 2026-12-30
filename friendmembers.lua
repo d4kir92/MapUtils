@@ -54,7 +54,7 @@ end
 
 function Friends.GetName(name, realm)
 	if Comm.IsSecret(name, realm) or type(name) ~= "string" or name == "" then return nil end
-	if not name:find("-", 1, true) and type(realm) == "string" and realm ~= "" then name = name .. "-" .. realm:gsub("[%s%-]", "") end
+	if not name:find("-", 1, true) and type(realm) == "string" and realm ~= "" then name = name .. "-" .. realm:gsub("[%s%-']", "") end
 	if Ambiguate ~= nil then
 		local out = Ambiguate(name, "none")
 		if Comm.IsSecret(out) or type(out) ~= "string" or out == "" then return nil end
@@ -165,6 +165,7 @@ function Friends.Deliver(name, prefix, message)
 	if how == nil then return end
 	if prefix == Comm.prefix and message:sub(2, 2):match("%d") and not Friends.IsSharing() then return end
 	if how.bn ~= nil then
+		if C_ChatInfo ~= nil and C_ChatInfo.InChatMessagingLockdown ~= nil and C_ChatInfo.InChatMessagingLockdown() then return end
 		pcall(BNSendGameData, how.bn, prefix, message)
 	else
 		Comm.RawSend(prefix, message, "WHISPER", how.whisper)
@@ -172,6 +173,7 @@ function Friends.Deliver(name, prefix, message)
 end
 
 function Friends.Pump()
+	if C_ChatInfo ~= nil and C_ChatInfo.InChatMessagingLockdown ~= nil and C_ChatInfo.InChatMessagingLockdown() then return end
 	local key = tremove(Friends.order, 1)
 	if key == nil then
 		Friends.sender:Cancel()
@@ -185,8 +187,8 @@ function Friends.Pump()
 	if item ~= nil then Friends.Deliver(item[1], item[2], item[3]) end
 end
 
-function Friends.Queue(name, prefix, message)
-	local key = name .. "\001" .. prefix
+function Friends.Queue(name, prefix, message, isPos)
+	local key = name .. "\001" .. prefix .. (isPos and "\001P" or "")
 	if Friends.outbox[key] == nil then tinsert(Friends.order, key) end
 	Friends.outbox[key] = {name, prefix, message}
 	if Friends.sender == nil then Friends.sender = C_Timer.NewTicker(Friends.sendDelay, MapUtils.Profile("friends Pump", Friends.Pump)) end
@@ -230,7 +232,7 @@ function Friends.Broadcast()
 	local guild = MapUtils:GetActiveGuildMap()
 	local guildShares = guild ~= nil and guild.IsSharing() and IsInGuild()
 	for name in pairs(Friends.known) do
-		if Friends.online[name] ~= nil and not (guildShares and guild.online[name] == true) then Friends.Queue(name, Comm.prefix, message) end
+		if Friends.online[name] ~= nil and not (guildShares and guild.online[name] == true) then Friends.Queue(name, Comm.prefix, message, true) end
 	end
 
 	last.mapID, last.x, last.y, last.time = mapID, x, y, now
@@ -243,7 +245,7 @@ function Friends.SendPositionTo(name)
 	local mapID, x, y = MapUtils.GuildMembers.GetOwnPosition()
 	if mapID == nil then return end
 	local message = Friends.BuildMessage(mapID, x, y)
-	if message ~= nil then Friends.Queue(name, Comm.prefix, message) end
+	if message ~= nil then Friends.Queue(name, Comm.prefix, message, true) end
 end
 
 function Friends.Store(name, source, mapID, x, y, class, level, taxi, faction)

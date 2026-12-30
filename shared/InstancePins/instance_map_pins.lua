@@ -509,8 +509,8 @@ Addon.INSTANCEMAPPINS = {
     },
     [306] = { -- Scholomance - The Reliquary
         {"entrance", 0.390, 0.652},
-        {"level", 0.125, 0.080, 307},
-        {"boss", 0.200, 0.080, 14861}, -- Blood Steward of Kirtonos
+        {"level", 0.650, 0.330, 307},
+        {"boss", 0.786, 0.669, 14861},
     },
     [232] = { -- Molten Core
         {"entrance", 0.264, 0.226},
@@ -783,6 +783,7 @@ Addon.INSTANCEMAPPINS = {
         {"boss", 0.620, 0.280, 16097},
     },
     [307] = { -- Scholomance - Chamber of Summoning
+        {"level", 0.621, 0.292, 306, true},
         {"level", 0.125, 0.080, 308},
         {"boss", 0.445, 0.650, 10433}, -- Marduk Blackpool
         {"boss", 0.490, 0.650, 10432}, -- Vectus
