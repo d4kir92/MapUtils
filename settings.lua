@@ -930,7 +930,8 @@ local function IsAnyCoordsShown()
 end
 
 local function AddTooltip(control, titleKey, textKey)
-	if control == nil then return end
+	if control == nil then return nil end
+	if maset ~= nil and maset.AddTooltip ~= nil then return maset:AddTooltip(control, titleKey, textKey) end
 	local function OnEnter(sel)
 		GameTooltip:SetOwner(sel, "ANCHOR_RIGHT")
 		GameTooltip:SetText(MapUtils:Trans(titleKey), 1, 1, 1)
@@ -947,6 +948,8 @@ local function AddTooltip(control, titleKey, textKey)
 		region:HookScript("OnEnter", OnEnter)
 		region:HookScript("OnLeave", OnLeave)
 	end
+
+	return control
 end
 
 local function AddDropdown(key, default, choices, func, label, added)
