@@ -292,7 +292,9 @@ function D4:CreateUIWhatsNew(tab)
         end
         if #entries == 0 then return end
 
-        local targetDesign = (settings and settings.design) or tab.design or UI.design or "forever"
+        local settingsDesign = type(settings) == "table" and type(settings.design) == "string" and settings.design or nil
+        local tabDesign = type(tab.design) == "string" and tab.design or nil
+        local targetDesign = settingsDesign or tabDesign or UI.design or "forever"
         if not win then
             win = D4:CreateUIWindow({
                 name = tab.name,
