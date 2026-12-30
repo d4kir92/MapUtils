@@ -716,18 +716,26 @@ function QI.OnTooltipSetItem(tooltip, data)
 	local icon = MapUtils.GetAddonIcon and MapUtils:GetAddonIcon()
 	local prefix = icon and ("|T" .. icon .. ":14:14:0:0|t ") or ""
 	for _, entry in ipairs(entries) do
-		local color = QI.GetQuestColor(entry.questID, entry.quest, entry.muted)
-		local levelText = entry.level and ("[" .. entry.level .. "] ") or ""
-		local left = prefix .. color .. levelText .. entry.title .. "|r"
+		local formatted
+		if MapUtils.FormatQuestTitle ~= nil then
+			formatted = MapUtils:FormatQuestTitle(entry.questID, entry.title, entry.level, entry.quest, entry.muted) .. MapUtils:FormatQuestGroupSuffix(entry.questID, entry.quest, entry.muted)
+		else
+			local color = QI.GetQuestColor(entry.questID, entry.quest, entry.muted)
+			local levelText = entry.level and ("[" .. entry.level .. "] ") or ""
+			formatted = color .. levelText .. entry.title .. "|r"
+		end
+
+		local left = prefix .. formatted
 		local right = entry.statusColor .. entry.status .. "|r"
 		tooltip:AddDoubleLine(left, right)
 		if not entry.loaded and MapUtils.WatchQuestTitleLine ~= nil then
 			local lineIndex = tooltip:NumLines()
-			local qid, questData, linePrefix, lineColor, lineLevel = entry.questID, entry.quest, prefix, color, levelText
+			local qid, questData, linePrefix, lineLevel, lineMuted = entry.questID, entry.quest, prefix, entry.level, entry.muted
 			MapUtils:WatchQuestTitleLine(tooltip, qid, lineIndex, function()
 				local updatedTitle = QI.GetQuestTitle(qid, nil, questData)
+				if MapUtils.FormatQuestTitle ~= nil then return linePrefix .. MapUtils:FormatQuestTitle(qid, updatedTitle, lineLevel, questData, lineMuted) .. MapUtils:FormatQuestGroupSuffix(qid, questData, lineMuted) end
 
-				return linePrefix .. lineColor .. lineLevel .. updatedTitle .. "|r"
+				return linePrefix .. QI.GetQuestColor(qid, questData, lineMuted) .. (lineLevel and ("[" .. lineLevel .. "] ") or "") .. updatedTitle .. "|r"
 			end)
 		end
 	end
@@ -755,16 +763,24 @@ function QI.OnTooltipSetUnit(tooltip, data)
 		local left = prefix .. format(MapUtils:Trans("LID_QUESTITEMDROPS"), itemText)
 		tooltip:AddDoubleLine(left, startsLabel, 0.7, 0.7, 0.7)
 		for _, entry in ipairs(group.quests) do
-			local color = QI.GetQuestColor(entry.questID, entry.quest, false)
-			local levelText = entry.level and ("[" .. entry.level .. "] ") or ""
-			tooltip:AddLine("   " .. color .. levelText .. entry.title .. "|r")
+			local formatted
+			if MapUtils.FormatQuestTitle ~= nil then
+				formatted = MapUtils:FormatQuestTitle(entry.questID, entry.title, entry.level, entry.quest, false) .. MapUtils:FormatQuestGroupSuffix(entry.questID, entry.quest, false)
+			else
+				local color = QI.GetQuestColor(entry.questID, entry.quest, false)
+				local levelText = entry.level and ("[" .. entry.level .. "] ") or ""
+				formatted = color .. levelText .. entry.title .. "|r"
+			end
+
+			tooltip:AddLine("   " .. formatted)
 			if not entry.loaded and MapUtils.WatchQuestTitleLine ~= nil then
 				local lineIndex = tooltip:NumLines()
-				local qid, questData, lineColor, lineLevel = entry.questID, entry.quest, color, levelText
+				local qid, questData, lineLevel = entry.questID, entry.quest, entry.level
 				MapUtils:WatchQuestTitleLine(tooltip, qid, lineIndex, function()
 					local updatedTitle = QI.GetQuestTitle(qid, nil, questData)
+					if MapUtils.FormatQuestTitle ~= nil then return "   " .. MapUtils:FormatQuestTitle(qid, updatedTitle, lineLevel, questData, false) .. MapUtils:FormatQuestGroupSuffix(qid, questData, false) end
 
-					return "   " .. lineColor .. lineLevel .. updatedTitle .. "|r"
+					return "   " .. QI.GetQuestColor(qid, questData, false) .. (lineLevel and ("[" .. lineLevel .. "] ") or "") .. updatedTitle .. "|r"
 				end)
 			end
 		end

@@ -145,7 +145,7 @@ local function GetIndexKey()
 	return fac .. ":" .. loc .. ":" .. evSig
 end
 
-local function AddItem(list, cat, name, sub, mapID, x, y, icon, extraHay, priority)
+local function AddItem(list, cat, name, sub, mapID, x, y, icon, extraHay, priority, displayName)
 	if type(name) ~= "string" or name == "" or mapID == nil then return end
 	local zoneName = GetZoneName(mapID)
 	local nameLow = string.lower(name)
@@ -156,6 +156,7 @@ local function AddItem(list, cat, name, sub, mapID, x, y, icon, extraHay, priori
 	tinsert(list, {
 		cat = cat,
 		name = name,
+		displayName = displayName,
 		nameLow = nameLow,
 		sub = sub,
 		mapID = mapID,
@@ -362,9 +363,11 @@ local function IndexQuestGiver(st, mapID, giver, playerSide, isCompleted, getTit
 				local title = (getTitle ~= nil and getTitle(qid)) or q[3]
 				if type(title) == "string" and title ~= "" then
 					local lvl = tonumber(q[1])
-					local label = lvl ~= nil and lvl > 0 and format("[%d] %s", lvl, title) or title
+					local resolvedLvl = lvl ~= nil and lvl > 0 and lvl or (MapUtils.GetQuestLevel ~= nil and MapUtils:GetQuestLevel(qid) or nil)
+					local label = resolvedLvl ~= nil and resolvedLvl > 0 and format("[%d] %s", resolvedLvl, title) or title
+					local displayName = MapUtils.FormatQuestTitle ~= nil and MapUtils:FormatQuestTitle(qid, title, resolvedLvl, q, false) or nil
 					local sub = giverName ~= "" and giverName or MapUtils:Trans("LID_SEARCH_QUESTS")
-					AddItem(st.items, "quest", label, sub, mapID, x, y, "Interface\\GossipFrame\\AvailableQuestIcon", tostring(qid) .. " " .. title, 4)
+					AddItem(st.items, "quest", label, sub, mapID, x, y, "Interface\\GossipFrame\\AvailableQuestIcon", tostring(qid) .. " " .. title, 4, displayName)
 				end
 			end
 		end
@@ -574,7 +577,7 @@ local function RenderResults()
 			row.item = item
 			row.idx = idx
 			ApplyRowIcon(row.icon, item.icon)
-			row.title:SetText(item.name)
+			row.title:SetText(item.displayName or item.name)
 			local zoneLabel = item.zoneName ~= "" and item.zoneName ~= item.name and item.zoneName or (item.sub or "")
 			row.zone:SetText(zoneLabel)
 			row.selBg:SetShown(idx == Search.selectedIdx)

@@ -884,12 +884,13 @@ function QG.GetTitle(questID, fallback)
 end
 
 function QG.GetQuestColor(questID, quest)
+	if MapUtils.GetQuestTypeColor ~= nil then return MapUtils:GetQuestTypeColor(questID, quest) end
 	local kind = MapUtils:GetQuestPinKind(questID, quest, true)
 	local color = MapUtils.QUEST_KIND_COLORS and MapUtils.QUEST_KIND_COLORS[kind]
 	if color then return color end
 	if quest and QG.IsRepeatable(questID, quest) then return REPEATABLE_COLOR end
 
-	return nil
+	return MapUtils.QUEST_NORMAL_COLOR or "|cffffd100"
 end
 
 function QG.GetColoredTitle(questID, quest)
@@ -1004,7 +1005,7 @@ function QG.CollectInstanceNames(questIDs, skipNames)
 	return names
 end
 
-function QG.FormatPreQuestTags(questID, quest, ownKind)
+function QG.FormatPreQuestTags(questID, quest, ownKind, dimmed)
 	local entry = QG.GetChainInstanceInfo(questID, quest)
 	if entry == nil or entry.kind == 0 then return "" end
 	local skip = nil
@@ -1029,17 +1030,19 @@ function QG.FormatPreQuestTags(questID, quest, ownKind)
 	end
 
 	local dungeonNames = QG.CollectInstanceNames(entry.dungeons, used)
+	local dungeonColor = dimmed and MapUtils:DimColorHex(MapUtils.QUEST_DUNGEON_COLOR) or MapUtils.QUEST_DUNGEON_COLOR
+	local raidColor = dimmed and MapUtils:DimColorHex(MapUtils.QUEST_RAID_COLOR) or MapUtils.QUEST_RAID_COLOR
 	local tag = ""
 	if #dungeonNames > 0 then
-		tag = tag .. " " .. MapUtils.QUEST_DUNGEON_COLOR .. "(" .. MapUtils:Trans(PREQUEST_TAGS[1]) .. ": " .. table.concat(dungeonNames, ", ") .. ")|r"
+		tag = tag .. " " .. dungeonColor .. "(" .. MapUtils:Trans(PREQUEST_TAGS[1]) .. ": " .. table.concat(dungeonNames, ", ") .. ")|r"
 	elseif ownKind == nil and #entry.dungeons > 0 and #entry.raids == 0 then
-		tag = tag .. " " .. MapUtils.QUEST_DUNGEON_COLOR .. "(" .. MapUtils:Trans(PREQUEST_TAGS[1]) .. ")|r"
+		tag = tag .. " " .. dungeonColor .. "(" .. MapUtils:Trans(PREQUEST_TAGS[1]) .. ")|r"
 	end
 
 	if #raidNames > 0 then
-		tag = tag .. " " .. MapUtils.QUEST_RAID_COLOR .. "(" .. MapUtils:Trans(PREQUEST_TAGS[2]) .. ": " .. table.concat(raidNames, ", ") .. ")|r"
+		tag = tag .. " " .. raidColor .. "(" .. MapUtils:Trans(PREQUEST_TAGS[2]) .. ": " .. table.concat(raidNames, ", ") .. ")|r"
 	elseif ownKind == nil and #entry.raids > 0 then
-		tag = tag .. " " .. MapUtils.QUEST_RAID_COLOR .. "(" .. MapUtils:Trans(PREQUEST_TAGS[2]) .. ")|r"
+		tag = tag .. " " .. raidColor .. "(" .. MapUtils:Trans(PREQUEST_TAGS[2]) .. ")|r"
 	end
 
 	return tag
@@ -1154,9 +1157,12 @@ QG.CHAIN_INDENT = "     "
 function QG.FormatFollowUpLine(questID, quest, indent)
 	if quest == nil then quest = INFO[questID] end
 	if quest == nil then return nil, true end
-	local colored, _, loaded = QG.GetColoredTitle(questID, quest)
+	local title, loaded = QG.GetTitle(questID, quest[3] or tostring(questID))
+	local level = QG.GetLevel(quest)
+	local formatted = MapUtils:FormatQuestTitle(questID, title, level, quest, true)
+	local tag = MapUtils:FormatQuestGroupSuffix(questID, quest, true) .. QG.FormatInstanceTags(questID, quest, true)
 
-	return (indent or QG.CHAIN_INDENT) .. colored .. QG.FormatInstanceTags(questID, quest), loaded
+	return (indent or QG.CHAIN_INDENT) .. formatted .. tag, loaded
 end
 
 function QG.HasFollowUps(questID)
@@ -1300,11 +1306,12 @@ function QG.AddQuestDetails(questID, quest)
 	QG.AddFollowUps(GameTooltip, questID, QG.INDENT, QG.CHAIN_INDENT)
 end
 
-function QG.FormatInstanceTags(questID, quest)
+function QG.FormatInstanceTags(questID, quest, dimmed)
 	local instanceKind = MapUtils:GetQuestInstanceKind(questID, quest, true)
-	if instanceKind then return " |cff9d9d9d(" .. QG.InstanceTag(MapUtils:Trans(INSTANCE_TAGS[instanceKind]), questID) .. ")|r" .. QG.FormatPreQuestTags(questID, quest, instanceKind) end
+	local tagHex = dimmed and " |cff787878(" or " |cff9d9d9d("
+	if instanceKind then return tagHex .. QG.InstanceTag(MapUtils:Trans(INSTANCE_TAGS[instanceKind]), questID) .. ")|r" .. QG.FormatPreQuestTags(questID, quest, instanceKind, dimmed) end
 
-	return QG.FormatPreQuestTags(questID, quest, nil)
+	return QG.FormatPreQuestTags(questID, quest, nil, dimmed)
 end
 
 function MapUtils:FormatQuestTurnInLine(questID, fallbackTitle, fallbackLevel)
@@ -1312,25 +1319,26 @@ function MapUtils:FormatQuestTurnInLine(questID, fallbackTitle, fallbackLevel)
 end
 
 function QG.FormatTurnInLine(questID, fallbackTitle, fallbackLevel)
+	local quest = INFO[questID]
 	local formatted, r, g, b, loaded = MapUtils:FormatQuestTitleWithLevel(questID, fallbackTitle, fallbackLevel)
 
-	return formatted .. QG.FormatInstanceTags(questID, INFO[questID]), r, g, b, loaded
+	return formatted .. MapUtils:FormatQuestGroupSuffix(questID, quest, false) .. QG.FormatInstanceTags(questID, quest), r, g, b, loaded
 end
 
 function QG.FormatQuestLine(questID, quest, indent)
 	local level = QG.GetLevel(quest)
 	local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
-	local title, titleColor, loaded = QG.GetColoredTitle(questID, quest)
+	local title, loaded = QG.GetTitle(questID, quest and quest[3] or tostring(questID))
+	local formatted = MapUtils:FormatQuestTitle(questID, title, level, quest, false)
 	local repeatable = quest and QG.IsRepeatable(questID, quest)
-	local levelLabel = titleColor and format("%s[|r%d%s]|r", titleColor, level, titleColor) or format("[%d]", level)
-	local tag = QG.FormatInstanceTags(questID, quest)
+	local tag = MapUtils:FormatQuestGroupSuffix(questID, quest, false) .. QG.FormatInstanceTags(questID, quest)
 	if QG.IsPvP(questID, quest) then tag = tag .. " |cff9d9d9d(" .. MapUtils:Trans("LID_QUESTTAGPVP") .. ")|r" end
 	local category = quest[5] or (repeatable and 3)
 	if category then tag = tag .. " |cff9d9d9d(" .. MapUtils:Trans(CATEGORY_TAGS[category]) .. ")|r" end
 	local r, g, b = 1, 1, 1
 	if color then r, g, b = color.r, color.g, color.b end
 
-	return format("%s%s %s%s", indent or QG.INDENT, levelLabel, title, tag), r, g, b, loaded
+	return format("%s%s%s", indent or QG.INDENT, formatted, tag), r, g, b, loaded
 end
 
 function QG.AddQuestLines(quests)
@@ -1526,7 +1534,8 @@ function QG.OnEnter(pin)
 
 			for _, questID in ipairs(entry.turnins) do
 				local quest = INFO[questID]
-				GameTooltip:AddLine(format("%s%s: %s%s", QG.INDENT, MapUtils:Trans("LID_QUESTTURNIN"), QG.GetColoredTitle(questID, quest), QG.FormatInstanceTags(questID, quest)), 0.25, 1, 0.25, true)
+				local formatted = QG.FormatTurnInLine(questID, quest and quest[3], quest and QG.GetLevel(quest))
+				GameTooltip:AddLine(format("%s%s: %s", QG.INDENT, MapUtils:Trans("LID_QUESTTURNIN"), formatted), 0.25, 1, 0.25, true)
 				if QG.AddFollowUps(GameTooltip, questID, QG.INDENT, QG.CHAIN_INDENT) then
 					hasFollowUps = true
 				elseif not hasFollowUps and QG.HasFollowUps(questID) then
@@ -3324,7 +3333,8 @@ end
 
 function QG.FormatMenuQuestLabel(questID, quest)
 	local level = quest ~= nil and QG.GetLevel(quest) or 0
-	local title = QG.GetColoredTitle(questID, quest)
+	local title = QG.GetTitle(questID, quest and quest[3] or tostring(questID))
+	if MapUtils.FormatQuestTitle ~= nil then return MapUtils:FormatQuestTitle(questID, title, level, quest, false) end
 	if level > 0 then return format("%s[%d]|r %s", QG.GetLevelHex(level), level, title) end
 
 	return title
@@ -3918,12 +3928,16 @@ function QG.LayoutIgnoredContent()
 				local fs = row.UnignoreBtn.GetFontString and row.UnignoreBtn:GetFontString()
 				local btnWidth = math.max(92, math.ceil((fs and fs:GetStringWidth() or 80) + 20))
 				row.UnignoreBtn:SetWidth(btnWidth)
-				local titleColor = QG.GetQuestColor(item.questID, item.quest)
-				local displayTitle = titleColor and (titleColor .. item.title .. "|r") or item.title
-				if item.level > 0 then
-					row.Title:SetText(format("%s[%d]|r %s", QG.GetLevelHex(item.level), item.level, displayTitle))
+				if MapUtils.FormatQuestTitle ~= nil then
+					row.Title:SetText(MapUtils:FormatQuestTitle(item.questID, item.title, item.level, item.quest, false))
 				else
-					row.Title:SetText(displayTitle)
+					local titleColor = QG.GetQuestColor(item.questID, item.quest)
+					local displayTitle = titleColor and (titleColor .. item.title .. "|r") or item.title
+					if item.level > 0 then
+						row.Title:SetText(format("%s[%d]|r %s", QG.GetLevelHex(item.level), item.level, displayTitle))
+					else
+						row.Title:SetText(displayTitle)
+					end
 				end
 
 				row.Title:ClearAllPoints()

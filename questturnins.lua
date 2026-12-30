@@ -237,6 +237,8 @@ function MapUtils:GetOneMapQuestSources(mapID)
 	return list
 end
 
+MapUtils.QUEST_NORMAL_COLOR = "|cffffd100"
+MapUtils.QUEST_REPEATABLE_COLOR = "|cff3399ff"
 MapUtils.QUEST_CLOTH_COLOR = "|cffff8c1a"
 MapUtils.QUEST_EVENT_COLOR = "|cffb366ff"
 MapUtils.QUEST_PVP_COLOR = "|cffff4d4d"
@@ -274,21 +276,41 @@ MapUtils.QUEST_KIND_TURNIN_ICONS = {
 	[5] = MapUtils.QUEST_RAID_TURNIN_ICON
 }
 MapUtils.QUEST_MAX_PIN_KIND = 5
-local questTagIDCache = {}
-function MapUtils:GetCachedQuestTagID(questID)
+local questTagCache = {}
+function MapUtils:GetCachedQuestTagInfo(questID)
 	if type(questID) ~= "number" or questID <= 0 then return nil end
-	local cached = questTagIDCache[questID]
+	local cached = questTagCache[questID]
 	if cached ~= nil then return cached ~= false and cached or nil end
 	if C_QuestLog == nil or C_QuestLog.GetQuestTagInfo == nil then return nil end
 	local tag = C_QuestLog.GetQuestTagInfo(questID)
-	local tagID = tag and tag.tagID
-	if tagID ~= nil and not self:IsSecret(tagID) then
-		questTagIDCache[questID] = tagID
-		return tagID
+	if type(tag) == "table" then
+		local tagID = tag.tagID
+		local tagName = tag.tagName
+		local isElite = tag.isElite
+		if tagID ~= nil and self:IsSecret(tagID) then tagID = nil end
+		if tagName ~= nil and self:IsSecret(tagName) then tagName = nil end
+		if isElite ~= nil and self:IsSecret(isElite) then isElite = nil end
+		if tagID ~= nil or isElite == true then
+			local entry = {
+				["tagID"] = tagID,
+				["tagName"] = type(tagName) == "string" and tagName ~= "" and tagName or nil,
+				["isElite"] = isElite == true,
+			}
+			questTagCache[questID] = entry
+
+			return entry
+		end
 	end
 
-	questTagIDCache[questID] = false
+	questTagCache[questID] = false
+
 	return nil
+end
+
+function MapUtils:GetCachedQuestTagID(questID)
+	local info = self:GetCachedQuestTagInfo(questID)
+
+	return info and info.tagID or nil
 end
 
 function MapUtils:GetQuestInstanceKind(questID, quest, allowTagFallback)
@@ -557,6 +579,76 @@ function MapUtils:GetQuestPinKind(questID, quest, allowTagFallback)
 	return 0
 end
 
+function MapUtils:IsRepeatableQuest(questID, quest)
+	if quest == nil and MapUtils.QUESTINFO ~= nil then quest = MapUtils.QUESTINFO[questID] end
+	if quest and (quest[5] == 2 or quest[5] == 3 or (quest[23] and math.floor(quest[23]) % 2 == 1)) then return true end
+
+	return C_QuestLog ~= nil and C_QuestLog.IsRepeatableQuest ~= nil and C_QuestLog.IsRepeatableQuest(questID) == true
+end
+
+function MapUtils:GetQuestGroupTag(questID, quest)
+	local info = self:GetCachedQuestTagInfo(questID)
+	if info == nil then return nil end
+	local groupTagID = Enum and Enum.QuestTag and Enum.QuestTag.Group or 1
+	if info.tagID == groupTagID then return info.tagName or GROUP or ELITE end
+	if info.isElite and self:GetQuestInstanceKind(questID, quest, true) == nil then return ELITE or GROUP end
+
+	return nil
+end
+
+function MapUtils:GetQuestTypeColor(questID, quest)
+	local kind = self:GetQuestPinKind(questID, quest, true)
+	local color = self.QUEST_KIND_COLORS[kind]
+	if color then return color end
+	if self:IsRepeatableQuest(questID, quest) then return self.QUEST_REPEATABLE_COLOR end
+
+	return self.QUEST_NORMAL_COLOR
+end
+
+function MapUtils:DimColorHex(hex)
+	if type(hex) ~= "string" then return "|cff888888" end
+	self.DimmedColorCache = self.DimmedColorCache or {}
+	local cached = self.DimmedColorCache[hex]
+	if cached ~= nil then return cached end
+	local rHex, gHex, bHex = hex:match("^|cff(%x%x)(%x%x)(%x%x)$")
+	if rHex == nil then return hex end
+	local r = math.floor(tonumber(rHex, 16) * 0.58 + 120 * 0.42 + 0.5)
+	local g = math.floor(tonumber(gHex, 16) * 0.58 + 120 * 0.42 + 0.5)
+	local b = math.floor(tonumber(bHex, 16) * 0.58 + 120 * 0.42 + 0.5)
+	local out = format("|cff%02x%02x%02x", r, g, b)
+	self.DimmedColorCache[hex] = out
+
+	return out
+end
+
+function MapUtils:GetQuestDifficultyHex(level, dimmed)
+	local color = type(level) == "number" and GetQuestDifficultyColor and GetQuestDifficultyColor(level)
+	local hex = color and format("|cff%02x%02x%02x", math.floor((color.r or 1) * 255 + 0.5), math.floor((color.g or 0.82) * 255 + 0.5), math.floor((color.b or 0) * 255 + 0.5)) or self.QUEST_NORMAL_COLOR
+	if dimmed then return self:DimColorHex(hex) end
+
+	return hex
+end
+
+function MapUtils:FormatQuestTitle(questID, title, level, quest, dimmed)
+	local titleHex = self:GetQuestTypeColor(questID, quest)
+	if dimmed then titleHex = self:DimColorHex(titleHex) end
+	if type(level) == "number" and level > 0 then
+		local levelHex = self:GetQuestDifficultyHex(level, dimmed)
+		local plus = self:GetQuestGroupTag(questID, quest) ~= nil and "+" or ""
+
+		return format("%s[%s%d%s%s] %s|r", titleHex, levelHex, level, plus, titleHex, title), titleHex
+	end
+
+	return format("%s%s|r", titleHex, title), titleHex
+end
+
+function MapUtils:FormatQuestGroupSuffix(questID, quest, dimmed)
+	local groupTag = self:GetQuestGroupTag(questID, quest)
+	if groupTag == nil then return "" end
+
+	return (dimmed and " |cff787878(" or " |cff9d9d9d(") .. groupTag .. ")|r"
+end
+
 function MapUtils:GetQuestLevel(questID, fallbackLevel)
 	if type(fallbackLevel) == "number" and fallbackLevel > 0 then return fallbackLevel end
 	if C_QuestLog and C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetInfo then
@@ -800,7 +892,7 @@ function QTL.OnQuestDataLoadResult(questID, success)
 		return
 	end
 
-	if questID ~= nil then questTagIDCache[questID] = nil end
+	if questID ~= nil then questTagCache[questID] = nil end
 	if MapUtils.OnQuestMetadataLoaded ~= nil then MapUtils:OnQuestMetadataLoaded(questID) end
 	if MapUtils.OnIgnoredQuestTitleLoaded ~= nil then MapUtils:OnIgnoredQuestTitleLoaded(questID) end
 
@@ -971,18 +1063,17 @@ function MapUtils:WatchQuestTitleLine(tooltip, questID, lineIndex, buildText, on
 	})
 end
 
-function MapUtils:FormatQuestTitleWithLevel(questID, fallbackTitle, fallbackLevel)
-	local title, loaded = self:GetLocalizedQuestTitle(questID, fallbackTitle)
+function MapUtils:FormatQuestTitleWithLevel(questID, fallbackTitle, fallbackLevel, dimmed)
+	local quest = MapUtils.QUESTINFO and MapUtils.QUESTINFO[questID]
+	local title, loaded = self:GetLocalizedQuestTitle(questID, fallbackTitle or (quest and quest[3]))
 	if type(title) ~= "string" or title == "" then title = QUESTS_LABEL or tostring(questID) end
 	local level = self:GetQuestLevel(questID, fallbackLevel)
 	local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
 	local r, g, b = 1, 0.82, 0
 	if color then r, g, b = color.r, color.g, color.b end
-	local kind = self:GetQuestPinKind(questID, nil, true)
-	local titleColor = self.QUEST_KIND_COLORS[kind]
-	if titleColor then return format("%s[|r%d%s]|r %s%s|r", titleColor, level, titleColor, titleColor, title), r, g, b, loaded end
+	local formatted = self:FormatQuestTitle(questID, title, level, quest, dimmed)
 
-	return format("[%d] %s", level, title), r, g, b, loaded
+	return formatted, r, g, b, loaded
 end
 
 if WorldMapFrame == nil or C_Map == nil or C_QuestLog == nil then return end
