@@ -174,6 +174,7 @@ function QI.CanStartQuest(questID, quest, playerSide, playerRace, playerClass, p
 	if quest[15] and (QI.GetStanding(quest[15][1]) or -math.huge) >= quest[15][2] then return false end
 	if quest[16] and QI.KnowsSpell(math.abs(quest[16])) ~= (quest[16] > 0) then return false end
 	if quest[17] and QI.active[quest[17]] == nil then return false end
+	if quest[27] and QI.IsQuestDone(quest[27]) then return false end
 
 	return true
 end

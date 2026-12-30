@@ -356,7 +356,7 @@ local function IndexQuestGiver(st, mapID, giver, playerSide, isCompleted, getTit
 		if type(q) == "table" then
 			local qSide = q[4]
 			local sideOk = qSide == nil or playerSide == nil or qSide == playerSide
-			local done = isCompleted ~= nil and isCompleted(qid) == true
+			local done = isCompleted ~= nil and (isCompleted(qid) == true or (q[27] ~= nil and isCompleted(q[27]) == true))
 			if sideOk and not done then
 				st.qSeen[qid] = true
 				local title = (getTitle ~= nil and getTitle(qid)) or q[3]

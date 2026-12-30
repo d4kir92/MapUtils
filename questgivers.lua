@@ -482,6 +482,7 @@ function QG.IsAvailable(questID, quest, giverSide)
 	if quest[15] and not QG.MeetsMaxRep(quest) then return false end
 	if quest[16] and QG.KnowsSpell(math.abs(quest[16])) ~= (quest[16] > 0) then return false end
 	if quest[17] and not inLog[quest[17]] then return false end
+	if quest[27] and QG.IsDone(quest[27]) then return false end
 
 	return true
 end
@@ -2950,6 +2951,7 @@ function QG.IsNpcQuestAvailable(questID, quest, giverSide)
 	if quest[15] and not QG.MeetsMaxRep(quest) then return false end
 	if quest[16] and QG.KnowsSpell(math.abs(quest[16])) ~= (quest[16] > 0) then return false end
 	if quest[17] and not inLog[quest[17]] then return false end
+	if quest[27] and QG.IsDone(quest[27]) then return false end
 
 	return true
 end
