@@ -71,7 +71,8 @@ function MapUtils:GetGuildPasswordState(guildKey)
 	local actives = db ~= nil and type(db["GUILDPASSWORDACTIVE"]) == "table" and db["GUILDPASSWORDACTIVE"] or nil
 	local pwd = pwds ~= nil and type(pwds[guildKey]) == "string" and pwds[guildKey] or ""
 	local usePwd = uses ~= nil and uses[guildKey] == true or false
-	local activeTag = actives ~= nil and actives[guildKey] or nil
+	local activeTag = nil
+	if actives ~= nil then activeTag = actives[guildKey] end
 	if isGM and pwd ~= "" then
 		local gmTag = MapUtils:ComputeGuildPasswordTag(guildKey, pwd)
 		if gmTag ~= nil then activeTag = gmTag end

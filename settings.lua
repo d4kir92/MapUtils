@@ -779,12 +779,12 @@ function ShareUI.CreateWorldMapPopup()
 		tinsert(defs, {channel = "COMMUNITY", label = "LID_COMMUNITYMEMBERSHARE", desc = "LID_COMMUNITYMEMBERSHAREDESC"})
 	end
 
-	local rowH = 38
-	local width = 440
-	local height = 148 + #defs * rowH
+	local rowH = 42
+	local width = 470
+	local height = 150 + #defs * rowH
 	local popup = CreateFrame("Frame", "MapUtilsSharePrompt", UIParent)
 	popup:SetSize(width, height)
-	popup:SetFrameStrata("DIALOG")
+	popup:SetFrameStrata("FULLSCREEN_DIALOG")
 	popup:SetToplevel(true)
 	popup:EnableMouse(true)
 	popup:SetClampedToScreen(true)
@@ -822,9 +822,12 @@ function ShareUI.CreateWorldMapPopup()
 	closeTex:SetTexture(UI.MEDIA .. "close")
 	closeTex:SetSize(12, 12)
 	closeTex:SetPoint("CENTER")
+	closeBtn:HookScript("OnEnter", function() closeTex:SetVertexColor(1, 1, 1, 1) end)
+	closeBtn:HookScript("OnLeave", function()
+		local p = UI:GetPalette(popup.design or (MapUtils.GetDesign ~= nil and MapUtils:GetDesign() or "forever"))
+		closeTex:SetVertexColor(p.muted[1], p.muted[2], p.muted[3], 1)
+	end)
 	closeBtn:SetScript("OnClick", function()
-		MAUTTAB = MAUTTAB or {}
-		MapUtils:SV(MAUTTAB, "SHAREPROMPTSHOWN", true)
 		popup:Hide()
 	end)
 
@@ -848,8 +851,8 @@ function ShareUI.CreateWorldMapPopup()
 		row:SetHeight(rowH - 4)
 		local dd = UI:CreateStandaloneDropdown(popup, row, {
 			["name"] = "MapUtilsSharePromptDD" .. idx,
-			["width"] = 195,
-			["height"] = 24,
+			["width"] = 215,
+			["height"] = 26,
 			["value"] = "OFF",
 			["choices"] = ShareUI.choices,
 			["tooltipTitle"] = def.label,
@@ -865,9 +868,37 @@ function ShareUI.CreateWorldMapPopup()
 		tinsert(rows, {channel = def.channel, label = def.label, lbl = lbl, dd = dd})
 	end
 
-	local saveBtn = MapUtils:CreateButton("MapUtilsSharePromptSave", popup)
-	saveBtn:SetSize(110, 24)
+	local saveBtn = CreateFrame("Button", "MapUtilsSharePromptSave", popup)
+	saveBtn:SetSize(116, 26)
 	saveBtn:SetPoint("BOTTOMRIGHT", popup, "BOTTOMRIGHT", -16, 12)
+	local saveBorder = UI:CreateRoundShape(saveBtn, "BACKGROUND", -8, UI.RADIUS.control, saveBtn, 0)
+	local saveBg = UI:CreateRoundShape(saveBtn, "BACKGROUND", -7, UI.RADIUS.control - 1, saveBtn, 1)
+	local saveLabel = saveBtn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	saveLabel:SetPoint("CENTER", saveBtn, "CENTER", 0, 0)
+	local saveHovered = false
+	local function PaintSaveButton(p)
+		p = p or UI:GetPalette(popup.design or (MapUtils.GetDesign ~= nil and MapUtils:GetDesign() or "forever"))
+		saveBorder:SetShown(true)
+		saveBg:SetShown(true)
+		if p.native == true then
+			saveBorder:Paint(saveHovered and p.accent or p.pillBorder)
+			saveBg:Paint(saveHovered and p.cardSelected or p.pillBg)
+			saveLabel:SetTextColor(1, 0.9, 0.55)
+		else
+			saveBorder:Paint(p.accent)
+			saveBg:Paint(saveHovered and p.accent or (p.accentDark or p.selected))
+			saveLabel:SetTextColor(1, 1, 1)
+		end
+	end
+
+	saveBtn:HookScript("OnEnter", function()
+		saveHovered = true
+		PaintSaveButton()
+	end)
+	saveBtn:HookScript("OnLeave", function()
+		saveHovered = false
+		PaintSaveButton()
+	end)
 	saveBtn:SetScript("OnClick", function()
 		MAUTTAB = MAUTTAB or {}
 		for _, entry in ipairs(rows) do
@@ -911,6 +942,7 @@ function ShareUI.CreateWorldMapPopup()
 		desc:SetTextColor(unpack(p.text or {0.92, 0.92, 0.92}))
 		settingsHint:SetTextColor(unpack(p.muted or {0.65, 0.65, 0.65}))
 		closeTex:SetVertexColor(p.muted[1], p.muted[2], p.muted[3], 1)
+		PaintSaveButton(p)
 		for _, entry in ipairs(rows) do
 			entry.lbl:SetTextColor(unpack(p.labelText or {1, 0.82, 0}))
 			if entry.dd.ApplyTheme then entry.dd:ApplyTheme() end
@@ -921,7 +953,7 @@ function ShareUI.CreateWorldMapPopup()
 		header:SetText(format("|T%d:16:16:0:0|t %s", ICON, MapUtils:Trans("LID_SHAREPROMPTTITLE")))
 		desc:SetText(MapUtils:Trans("LID_SHAREPROMPTDESC"))
 		settingsHint:SetText(MapUtils:Trans("LID_SHAREPROMPTHINT"))
-		saveBtn:SetText(MapUtils:Trans("LID_SAVE"))
+		saveLabel:SetText(MapUtils:Trans("LID_SAVE"))
 		for _, entry in ipairs(rows) do
 			local cur = MapUtils.GetPositionShareMode ~= nil and MapUtils:GetPositionShareMode(entry.channel) or "OFF"
 			pending[entry.channel] = cur
@@ -945,6 +977,8 @@ function ShareUI.MaybeShowWorldMapPopup()
 	local popup = ShareUI.CreateWorldMapPopup()
 	if popup:IsShown() then return end
 	popup:RefreshContent()
+	popup:SetFrameStrata("FULLSCREEN_DIALOG")
+	popup:SetFrameLevel(math.max(100, (WorldMapFrame:GetFrameLevel() or 0) + 50))
 	popup:ClearAllPoints()
 	popup:SetPoint("CENTER", WorldMapFrame, "CENTER", 0, 0)
 	popup:Show()

@@ -473,6 +473,8 @@ local function CreateFallback(win, holder, name, tab, choices, width, Pick)
                 end
 
                 UI:OpenDropdown(list, button)
+                list:SetFrameStrata("TOOLTIP")
+                list:SetFrameLevel(math.max(200, (button:GetFrameLevel() or 0) + 30))
             end
         end
     )
@@ -584,10 +586,10 @@ function UI:CreateStandaloneDropdown(win, parent, tab)
     local name = tab.name or ("D4StandaloneDropdown" .. tostring(math.random(100000, 999999)))
     local holder = CreateFrame("Frame", name, parent)
     holder:SetSize(width, height)
-    local button = D4:CreateButton(name .. "Button", holder)
+    local button = CreateFrame("Button", name .. "Button", holder)
     button:SetAllPoints(holder)
-    local bg = UI:CreateRoundShape(button, "BACKGROUND", -8, UI.RADIUS.control, button, 0)
-    local border = UI:CreateRoundShape(button, "BACKGROUND", -9, UI.RADIUS.control, button, -1)
+    local border = UI:CreateRoundShape(button, "BACKGROUND", -8, UI.RADIUS.control, button, 0)
+    local bg = UI:CreateRoundShape(button, "BACKGROUND", -7, UI.RADIUS.control - 1, button, 1)
     local chevron = button:CreateTexture(nil, "OVERLAY", nil, 7)
     chevron:SetTexture(UI.MEDIA .. "chevron")
     chevron:SetSize(14, 14)
@@ -601,19 +603,6 @@ function UI:CreateStandaloneDropdown(win, parent, tab)
     local selectedIndex = 1
     local list, content, itemWidth = CreateList(win, name, button, width, #choices, tab.maxVisible or MAXVISIBLE)
     local items = {}
-
-    local function HideNativeButtonArt()
-        for _, key in ipairs({"Left", "Middle", "Right", "TopLeft", "TopRight", "BottomLeft", "BottomRight", "TopMiddle", "BottomMiddle"}) do
-            if button[key] and button[key].SetAlpha then button[key]:SetAlpha(0) end
-        end
-
-        if button.GetNormalTexture and button:GetNormalTexture() then button:GetNormalTexture():SetAlpha(0) end
-        if button.GetPushedTexture and button:GetPushedTexture() then button:GetPushedTexture():SetAlpha(0) end
-        if button.GetDisabledTexture and button:GetDisabledTexture() then button:GetDisabledTexture():SetAlpha(0) end
-        if button.GetHighlightTexture and button:GetHighlightTexture() then button:GetHighlightTexture():SetAlpha(0) end
-    end
-
-    HideNativeButtonArt()
 
     local function GetCurrentPalette()
         local key = (type(win) == "table" and win.design) or D4:GetUIDesign()
@@ -688,6 +677,8 @@ function UI:CreateStandaloneDropdown(win, parent, tab)
                 end
 
                 UI:OpenDropdown(list, button)
+                list:SetFrameStrata("TOOLTIP")
+                list:SetFrameLevel(math.max(200, (button:GetFrameLevel() or 0) + 30))
             end
         end
     )
