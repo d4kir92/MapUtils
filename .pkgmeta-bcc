@@ -125,6 +125,7 @@ ignore:
   - media/map3d/t8_r_3_3.blp
   - media/map3d/t8_t_0_1.blp
   - media/map3d/t8_t_0_2.blp
+  - media/map3d/t8_t_0_3.blp
   - media/map3d/t8_t_1_1.blp
   - media/map3d/t8_t_1_2.blp
   - media/map3d/t8_t_1_3.blp
