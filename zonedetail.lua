@@ -3526,6 +3526,11 @@ function MinimapLayer.Update()
 		MapUtils:UpdateMap3D({
 			["container"] = container,
 			["style"] = style,
+			["isWorld"] = container.space == WORLD,
+			["minU"] = centerU - halfU - 0.05,
+			["maxU"] = centerU + halfU + 0.05,
+			["minV"] = centerV - halfV - 0.05,
+			["maxV"] = centerV + halfV + 0.05,
 			["tileSize"] = MinimapLayer.tile,
 			["toWorld"] = MinimapLayer.ToWorld,
 			["entries"] = map3dEntries,

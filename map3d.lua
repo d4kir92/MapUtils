@@ -2,16 +2,21 @@ local _, MapUtils = ...
 
 local Map3D = {
 	mediaPath = "Interface\\AddOns\\MapUtils\\media\\map3d\\",
-	seaPath = "Interface\\AddOns\\MapUtils\\media\\sea",
-	roundMaskPath = "Interface\\AddOns\\MapUtils\\media\\zonemasks\\round",
+	oceanPath = "Interface\\AddOns\\MapUtils\\media\\map3d\\ocean_tile",
+	maelstromPath = "Interface\\AddOns\\MapUtils\\media\\map3d\\maelstrom",
+	oceanPad = 3,
+	oceanTileScale = 0.44,
+	maelstromU = 0.482,
+	maelstromV = 0.515,
+	maelstromSize = 0.28,
 	blocks = {},
 	hasData = false,
 	frame = nil,
+	oceanTex = nil,
+	maelstromTex = nil,
 	pool = {},
 	active = {},
 	wanted = {},
-	backdrops = {},
-	wantedBackdrops = {},
 	lastBaseAlpha = 0,
 	treeFadeStart = 160,
 	treeFadeEnd = 290,
@@ -225,7 +230,7 @@ function MapUtils:SyncMap3DLevels(container, baseLevel)
 	if Map3D.frame:GetFrameLevel() ~= baseLevel then Map3D.frame:SetFrameLevel(baseLevel) end
 end
 
-local function ReleaseUnused(wanted, wantedBackdrops)
+local function ReleaseUnused(wanted)
 	for key, tex in pairs(Map3D.active) do
 		if wanted == nil or not wanted[key] then
 			tex:Hide()
@@ -233,61 +238,59 @@ local function ReleaseUnused(wanted, wantedBackdrops)
 			tinsert(Map3D.pool, tex)
 		end
 	end
-
-	for key, entry in pairs(Map3D.backdrops) do
-		if wantedBackdrops == nil or not wantedBackdrops[key] then entry.tex:Hide() end
-	end
 end
 
 function MapUtils:HideMap3D()
 	Map3D.lastBaseAlpha = 0
-	ReleaseUnused(nil, nil)
+	ReleaseUnused(nil)
+	if Map3D.oceanTex ~= nil then Map3D.oceanTex:Hide() end
+	if Map3D.maelstromTex ~= nil then Map3D.maelstromTex:Hide() end
 	if Map3D.frame ~= nil then Map3D.frame:Hide() end
 end
 
-local function PlaceBlockBackdrop(wantedBackdrops, container, transform, toWorld, tileSize, sourceID, block, blockAlpha)
-	local bd = block.backdrop
-	if bd == nil or blockAlpha <= 0.001 then return end
-	local northX = (32 - bd.ty0) * tileSize
-	local westY = (32 - bd.tx0) * tileSize
-	local u1, v1 = toWorld(transform, northX, westY)
-	local u2, v2 = toWorld(transform, northX - bd.spanY * tileSize, westY - bd.spanX * tileSize)
-	local left, right = math.min(u1, u2), math.max(u1, u2)
-	local top, bottom = math.min(v1, v2), math.max(v1, v2)
-	local w = (right - left) * container.refWidth
-	local h = (bottom - top) * container.refHeight
-	if w <= 0.5 or h <= 0.5 then return end
-	local key = sourceID .. ":" .. block.id
-	wantedBackdrops[key] = true
-	local entry = Map3D.backdrops[key]
-	if entry == nil then
-		local tex = Map3D.frame:CreateTexture(nil, "ARTWORK", nil, -8)
-		tex:SetTexture(Map3D.seaPath, "REPEAT", "REPEAT", "TRILINEAR")
-		local tile = bd.tile or 2
-		tex:SetTexCoord(0, tile, 0, tile)
-		local mask = Map3D.frame.CreateMaskTexture ~= nil and Map3D.frame:CreateMaskTexture() or nil
-		if mask ~= nil then
-			mask:SetTexture(Map3D.roundMaskPath, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-			mask:SetAllPoints(tex)
-			tex:AddMaskTexture(mask)
+local function UpdateOcean(container, isWorld, alpha)
+	if alpha <= 0.001 then
+		if Map3D.oceanTex ~= nil then Map3D.oceanTex:Hide() end
+		if Map3D.maelstromTex ~= nil then Map3D.maelstromTex:Hide() end
+
+		return
+	end
+
+	local refW, refH = container.refWidth, container.refHeight
+	local ocean = Map3D.oceanTex
+	if ocean == nil then
+		ocean = Map3D.frame:CreateTexture(nil, "ARTWORK", nil, -8)
+		ocean:SetTexture(Map3D.oceanPath, "REPEAT", "REPEAT", "TRILINEAR")
+		Map3D.oceanTex = ocean
+	end
+
+	local pad = Map3D.oceanPad
+	local oceanW, oceanH = refW * (1 + pad * 2), refH * (1 + pad * 2)
+	local tile = math.max(1, refH * Map3D.oceanTileScale)
+	ocean:ClearAllPoints()
+	ocean:SetPoint("TOPLEFT", container, "TOPLEFT", -refW * pad, refH * pad)
+	ocean:SetSize(oceanW, oceanH)
+	ocean:SetTexCoord(0, oceanW / tile, 0, oceanH / tile)
+	ocean:SetAlpha(alpha)
+	ocean:Show()
+
+	if isWorld then
+		local ms = Map3D.maelstromTex
+		if ms == nil then
+			ms = Map3D.frame:CreateTexture(nil, "ARTWORK", nil, -7)
+			ms:SetTexture(Map3D.maelstromPath, "CLAMP", "CLAMP", "LINEAR")
+			Map3D.maelstromTex = ms
 		end
 
-		entry = {["tex"] = tex, ["mask"] = mask}
-		Map3D.backdrops[key] = entry
+		local size = refH * Map3D.maelstromSize
+		ms:ClearAllPoints()
+		ms:SetPoint("CENTER", container, "TOPLEFT", refW * Map3D.maelstromU, -refH * Map3D.maelstromV)
+		ms:SetSize(size, size)
+		ms:SetAlpha(alpha)
+		ms:Show()
+	elseif Map3D.maelstromTex ~= nil then
+		Map3D.maelstromTex:Hide()
 	end
-
-	local c = bd.color
-	if c ~= nil then
-		entry.tex:SetVertexColor(c[1], c[2], c[3])
-	else
-		entry.tex:SetVertexColor(1, 1, 1)
-	end
-
-	entry.tex:ClearAllPoints()
-	entry.tex:SetPoint("TOPLEFT", container, "TOPLEFT", left * container.refWidth, -top * container.refHeight)
-	entry.tex:SetSize(w, h)
-	entry.tex:SetAlpha(blockAlpha)
-	entry.tex:Show()
 end
 
 local function AcquireTexture()
@@ -300,44 +303,48 @@ local function AcquireTexture()
 	return tex
 end
 
-local function PlaceBlockLayer(layer, wanted, container, transform, toWorld, tileSize, sourceID, block, blockAlpha)
+local function PlaceBlockLayer(layer, wanted, ctx, entry, block, blockAlpha)
 	local tileMap = block[layer]
 	if tileMap == nil or blockAlpha <= 0.001 then return end
+	local container = ctx.container
 	local grid = block.grid or 1
-	local cellYards = (block.span / grid) * tileSize
+	local cellYards = (block.span / grid) * ctx.tileSize
 	local subLevel = math.min(7, math.max(-8, ((block.priority or 1) - 1) * 3 + (LAYER_OFFSET[layer] or 0) - 6))
+	local vMinU, vMaxU, vMinV, vMaxV = ctx.minU, ctx.maxU, ctx.minV, ctx.maxV
 	for cellIdx, texName in pairs(tileMap) do
 		local gx = cellIdx % grid
 		local gy = (cellIdx - gx) / grid
-		local northX = (32 - block.ty0 - gy * (block.span / grid)) * tileSize
-		local westY = (32 - block.tx0 - gx * (block.span / grid)) * tileSize
-		local u1, v1 = toWorld(transform, northX, westY)
-		local u2, v2 = toWorld(transform, northX - cellYards, westY - cellYards)
+		local northX = (32 - block.ty0 - gy * (block.span / grid)) * ctx.tileSize
+		local westY = (32 - block.tx0 - gx * (block.span / grid)) * ctx.tileSize
+		local u1, v1 = ctx.toWorld(entry.transform, northX, westY)
+		local u2, v2 = ctx.toWorld(entry.transform, northX - cellYards, westY - cellYards)
 		local left, right = math.min(u1, u2), math.max(u1, u2)
 		local top, bottom = math.min(v1, v2), math.max(v1, v2)
-		local w = (right - left) * container.refWidth
-		local h = (bottom - top) * container.refHeight
-		if w > 0.5 and h > 0.5 then
-			local key = sourceID .. ":" .. block.id .. ":" .. layer .. ":" .. cellIdx
-			wanted[key] = true
-			local tex = Map3D.active[key]
-			if tex == nil then
-				tex = AcquireTexture()
-				tex:SetTexture(Map3D.mediaPath .. texName, "CLAMP", "CLAMP", "LINEAR")
-				Map3D.active[key] = tex
-			end
+		if vMinU == nil or (right >= vMinU and left <= vMaxU and bottom >= vMinV and top <= vMaxV) then
+			local w = (right - left) * container.refWidth
+			local h = (bottom - top) * container.refHeight
+			if w > 0.5 and h > 0.5 then
+				local key = entry.sourceID .. ":" .. block.id .. ":" .. layer .. ":" .. cellIdx
+				wanted[key] = true
+				local tex = Map3D.active[key]
+				if tex == nil then
+					tex = AcquireTexture()
+					tex:SetTexture(Map3D.mediaPath .. texName, "CLAMP", "CLAMP", "LINEAR")
+					Map3D.active[key] = tex
+				end
 
-			tex:SetDrawLayer("ARTWORK", subLevel)
-			tex:ClearAllPoints()
-			tex:SetPoint("TOPLEFT", container, "TOPLEFT", left * container.refWidth, -top * container.refHeight)
-			tex:SetSize(w, h)
-			tex:SetAlpha(blockAlpha)
-			tex:Show()
+				tex:SetDrawLayer("ARTWORK", subLevel)
+				tex:ClearAllPoints()
+				tex:SetPoint("TOPLEFT", container, "TOPLEFT", left * container.refWidth, -top * container.refHeight)
+				tex:SetSize(w, h)
+				tex:SetAlpha(blockAlpha)
+				tex:Show()
+			end
 		end
 	end
 end
 
-local function UpdateBlock(ctx, entry, block, treeAlpha, roofAlpha, wanted, wantedBackdrops)
+local function UpdateBlock(ctx, entry, block, treeAlpha, roofAlpha, wanted)
 	local minPx = block.minPixels or 0
 	if entry.tilePixels < minPx then return 0 end
 	local blockFade = 1
@@ -346,10 +353,9 @@ local function UpdateBlock(ctx, entry, block, treeAlpha, roofAlpha, wanted, want
 	if bA <= 0.001 then return 0 end
 	local rA = bA * roofAlpha
 	local tA = bA * treeAlpha
-	PlaceBlockBackdrop(wantedBackdrops, ctx.container, entry.transform, ctx.toWorld, ctx.tileSize, entry.sourceID, block, bA)
-	PlaceBlockLayer("base", wanted, ctx.container, entry.transform, ctx.toWorld, ctx.tileSize, entry.sourceID, block, bA)
-	if rA > 0.001 then PlaceBlockLayer("roofs", wanted, ctx.container, entry.transform, ctx.toWorld, ctx.tileSize, entry.sourceID, block, rA) end
-	if tA > 0.001 then PlaceBlockLayer("trees", wanted, ctx.container, entry.transform, ctx.toWorld, ctx.tileSize, entry.sourceID, block, tA) end
+	PlaceBlockLayer("base", wanted, ctx, entry, block, bA)
+	if rA > 0.001 then PlaceBlockLayer("roofs", wanted, ctx, entry, block, rA) end
+	if tA > 0.001 then PlaceBlockLayer("trees", wanted, ctx, entry, block, tA) end
 
 	return bA
 end
@@ -369,20 +375,20 @@ function MapUtils:UpdateMap3D(ctx)
 
 	EnsureFrame(ctx.container)
 	local wanted = wipe(Map3D.wanted)
-	local wantedBackdrops = wipe(Map3D.wantedBackdrops)
 	local maxBase = 0
 	for _, entry in ipairs(ctx.entries or {}) do
 		local blocks = Map3D.blocks[entry.instance]
 		if blocks ~= nil and entry.w3D > 0.001 then
 			local treeAlpha, roofAlpha = MapUtils:GetMap3DOverlayAlphas(entry.tilePixels)
 			for _, block in ipairs(blocks) do
-				local bA = UpdateBlock(ctx, entry, block, treeAlpha, roofAlpha, wanted, wantedBackdrops)
+				local bA = UpdateBlock(ctx, entry, block, treeAlpha, roofAlpha, wanted)
 				if bA > maxBase then maxBase = bA end
 			end
 		end
 	end
 
-	ReleaseUnused(wanted, wantedBackdrops)
+	ReleaseUnused(wanted)
+	UpdateOcean(ctx.container, ctx.isWorld == true, maxBase)
 	Map3D.lastBaseAlpha = maxBase
 	Map3D.frame:SetAlpha(1)
 	Map3D.frame:SetShown(maxBase > 0.001)
