@@ -780,7 +780,7 @@ function ShareUI.CreateWorldMapPopup()
 	end
 
 	local rowH = 42
-	local width = 470
+	local width = 490
 	local height = 150 + #defs * rowH
 	local popup = CreateFrame("Frame", "MapUtilsSharePrompt", UIParent)
 	popup:SetSize(width, height)
@@ -869,7 +869,7 @@ function ShareUI.CreateWorldMapPopup()
 	end
 
 	local saveBtn = CreateFrame("Button", "MapUtilsSharePromptSave", popup)
-	saveBtn:SetSize(116, 26)
+	saveBtn:SetSize(96, 26)
 	saveBtn:SetPoint("BOTTOMRIGHT", popup, "BOTTOMRIGHT", -16, 12)
 	local saveBorder = UI:CreateRoundShape(saveBtn, "BACKGROUND", -8, UI.RADIUS.control, saveBtn, 0)
 	local saveBg = UI:CreateRoundShape(saveBtn, "BACKGROUND", -7, UI.RADIUS.control - 1, saveBtn, 1)
@@ -911,9 +911,52 @@ function ShareUI.CreateWorldMapPopup()
 		popup:Hide()
 	end)
 
+	local allOffBtn = CreateFrame("Button", "MapUtilsSharePromptAllOff", popup)
+	allOffBtn:SetSize(112, 26)
+	allOffBtn:SetPoint("RIGHT", saveBtn, "LEFT", -8, 0)
+	local allOffBorder = UI:CreateRoundShape(allOffBtn, "BACKGROUND", -8, UI.RADIUS.control, allOffBtn, 0)
+	local allOffBg = UI:CreateRoundShape(allOffBtn, "BACKGROUND", -7, UI.RADIUS.control - 1, allOffBtn, 1)
+	local allOffLabel = allOffBtn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	allOffLabel:SetPoint("CENTER", allOffBtn, "CENTER", 0, 0)
+	local allOffHovered = false
+	local function PaintAllOffButton(p)
+		p = p or UI:GetPalette(popup.design or (MapUtils.GetDesign ~= nil and MapUtils:GetDesign() or "forever"))
+		allOffBorder:SetShown(true)
+		allOffBg:SetShown(true)
+		if p.native == true then
+			allOffBorder:Paint(allOffHovered and p.accent or p.cardBorder)
+			allOffBg:Paint(allOffHovered and p.cardHead or p.cardBg)
+			allOffLabel:SetTextColor(unpack(allOffHovered and {1, 0.9, 0.55} or p.text))
+		else
+			allOffBorder:Paint(allOffHovered and p.accent or (p.cardBorder or p.windowBorder))
+			allOffBg:Paint(allOffHovered and (p.hover or p.selected) or (p.control or p.cardBg))
+			allOffLabel:SetTextColor(unpack(allOffHovered and {1, 1, 1} or p.text))
+		end
+	end
+
+	allOffBtn:HookScript("OnEnter", function()
+		allOffHovered = true
+		PaintAllOffButton()
+	end)
+	allOffBtn:HookScript("OnLeave", function()
+		allOffHovered = false
+		PaintAllOffButton()
+	end)
+	allOffBtn:SetScript("OnClick", function()
+		MAUTTAB = MAUTTAB or {}
+		for _, entry in ipairs(rows) do
+			pending[entry.channel] = "OFF"
+			entry.dd:SetValue("OFF")
+			if MapUtils.SetPositionShareMode ~= nil then MapUtils:SetPositionShareMode(entry.channel, "OFF") end
+		end
+
+		MapUtils:SV(MAUTTAB, "SHAREPROMPTSHOWN", true)
+		popup:Hide()
+	end)
+
 	local settingsHint = popup:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	settingsHint:SetPoint("LEFT", popup, "BOTTOMLEFT", 16, 24)
-	settingsHint:SetPoint("RIGHT", saveBtn, "LEFT", -10, 0)
+	settingsHint:SetPoint("RIGHT", allOffBtn, "LEFT", -10, 0)
 	settingsHint:SetJustifyH("LEFT")
 	settingsHint:SetWordWrap(true)
 
@@ -943,6 +986,7 @@ function ShareUI.CreateWorldMapPopup()
 		settingsHint:SetTextColor(unpack(p.muted or {0.65, 0.65, 0.65}))
 		closeTex:SetVertexColor(p.muted[1], p.muted[2], p.muted[3], 1)
 		PaintSaveButton(p)
+		PaintAllOffButton(p)
 		for _, entry in ipairs(rows) do
 			entry.lbl:SetTextColor(unpack(p.labelText or {1, 0.82, 0}))
 			if entry.dd.ApplyTheme then entry.dd:ApplyTheme() end
@@ -954,6 +998,9 @@ function ShareUI.CreateWorldMapPopup()
 		desc:SetText(MapUtils:Trans("LID_SHAREPROMPTDESC"))
 		settingsHint:SetText(MapUtils:Trans("LID_SHAREPROMPTHINT"))
 		saveLabel:SetText(MapUtils:Trans("LID_SAVE"))
+		allOffLabel:SetText(MapUtils:Trans("LID_SHAREPROMPTALLOFF"))
+		saveBtn:SetWidth(math.max(90, math.ceil((saveLabel:GetStringWidth() or 60) + 28)))
+		allOffBtn:SetWidth(math.max(106, math.ceil((allOffLabel:GetStringWidth() or 80) + 26)))
 		for _, entry in ipairs(rows) do
 			local cur = MapUtils.GetPositionShareMode ~= nil and MapUtils:GetPositionShareMode(entry.channel) or "OFF"
 			pending[entry.channel] = cur

@@ -587,6 +587,7 @@ MapUtils:AddTrans("ruRU", "LID_SETWAYPOINT", "Установить путеву�
 MapUtils:AddTrans("ruRU", "LID_SHAREMODE_ALWAYS", "Всегда")
 MapUtils:AddTrans("ruRU", "LID_SHAREMODE_OFF", "Выкл.")
 MapUtils:AddTrans("ruRU", "LID_SHAREMODE_SAFE", "Только безопасные зоны (без PvP)")
+MapUtils:AddTrans("ruRU", "LID_SHAREPROMPTALLOFF", "Отключить все")
 MapUtils:AddTrans("ruRU", "LID_SHAREPROMPTDESC", "Теперь вы можете выбрать: делиться позицией всегда, только в безопасных зонах без PvP или полностью отключить обмен.")
 MapUtils:AddTrans("ruRU", "LID_SHAREPROMPTHINT", "Можно изменить в Настройки > Общение и метки.")
 MapUtils:AddTrans("ruRU", "LID_SHAREPROMPTTITLE", "Обмен позицией и приватность")
