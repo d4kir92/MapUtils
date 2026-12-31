@@ -575,3 +575,156 @@ function UI.WindowMixin:AddDropdown(tab)
 
     return holder
 end
+
+function UI:CreateStandaloneDropdown(win, parent, tab)
+    tab = tab or {}
+    local choices = tab.choices or {}
+    local width = tab.width or 200
+    local height = tab.height or UI.ROW
+    local name = tab.name or ("D4StandaloneDropdown" .. tostring(math.random(100000, 999999)))
+    local holder = CreateFrame("Frame", name, parent)
+    holder:SetSize(width, height)
+    local button = D4:CreateButton(name .. "Button", holder)
+    button:SetAllPoints(holder)
+    local bg = UI:CreateRoundShape(button, "BACKGROUND", -8, UI.RADIUS.control, button, 0)
+    local border = UI:CreateRoundShape(button, "BACKGROUND", -9, UI.RADIUS.control, button, -1)
+    local chevron = button:CreateTexture(nil, "OVERLAY", nil, 7)
+    chevron:SetTexture(UI.MEDIA .. "chevron")
+    chevron:SetSize(14, 14)
+    chevron:SetPoint("RIGHT", button, "RIGHT", -8, 0)
+    local label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetPoint("LEFT", button, "LEFT", 10, 0)
+    label:SetPoint("RIGHT", chevron, "LEFT", -6, 0)
+    label:SetJustifyH("LEFT")
+    label:SetWordWrap(false)
+    local hovered = false
+    local selectedIndex = 1
+    local list, content, itemWidth = CreateList(win, name, button, width, #choices, tab.maxVisible or MAXVISIBLE)
+    local items = {}
+
+    local function HideNativeButtonArt()
+        for _, key in ipairs({"Left", "Middle", "Right", "TopLeft", "TopRight", "BottomLeft", "BottomRight", "TopMiddle", "BottomMiddle"}) do
+            if button[key] and button[key].SetAlpha then button[key]:SetAlpha(0) end
+        end
+
+        if button.GetNormalTexture and button:GetNormalTexture() then button:GetNormalTexture():SetAlpha(0) end
+        if button.GetPushedTexture and button:GetPushedTexture() then button:GetPushedTexture():SetAlpha(0) end
+        if button.GetDisabledTexture and button:GetDisabledTexture() then button:GetDisabledTexture():SetAlpha(0) end
+        if button.GetHighlightTexture and button:GetHighlightTexture() then button:GetHighlightTexture():SetAlpha(0) end
+    end
+
+    HideNativeButtonArt()
+
+    local function GetCurrentPalette()
+        local key = (type(win) == "table" and win.design) or D4:GetUIDesign()
+
+        return UI:GetPalette(key)
+    end
+
+    local function ApplyTheme()
+        local p = GetCurrentPalette()
+        local modern = p.native ~= true
+        border:SetShown(true)
+        bg:SetShown(true)
+        border:Paint(hovered and p.accent or (p.cardBorder or p.windowBorder))
+        bg:Paint(hovered and (p.hover or p.pillBg or p.control) or (p.control or p.pillBg))
+        chevron:SetVertexColor(p.muted[1], p.muted[2], p.muted[3], 1)
+        if modern then
+            label:SetTextColor(unpack(hovered and {1, 1, 1} or p.text))
+        else
+            label:SetTextColor(1, 0.92, 0.72)
+        end
+
+        if list.ApplyTheme then list:ApplyTheme(p) end
+    end
+
+    local function SetIndex(newIndex)
+        if choices[newIndex] == nil then return end
+        selectedIndex = newIndex
+        holder.value = choices[newIndex].value
+        label:SetText(UI:Text(choices[newIndex].label))
+    end
+
+    local function Pick(newIndex)
+        if choices[newIndex] == nil then return end
+        SetIndex(newIndex)
+        if tab.func then tab.func(choices[newIndex].value) end
+    end
+
+    for index, choice in ipairs(choices) do
+        local item = CreateFrame("Button", name .. "Item" .. index, content)
+        items[index] = item
+        item:SetSize(itemWidth, ITEM)
+        item:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(index - 1) * ITEM)
+        item.Label = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        item.Label:SetPoint("LEFT", item, "LEFT", 6, 0)
+        item.Label:SetPoint("RIGHT", item, "RIGHT", -6, 0)
+        item.Label:SetJustifyH("LEFT")
+        item.Label:SetWordWrap(false)
+        item.Label:SetText(UI:Text(choice.label))
+        local highlight = item:CreateTexture(nil, "HIGHLIGHT")
+        highlight:SetAllPoints(item)
+        UI:SetSolidColor(highlight, 1, 1, 1, 0.16)
+        item:SetScript(
+            "OnClick",
+            function()
+                UI:CloseDropdowns()
+                Pick(index)
+            end
+        )
+    end
+
+    button:SetScript(
+        "OnClick",
+        function()
+            local wasShown = list:IsShown()
+            UI:CloseDropdowns()
+            if not wasShown then
+                local p = GetCurrentPalette()
+                if list.ApplyTheme then list:ApplyTheme(p) end
+                for index, item in ipairs(items) do
+                    item.Label:SetText(UI:Text(choices[index].label))
+                    StyleListItem(item.Label, index == selectedIndex, false, p)
+                end
+
+                UI:OpenDropdown(list, button)
+            end
+        end
+    )
+    button:HookScript("OnEnter", function()
+        hovered = true
+        ApplyTheme()
+    end)
+    button:HookScript("OnLeave", function()
+        hovered = false
+        ApplyTheme()
+    end)
+    holder:HookScript(
+        "OnHide",
+        function()
+            if UI.openList == list then UI:CloseDropdowns() end
+        end
+    )
+
+    function holder:SetValue(newValue)
+        local index = IndexOf(choices, newValue)
+        if index then SetIndex(index) end
+    end
+
+    function holder:UpdateLabel()
+        local index = IndexOf(choices, holder.value)
+        if index then SetIndex(index) end
+        ApplyTheme()
+    end
+
+    function holder:ApplyTheme()
+        ApplyTheme()
+    end
+
+    local start = IndexOf(choices, tab.value) or 1
+    SetIndex(start)
+    ApplyTheme()
+    if tab.tooltip or tab.tooltipTitle then UI:AttachTooltip({holder, button}, tab.tooltipTitle, tab.tooltip) end
+
+    return holder
+end

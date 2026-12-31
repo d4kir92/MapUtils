@@ -35,12 +35,16 @@ function Community.IsZoneShown()
 	return Community.IsShown() and MapUtils:GetConfig("COMMUNITYMEMBERZONES", true) == true
 end
 
+function Community.IsSharingEnabled()
+	return MapUtils:IsPositionShareEnabled("COMMUNITY")
+end
+
 function Community.IsSharing()
-	return MapUtils:GetConfig("COMMUNITYMEMBERSHARE", true) == true
+	return MapUtils:CanSharePosition("COMMUNITY")
 end
 
 function Community.IsActive()
-	return Community.IsShown() or Community.IsSharing()
+	return Community.IsShown() or Community.IsSharingEnabled()
 end
 
 function Community.GetName(name)

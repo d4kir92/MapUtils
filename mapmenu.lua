@@ -679,6 +679,7 @@ function MapMenu.Create()
 
 	map:HookScript("OnShow", function()
 		if type(MAUTTAB) ~= "table" or MAUTTAB["PRESETSHOWN"] ~= true or MAUTTAB["EDITMODETIPSHOWN"] == true then return end
+		if MAUTTAB["SHAREPROMPTSHOWN"] ~= true then return end
 		if MapUtils.ShowUIHelpTip == nil then return end
 		C_Timer.After(0.25, function()
 			if not map:IsShown() or not button:IsVisible() then return end

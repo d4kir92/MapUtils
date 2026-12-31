@@ -25,6 +25,14 @@ local guildCheckboxes = {}
 local optionCheckboxes = {}
 local styleControls = {}
 local Appearance = {}
+local ShareUI = {
+	choices = {
+		{["value"] = "OFF", ["label"] = "LID_SHAREMODE_OFF"},
+		{["value"] = "SAFE", ["label"] = "LID_SHAREMODE_SAFE"},
+		{["value"] = "ALWAYS", ["label"] = "LID_SHAREMODE_ALWAYS"},
+	},
+	dropdowns = {},
+}
 local Preset = {}
 Preset.LIST = {
 	{
@@ -333,6 +341,7 @@ function Preset.Apply(entry, overrides)
 	MAUTTAB = MAUTTAB or {}
 	if MAUTTAB["PRESETSHOWN"] == false then Preset.MarkWhatsNewSeen() end
 	MapUtils:SV(MAUTTAB, "PRESETSHOWN", true)
+	MapUtils:SV(MAUTTAB, "SHAREPROMPTSHOWN", true)
 	MapUtils:SV(MAUTTAB, "MAPPRESET", entry.key)
 	local useOneMap
 	if overrides ~= nil and overrides.oneMap ~= nil then
@@ -399,6 +408,12 @@ function Preset.Apply(entry, overrides)
 		end
 	end
 
+	if overrides ~= nil then
+		if overrides.shareGuild ~= nil and MapUtils.SetPositionShareMode ~= nil then MapUtils:SetPositionShareMode("GUILD", overrides.shareGuild) end
+		if overrides.shareFriend ~= nil and MapUtils.SetPositionShareMode ~= nil then MapUtils:SetPositionShareMode("FRIEND", overrides.shareFriend) end
+		if overrides.shareCommunity ~= nil and MapUtils.SetPositionShareMode ~= nil then MapUtils:SetPositionShareMode("COMMUNITY", overrides.shareCommunity) end
+	end
+
 	if MapUtils.RefreshMapEditElements ~= nil then MapUtils:RefreshMapEditElements() end
 	if MapUtils.RefreshCoords ~= nil then MapUtils:RefreshCoords() end
 	if MapUtils.RefreshPins ~= nil then MapUtils:RefreshPins() end
@@ -424,11 +439,15 @@ function Preset.CreateWizard()
 		["simple"] = false,
 		["mapStyle"] = "MIXED",
 		["presetKey"] = "ONEMAP",
+		["shareGuild"] = "OFF",
+		["shareFriend"] = "OFF",
+		["shareCommunity"] = "OFF",
 	}
 	local simpleAvail = MapUtils.IsSimpleMapFrameAvailable and MapUtils:IsSimpleMapFrameAvailable()
 	local simpleExt = simpleAvail and (MapUtils:IsSimpleMapFrameByLeatrix() and MapUtils:Trans("LID_REVEALLEATRIX") or MapUtils:IsSimpleMapFrameByEllesmere() and "EllesmereUI") or nil
 	local modeGroup, frameGroup, styleGroup, presetGroup
 	local editPreviewTitle, editPreviewDesc
+	local shareRows, shareNoteTitle, shareNoteDesc
 
 	local function CommitWizard()
 		local entry = Preset.FindByKey(state.presetKey)
@@ -436,6 +455,9 @@ function Preset.CreateWizard()
 			["oneMap"] = state.oneMap == true,
 			["simple"] = simpleAvail and not simpleExt and (state.simple == true) or nil,
 			["mapStyle"] = not simpleAvail and state.mapStyle or nil,
+			["shareGuild"] = state.shareGuild,
+			["shareFriend"] = state.shareFriend,
+			["shareCommunity"] = state.shareCommunity,
 		}
 		Preset.Apply(entry, overrides)
 	end
@@ -619,6 +641,98 @@ function Preset.CreateWizard()
 					if editPreviewDesc then editPreviewDesc:SetText(MapUtils:Trans("LID_WIZARDEDITMODEDESC")) end
 				end,
 			},
+			{
+				["title"] = "LID_WIZARDSTEP3TITLE",
+				["subtitle"] = "LID_WIZARDSTEP3DESC",
+				["build"] = function(panel, wiz)
+					shareRows = {}
+					local card = CreateFrame("Frame", nil, panel)
+					card:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
+					card:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
+					local cardBg = card:CreateTexture(nil, "BACKGROUND")
+					cardBg:SetAllPoints(card)
+					MapUtils.UI:SetSolidColor(cardBg, 0.08, 0.09, 0.12, 0.85)
+					local cardLine = card:CreateTexture(nil, "BORDER")
+					cardLine:SetPoint("TOPLEFT", card, "TOPLEFT", 0, 0)
+					cardLine:SetPoint("TOPRIGHT", card, "TOPRIGHT", 0, 0)
+					cardLine:SetHeight(1)
+					MapUtils.UI:SetSolidColor(cardLine, 1, 0.82, 0, 0.45)
+
+					local defs = {
+						{key = "shareGuild", label = "LID_GUILDMEMBERSHARE", desc = "LID_GUILDMEMBERSHAREDESC"},
+					}
+					if MapUtils.RefreshFriendMembers ~= nil then
+						tinsert(defs, {key = "shareFriend", label = "LID_FRIENDMEMBERSHARE", desc = "LID_FRIENDMEMBERSHAREDESC"})
+					end
+					if MapUtils.RefreshCommunityMembers ~= nil then
+						tinsert(defs, {key = "shareCommunity", label = "LID_COMMUNITYMEMBERSHARE", desc = "LID_COMMUNITYMEMBERSHAREDESC"})
+					end
+
+					local rowH = 44
+					card:SetHeight(16 + #defs * rowH)
+					for idx, def in ipairs(defs) do
+						local row = CreateFrame("Frame", nil, card)
+						row:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -8 - (idx - 1) * rowH)
+						row:SetPoint("TOPRIGHT", card, "TOPRIGHT", -14, -8 - (idx - 1) * rowH)
+						row:SetHeight(rowH - 4)
+						local dd = MapUtils.UI:CreateStandaloneDropdown(wiz.win, row, {
+							["name"] = "MapUtilsWizardShare" .. idx,
+							["width"] = 210,
+							["height"] = 26,
+							["value"] = state[def.key],
+							["choices"] = ShareUI.choices,
+							["tooltipTitle"] = def.label,
+							["tooltip"] = def.desc,
+							["func"] = function(val) state[def.key] = val end,
+						})
+						dd:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+						local lbl = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+						lbl:SetPoint("LEFT", row, "LEFT", 0, 0)
+						lbl:SetPoint("RIGHT", dd, "LEFT", -12, 0)
+						lbl:SetJustifyH("LEFT")
+						lbl:SetWordWrap(true)
+						lbl:SetText(MapUtils:Trans(def.label))
+						tinsert(wiz.groups, dd)
+						tinsert(shareRows, {key = def.key, label = def.label, lbl = lbl, dd = dd})
+					end
+
+					local info = CreateFrame("Frame", nil, panel)
+					info:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -14)
+					info:SetPoint("TOPRIGHT", card, "BOTTOMRIGHT", 0, -14)
+					info:SetHeight(112)
+					local infoBg = info:CreateTexture(nil, "BACKGROUND")
+					infoBg:SetAllPoints(info)
+					MapUtils.UI:SetSolidColor(infoBg, 0.08, 0.09, 0.12, 0.72)
+					local infoLine = info:CreateTexture(nil, "BORDER")
+					infoLine:SetPoint("TOPLEFT", info, "TOPLEFT", 0, 0)
+					infoLine:SetPoint("TOPRIGHT", info, "TOPRIGHT", 0, 0)
+					infoLine:SetHeight(1)
+					MapUtils.UI:SetSolidColor(infoLine, 1, 0.82, 0, 0.35)
+
+					shareNoteTitle = info:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+					shareNoteTitle:SetPoint("TOPLEFT", info, "TOPLEFT", 14, -12)
+					shareNoteTitle:SetPoint("TOPRIGHT", info, "TOPRIGHT", -14, -12)
+					shareNoteTitle:SetJustifyH("LEFT")
+					shareNoteTitle:SetTextColor(1, 0.85, 0.25)
+
+					shareNoteDesc = info:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+					shareNoteDesc:SetPoint("TOPLEFT", shareNoteTitle, "BOTTOMLEFT", 0, -6)
+					shareNoteDesc:SetPoint("BOTTOMRIGHT", info, "BOTTOMRIGHT", -14, 10)
+					shareNoteDesc:SetJustifyH("LEFT")
+					shareNoteDesc:SetJustifyV("TOP")
+					shareNoteDesc:SetWordWrap(true)
+				end,
+				["onShow"] = function()
+					for _, entry in ipairs(shareRows or {}) do
+						entry.lbl:SetText(MapUtils:Trans(entry.label))
+						entry.dd:SetValue(state[entry.key] or "OFF")
+						if entry.dd.ApplyTheme then entry.dd:ApplyTheme() end
+					end
+
+					if shareNoteTitle then shareNoteTitle:SetText(MapUtils:Trans("LID_WIZARDSHARENOTETITLE")) end
+					if shareNoteDesc then shareNoteDesc:SetText(MapUtils:Trans("LID_WIZARDSHARENOTEDESC")) end
+				end,
+			},
 		},
 		["onFinish"] = function() CommitWizard() end,
 		["extraFinish"] = {
@@ -629,6 +743,7 @@ function Preset.CreateWizard()
 			if not finished and MAUTTAB ~= nil and MAUTTAB["PRESETSHOWN"] == false then
 				Preset.MarkWhatsNewSeen()
 				MapUtils:SV(MAUTTAB, "PRESETSHOWN", true)
+				MapUtils:SV(MAUTTAB, "SHAREPROMPTSHOWN", true)
 			end
 		end,
 	})
@@ -646,7 +761,264 @@ function Preset.Show(confirm)
 	Preset.state.simple = MapUtils:GetConfig("WORLDMAPSIMPLE", false) == true
 	Preset.state.mapStyle = MapUtils:GetMapStyleOption("MAPSTYLE")
 	Preset.state.presetKey = MapUtils:GetConfig("MAPPRESET", Preset.state.oneMap and "ONEMAP" or "RETAIL")
+	Preset.state.shareGuild = MapUtils.GetPositionShareMode ~= nil and MapUtils:GetPositionShareMode("GUILD") or "OFF"
+	Preset.state.shareFriend = MapUtils.GetPositionShareMode ~= nil and MapUtils:GetPositionShareMode("FRIEND") or "OFF"
+	Preset.state.shareCommunity = MapUtils.GetPositionShareMode ~= nil and MapUtils:GetPositionShareMode("COMMUNITY") or "OFF"
 	wiz:Open(1)
+end
+
+function ShareUI.CreateWorldMapPopup()
+	if ShareUI.popup ~= nil then return ShareUI.popup end
+	local defs = {
+		{channel = "GUILD", label = "LID_GUILDMEMBERSHARE", desc = "LID_GUILDMEMBERSHAREDESC"},
+	}
+	if MapUtils.RefreshFriendMembers ~= nil then
+		tinsert(defs, {channel = "FRIEND", label = "LID_FRIENDMEMBERSHARE", desc = "LID_FRIENDMEMBERSHAREDESC"})
+	end
+	if MapUtils.RefreshCommunityMembers ~= nil then
+		tinsert(defs, {channel = "COMMUNITY", label = "LID_COMMUNITYMEMBERSHARE", desc = "LID_COMMUNITYMEMBERSHAREDESC"})
+	end
+
+	local rowH = 38
+	local width = 440
+	local height = 148 + #defs * rowH
+	local popup = CreateFrame("Frame", "MapUtilsSharePrompt", UIParent)
+	popup:SetSize(width, height)
+	popup:SetFrameStrata("DIALOG")
+	popup:SetToplevel(true)
+	popup:EnableMouse(true)
+	popup:SetClampedToScreen(true)
+	popup:Hide()
+
+	local UI = MapUtils.UI
+	local bg = popup:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints(popup)
+	local roundBorder = UI:CreateRoundShape(popup, "BACKGROUND", -8, UI.RADIUS.window, popup, 0)
+	local roundBg = UI:CreateRoundShape(popup, "BACKGROUND", -7, UI.RADIUS.window - 1, popup, 1)
+	local edges = {}
+	local function MakeEdge(p1, p2, w, h)
+		local t = popup:CreateTexture(nil, "BORDER")
+		t:SetPoint(p1, popup, p1, 0, 0)
+		t:SetPoint(p2, popup, p2, 0, 0)
+		if w then t:SetWidth(w) end
+		if h then t:SetHeight(h) end
+		tinsert(edges, t)
+	end
+
+	MakeEdge("TOPLEFT", "TOPRIGHT", nil, 1)
+	MakeEdge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1)
+	MakeEdge("TOPLEFT", "BOTTOMLEFT", 1, nil)
+	MakeEdge("TOPRIGHT", "BOTTOMRIGHT", 1, nil)
+
+	local header = popup:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	header:SetPoint("TOPLEFT", popup, "TOPLEFT", 16, -14)
+	header:SetPoint("TOPRIGHT", popup, "TOPRIGHT", -40, -14)
+	header:SetJustifyH("LEFT")
+
+	local closeBtn = CreateFrame("Button", nil, popup)
+	closeBtn:SetSize(22, 22)
+	closeBtn:SetPoint("TOPRIGHT", popup, "TOPRIGHT", -10, -10)
+	local closeTex = closeBtn:CreateTexture(nil, "OVERLAY")
+	closeTex:SetTexture(UI.MEDIA .. "close")
+	closeTex:SetSize(12, 12)
+	closeTex:SetPoint("CENTER")
+	closeBtn:SetScript("OnClick", function()
+		MAUTTAB = MAUTTAB or {}
+		MapUtils:SV(MAUTTAB, "SHAREPROMPTSHOWN", true)
+		popup:Hide()
+	end)
+
+	local desc = popup:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	desc:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -6)
+	desc:SetPoint("TOPRIGHT", popup, "TOPRIGHT", -16, -38)
+	desc:SetJustifyH("LEFT")
+	desc:SetWordWrap(true)
+
+	local sep = popup:CreateTexture(nil, "ARTWORK")
+	sep:SetPoint("TOPLEFT", popup, "TOPLEFT", 14, -74)
+	sep:SetPoint("TOPRIGHT", popup, "TOPRIGHT", -14, -74)
+	sep:SetHeight(1)
+
+	local pending = {}
+	local rows = {}
+	for idx, def in ipairs(defs) do
+		local row = CreateFrame("Frame", nil, popup)
+		row:SetPoint("TOPLEFT", popup, "TOPLEFT", 16, -84 - (idx - 1) * rowH)
+		row:SetPoint("TOPRIGHT", popup, "TOPRIGHT", -16, -84 - (idx - 1) * rowH)
+		row:SetHeight(rowH - 4)
+		local dd = UI:CreateStandaloneDropdown(popup, row, {
+			["name"] = "MapUtilsSharePromptDD" .. idx,
+			["width"] = 195,
+			["height"] = 24,
+			["value"] = "OFF",
+			["choices"] = ShareUI.choices,
+			["tooltipTitle"] = def.label,
+			["tooltip"] = def.desc,
+			["func"] = function(val) pending[def.channel] = val end,
+		})
+		dd:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+		local lbl = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		lbl:SetPoint("LEFT", row, "LEFT", 0, 0)
+		lbl:SetPoint("RIGHT", dd, "LEFT", -10, 0)
+		lbl:SetJustifyH("LEFT")
+		lbl:SetWordWrap(true)
+		tinsert(rows, {channel = def.channel, label = def.label, lbl = lbl, dd = dd})
+	end
+
+	local saveBtn = MapUtils:CreateButton("MapUtilsSharePromptSave", popup)
+	saveBtn:SetSize(110, 24)
+	saveBtn:SetPoint("BOTTOMRIGHT", popup, "BOTTOMRIGHT", -16, 12)
+	saveBtn:SetScript("OnClick", function()
+		MAUTTAB = MAUTTAB or {}
+		for _, entry in ipairs(rows) do
+			if pending[entry.channel] ~= nil and MapUtils.SetPositionShareMode ~= nil then
+				MapUtils:SetPositionShareMode(entry.channel, pending[entry.channel])
+			end
+		end
+
+		MapUtils:SV(MAUTTAB, "SHAREPROMPTSHOWN", true)
+		popup:Hide()
+	end)
+
+	local settingsHint = popup:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	settingsHint:SetPoint("LEFT", popup, "BOTTOMLEFT", 16, 24)
+	settingsHint:SetPoint("RIGHT", saveBtn, "LEFT", -10, 0)
+	settingsHint:SetJustifyH("LEFT")
+	settingsHint:SetWordWrap(true)
+
+	function popup:ApplyTheme()
+		local design = MapUtils.GetDesign ~= nil and MapUtils:GetDesign() or "forever"
+		popup.design = design
+		local p = UI:GetPalette(design)
+		local modern = p.native ~= true
+		bg:SetShown(not modern)
+		roundBorder:SetShown(modern)
+		roundBg:SetShown(modern)
+		for _, e in ipairs(edges) do
+			e:SetShown(not modern)
+			if not modern then UI:SetSolidColor(e, unpack(p.windowBorder)) end
+		end
+
+		if modern then
+			roundBorder:Paint(p.windowBorder)
+			roundBg:Paint(p.windowBg)
+		else
+			UI:SetSolidColor(bg, unpack(p.windowBg))
+		end
+
+		UI:SetSolidColor(sep, unpack(p.sectionLine or p.windowBorder))
+		header:SetTextColor(unpack(p.title or {1, 0.82, 0}))
+		desc:SetTextColor(unpack(p.text or {0.92, 0.92, 0.92}))
+		settingsHint:SetTextColor(unpack(p.muted or {0.65, 0.65, 0.65}))
+		closeTex:SetVertexColor(p.muted[1], p.muted[2], p.muted[3], 1)
+		for _, entry in ipairs(rows) do
+			entry.lbl:SetTextColor(unpack(p.labelText or {1, 0.82, 0}))
+			if entry.dd.ApplyTheme then entry.dd:ApplyTheme() end
+		end
+	end
+
+	function popup:RefreshContent()
+		header:SetText(format("|T%d:16:16:0:0|t %s", ICON, MapUtils:Trans("LID_SHAREPROMPTTITLE")))
+		desc:SetText(MapUtils:Trans("LID_SHAREPROMPTDESC"))
+		settingsHint:SetText(MapUtils:Trans("LID_SHAREPROMPTHINT"))
+		saveBtn:SetText(MapUtils:Trans("LID_SAVE"))
+		for _, entry in ipairs(rows) do
+			local cur = MapUtils.GetPositionShareMode ~= nil and MapUtils:GetPositionShareMode(entry.channel) or "OFF"
+			pending[entry.channel] = cur
+			entry.lbl:SetText(MapUtils:Trans(entry.label))
+			entry.dd:SetValue(cur)
+		end
+
+		self:ApplyTheme()
+	end
+
+	ShareUI.popup = popup
+
+	return popup
+end
+
+function ShareUI.MaybeShowWorldMapPopup()
+	if type(MAUTTAB) ~= "table" or MAUTTAB["PRESETSHOWN"] ~= true or MAUTTAB["SHAREPROMPTSHOWN"] == true then return end
+	if Preset.wizard ~= nil and Preset.wizard.win ~= nil and Preset.wizard.win:IsShown() then return end
+	if InCombatLockdown ~= nil and InCombatLockdown() then return end
+	if WorldMapFrame == nil or not WorldMapFrame:IsShown() then return end
+	local popup = ShareUI.CreateWorldMapPopup()
+	if popup:IsShown() then return end
+	popup:RefreshContent()
+	popup:ClearAllPoints()
+	popup:SetPoint("CENTER", WorldMapFrame, "CENTER", 0, 0)
+	popup:Show()
+	popup:Raise()
+end
+
+if WorldMapFrame ~= nil then
+	WorldMapFrame:HookScript("OnShow", function()
+		if type(MAUTTAB) ~= "table" or MAUTTAB["PRESETSHOWN"] ~= true or MAUTTAB["SHAREPROMPTSHOWN"] == true then return end
+		C_Timer.After(0.15, ShareUI.MaybeShowWorldMapPopup)
+	end)
+	WorldMapFrame:HookScript("OnHide", function()
+		if ShareUI.popup ~= nil and ShareUI.popup:IsShown() then ShareUI.popup:Hide() end
+	end)
+end
+
+function MapUtils:OnPositionShareChanged(channel, mode)
+	local dd = ShareUI.dropdowns[channel]
+	if dd ~= nil and dd.SetValue ~= nil and dd.value ~= mode then dd:SetValue(mode) end
+end
+
+function MapUtils:RefreshGuildPasswordUI()
+	if maset == nil or ShareUI.gmPwdEdit == nil then return end
+	local pwd, usePwd, activeTag, isGM, guildKey = MapUtils:GetGuildPasswordState()
+	local hasActive = type(activeTag) == "string" and activeTag ~= ""
+	local showGM = guildKey ~= nil and isGM
+	local showMember = guildKey ~= nil and not isGM and hasActive
+	local showAny = showGM or showMember
+	local showUse = (showGM and pwd ~= "") or showMember
+
+	maset:SetElementShown(ShareUI.gmPwdEdit, showGM)
+	maset:SetElementShown(ShareUI.memberPwdEdit, showMember)
+	maset:SetElementShown(ShareUI.pwdActionRow, showAny)
+	maset:SetElementShown(ShareUI.usePwdCheck, showUse)
+
+	if showGM and ShareUI.gmPwdEdit.control ~= nil and not ShareUI.gmPwdEdit.control:HasFocus() then
+		ShareUI.gmPwdEdit:SetValue(pwd)
+	end
+
+	if showMember and ShareUI.memberPwdEdit.control ~= nil and not ShareUI.memberPwdEdit.control:HasFocus() then
+		ShareUI.memberPwdEdit:SetValue(pwd)
+	end
+
+	local matches = false
+	if pwd ~= "" and guildKey ~= nil then
+		if isGM or not hasActive then
+			matches = true
+		else
+			matches = MapUtils:ComputeGuildPasswordTag(guildKey, pwd) == activeTag
+		end
+	end
+
+	if ShareUI.pwdActionRow ~= nil and ShareUI.pwdActionRow.Label ~= nil then
+		if showGM then
+			if pwd ~= "" then
+				ShareUI.pwdActionRow.Label:SetText("|cff40ff60" .. MapUtils:Trans("LID_GUILDPASSWORDSTATUS_GMACTIVE") .. "|r")
+			else
+				ShareUI.pwdActionRow.Label:SetText("|cffaaaaaa" .. MapUtils:Trans("LID_GUILDPASSWORDSTATUS_GMOFF") .. "|r")
+			end
+		elseif showMember then
+			if pwd == "" then
+				ShareUI.pwdActionRow.Label:SetText("|cffaaaaaa" .. MapUtils:Trans("LID_GUILDPASSWORDSTATUS_OPTIONAL") .. "|r")
+			elseif matches then
+				ShareUI.pwdActionRow.Label:SetText("|cff40ff60" .. MapUtils:Trans("LID_GUILDPASSWORDSTATUS_MATCH") .. "|r")
+			else
+				ShareUI.pwdActionRow.Label:SetText("|cffff5555" .. MapUtils:Trans("LID_GUILDPASSWORDSTATUS_MISMATCH") .. "|r")
+			end
+		end
+	end
+
+	if ShareUI.usePwdCheck ~= nil then
+		ShareUI.usePwdCheck:SetChecked(usePwd and matches)
+		if ShareUI.usePwdCheck.SetEnabled ~= nil then ShareUI.usePwdCheck:SetEnabled(matches) end
+	end
 end
 
 function MapUtils:ShowPresetDialog(confirm)
@@ -655,21 +1027,50 @@ end
 
 MapUtils:RegisterSharedSettings({
 	keys = {"GUILDMEMBERPINS", "GUILDMEMBERLEVEL", "GUILDMEMBERNAME", "GUILDMEMBERSHARE", "GUILDMEMBERZONES"},
+	rawKeys = {"GUILDMEMBERSHAREMODE"},
 	getDB = function()
 		MAUTTAB = MAUTTAB or {}
 
 		return MAUTTAB
 	end,
 	get = function(key)
+		if key == "GUILDMEMBERSHAREMODE" then return MapUtils.GetPositionShareMode ~= nil and MapUtils:GetPositionShareMode("GUILD") or "OFF" end
 		local value = MAUTTAB[key]
 		if value == nil and GHTABPC then value = GHTABPC[key] end
-		if value == nil then value = key == "GUILDMEMBERPINS" or key == "GUILDMEMBERSHARE" or key == "GUILDMEMBERZONES" end
+		if value == nil then value = key == "GUILDMEMBERPINS" or key == "GUILDMEMBERZONES" end
 		MAUTTAB[key] = value
 
 		return value
 	end,
-	set = function(key, value) MAUTTAB[key] = value end,
+	set = function(key, value)
+		if key == "GUILDMEMBERSHAREMODE" then
+			local norm = MapUtils:NormalizePositionShareMode(value)
+			MAUTTAB["GUILDMEMBERSHAREMODE"] = norm
+			MAUTTAB["GUILDMEMBERSHARE"] = norm ~= "OFF"
+
+			return
+		end
+
+		MAUTTAB[key] = value
+		if key == "GUILDMEMBERSHARE" then
+			if value == false then
+				MAUTTAB["GUILDMEMBERSHAREMODE"] = "OFF"
+			elseif MAUTTAB["GUILDMEMBERSHAREMODE"] == nil or MAUTTAB["GUILDMEMBERSHAREMODE"] == "OFF" then
+				MAUTTAB["GUILDMEMBERSHAREMODE"] = "ALWAYS"
+			end
+		end
+	end,
 	onChange = function(key, value)
+		if key == "GUILDMEMBERSHAREMODE" or key == "GUILDMEMBERSHARE" then
+			if MapUtils.OnPositionShareChanged ~= nil and MapUtils.GetPositionShareMode ~= nil then
+				MapUtils:OnPositionShareChanged("GUILD", MapUtils:GetPositionShareMode("GUILD"))
+			end
+
+			if MapUtils.RefreshGuildMembers then MapUtils:RefreshGuildMembers() end
+
+			return
+		end
+
 		if guildCheckboxes[key] then
 			guildCheckboxes[key]:SetChecked(value)
 			maset:UpdateDependencies()
@@ -708,6 +1109,7 @@ function MapUtils:SyncDesignControl(value)
 	end
 
 	if maset ~= nil and maset.SetDesign ~= nil then maset:SetDesign(value) end
+	if ShareUI.popup ~= nil and ShareUI.popup.ApplyTheme ~= nil then ShareUI.popup:ApplyTheme() end
 end
 
 function MapUtils:OnSharedOptionChanged(key, value)
@@ -1159,8 +1561,18 @@ function MapUtils:InitSetting()
 	local isFirstUse = MAUTTAB["PRESETSHOWN"] == nil and MAUTTAB["MMBTN"] == nil and MAUTTAB["WINDOWWIDTH"] == nil
 	if isFirstUse then
 		MAUTTAB["PRESETSHOWN"] = false
-	elseif MAUTTAB["PRESETSHOWN"] == nil then
-		MAUTTAB["PRESETSHOWN"] = true
+		MAUTTAB["SHAREPROMPTSHOWN"] = false
+		MAUTTAB["GUILDMEMBERSHAREMODE"] = "OFF"
+		MAUTTAB["GUILDMEMBERSHARE"] = false
+		MAUTTAB["FRIENDMEMBERSHAREMODE"] = "OFF"
+		MAUTTAB["FRIENDMEMBERSHARE"] = false
+		MAUTTAB["COMMUNITYMEMBERSHAREMODE"] = "OFF"
+		MAUTTAB["COMMUNITYMEMBERSHARE"] = false
+	else
+		if MAUTTAB["PRESETSHOWN"] == nil then MAUTTAB["PRESETSHOWN"] = true end
+		if MAUTTAB["GUILDMEMBERSHAREMODE"] == nil then MAUTTAB["GUILDMEMBERSHAREMODE"] = (MAUTTAB["GUILDMEMBERSHARE"] == true) and "ALWAYS" or "OFF" end
+		if MAUTTAB["FRIENDMEMBERSHAREMODE"] == nil then MAUTTAB["FRIENDMEMBERSHAREMODE"] = (MAUTTAB["FRIENDMEMBERSHARE"] == true) and "ALWAYS" or "OFF" end
+		if MAUTTAB["COMMUNITYMEMBERSHAREMODE"] == nil then MAUTTAB["COMMUNITYMEMBERSHAREMODE"] = (MAUTTAB["COMMUNITYMEMBERSHARE"] == true) and "ALWAYS" or "OFF" end
 	end
 
 	if not isFirstUse and MAUTTAB["SEARCHWIDGET"] == nil then
@@ -1175,6 +1587,7 @@ function MapUtils:InitSetting()
 		["getDB"] = function() return MAUTTAB end,
 		["onChange"] = function()
 			if importBtn ~= nil then importBtn:SetText(MapUtils:Trans("LID_IMPORTEXPORT")) end
+			if MapUtils.RefreshGuildPasswordUI ~= nil then MapUtils:RefreshGuildPasswordUI() end
 		end,
 	})
 	maset = MapUtils:CreateUIWindow({
@@ -2350,23 +2763,112 @@ function MapUtils:InitSetting()
 		local guildPins = AddPinEnabled("GUILDMEMBERPINS", refreshGuild, "LID_GUILDMEMBERPINS", "2026-10-29")
 		AddTooltip(guildPins, "LID_GUILDMEMBERPINS", "LID_GUILDMEMBERPINSDESC")
 		AddPinSize("GUILDMEMBERPINS", refreshGuild, ADDED_1202)
-		for _, key in ipairs({"GUILDMEMBERLEVEL", "GUILDMEMBERNAME", "GUILDMEMBERSHARE", "GUILDMEMBERZONES"}) do
-			local default = key == "GUILDMEMBERSHARE" or key == "GUILDMEMBERZONES"
+		for _, key in ipairs({"GUILDMEMBERLEVEL", "GUILDMEMBERNAME", "GUILDMEMBERZONES"}) do
+			local default = key == "GUILDMEMBERZONES"
 			local control = AddCheckbox(key, default, function()
 				MapUtils:SetSharedSetting(key, MapUtils:GetConfig(key, default))
 				MapUtils:RefreshGuildMembers()
-			end, nil, key == "GUILDMEMBERZONES" and "2026-11-11" or (default and "2026-10-29" or "2026-11-06"))
+			end, nil, key == "GUILDMEMBERZONES" and "2026-11-11" or "2026-11-06")
 			guildCheckboxes[key] = control
-			if key ~= "GUILDMEMBERSHARE" then Requires(control, "GUILDMEMBERPINS_ENABLED") end
+			Requires(control, "GUILDMEMBERPINS_ENABLED")
 			AddTooltip(control, "LID_" .. key, "LID_" .. key .. "DESC")
 		end
+
+		local guildShare = maset:AddDropdown({
+			["label"] = "LID_GUILDMEMBERSHARE",
+			["search"] = "GUILDMEMBERSHARE GUILDMEMBERSHAREMODE PRIVACY PVP",
+			["added"] = "2026-12-31",
+			["value"] = MapUtils:GetPositionShareMode("GUILD"),
+			["choices"] = ShareUI.choices,
+			["tooltipTitle"] = "LID_GUILDMEMBERSHARE",
+			["tooltip"] = "LID_GUILDMEMBERSHAREDESC",
+			["func"] = function(value) MapUtils:SetPositionShareMode("GUILD", value) end,
+		})
+		ShareUI.dropdowns.GUILD = guildShare
+
+		ShareUI.gmPwdEdit = maset:AddEditbox({
+			["label"] = "LID_GUILDPASSWORDSETUP",
+			["search"] = "GUILDPASSWORD PASSWORD ENCRYPT PRIVACY",
+			["added"] = "2026-12-31",
+			["maxLetters"] = 32,
+			["placeholder"] = "LID_GUILDPASSWORDPLACEHOLDER",
+			["tooltip"] = "LID_GUILDPASSWORDSETUPDESC",
+			["value"] = select(1, MapUtils:GetGuildPasswordState()),
+		})
+		if ShareUI.gmPwdEdit.control ~= nil then
+			ShareUI.gmPwdEdit.control:HookScript("OnEnterPressed", function(sel)
+				MapUtils:SaveGuildPassword(sel:GetText(), true)
+			end)
+		end
+
+		ShareUI.memberPwdEdit = maset:AddEditbox({
+			["label"] = "LID_GUILDPASSWORDENTER",
+			["search"] = "GUILDPASSWORD PASSWORD ENCRYPT PRIVACY",
+			["added"] = "2026-12-31",
+			["maxLetters"] = 32,
+			["placeholder"] = "LID_GUILDPASSWORDENTERPLACEHOLDER",
+			["tooltip"] = "LID_GUILDPASSWORDENTERDESC",
+			["value"] = select(1, MapUtils:GetGuildPasswordState()),
+		})
+		if ShareUI.memberPwdEdit.control ~= nil then
+			ShareUI.memberPwdEdit.control:HookScript("OnEnterPressed", function(sel)
+				MapUtils:SaveGuildPassword(sel:GetText(), false)
+			end)
+		end
+
+		ShareUI.pwdActionRow = maset:AddActionRow({
+			["label"] = " ",
+			["search"] = "GUILDPASSWORD PASSWORD SAVE CLEAR",
+			["whatsNew"] = false,
+			["buttons"] = {
+				{
+					["label"] = "LID_GUILDPASSWORDSAVE",
+					["width"] = 130,
+					["func"] = function()
+						local isGM = MapUtils:IsPlayerGuildMaster()
+						local edit = isGM and ShareUI.gmPwdEdit or ShareUI.memberPwdEdit
+						local val = edit ~= nil and edit.control ~= nil and edit.control:GetText() or ""
+						if edit ~= nil and edit.control ~= nil then edit.control:ClearFocus() end
+						MapUtils:SaveGuildPassword(val, isGM)
+					end,
+				},
+				{
+					["label"] = "LID_GUILDPASSWORDCLEAR",
+					["width"] = 100,
+					["func"] = function()
+						local isGM = MapUtils:IsPlayerGuildMaster()
+						local edit = isGM and ShareUI.gmPwdEdit or ShareUI.memberPwdEdit
+						if edit ~= nil and edit.control ~= nil then edit.control:ClearFocus() end
+						MapUtils:SaveGuildPassword("", isGM)
+					end,
+				},
+			},
+		})
+
+		ShareUI.usePwdCheck = maset:AddCheckbox({
+			["label"] = "LID_GUILDPASSWORDUSE",
+			["search"] = "GUILDPASSWORDUSE PASSWORD ENCRYPT",
+			["added"] = "2026-12-31",
+			["checked"] = select(2, MapUtils:GetGuildPasswordState()),
+			["func"] = function(checked) MapUtils:SetUseGuildPassword(checked) end,
+		})
+		AddTooltip(ShareUI.usePwdCheck, "LID_GUILDPASSWORDUSE", "LID_GUILDPASSWORDUSEDESC")
 	end
 	if MapUtils.RefreshFriendMembers then
 		AddCategory("SOCIALFRIENDS", 2, "LID_FRIENDMEMBERS", "2026-11-18")
 		local refreshFriends = function() MapUtils:RefreshFriendMembers() end
 		AddTooltip(AddPinEnabled("FRIENDMEMBERPINS", refreshFriends, "LID_FRIENDMEMBERPINS", "2026-11-18"), "LID_FRIENDMEMBERPINS", "LID_FRIENDMEMBERPINSDESC")
 		AddPinSize("FRIENDMEMBERPINS", refreshFriends, ADDED_1202)
-		AddTooltip(AddCheckbox("FRIENDMEMBERSHARE", true, refreshFriends, nil, "2026-11-18"), "LID_FRIENDMEMBERSHARE", "LID_FRIENDMEMBERSHAREDESC")
+		ShareUI.dropdowns.FRIEND = maset:AddDropdown({
+			["label"] = "LID_FRIENDMEMBERSHARE",
+			["search"] = "FRIENDMEMBERSHARE FRIENDMEMBERSHAREMODE PRIVACY PVP",
+			["added"] = "2026-12-31",
+			["value"] = MapUtils:GetPositionShareMode("FRIEND"),
+			["choices"] = ShareUI.choices,
+			["tooltipTitle"] = "LID_FRIENDMEMBERSHARE",
+			["tooltip"] = "LID_FRIENDMEMBERSHAREDESC",
+			["func"] = function(value) MapUtils:SetPositionShareMode("FRIEND", value) end,
+		})
 	end
 	if MapUtils.RefreshCommunityMembers then
 		AddCategory("SOCIALCOMMUNITY", 2, "LID_COMMUNITYMEMBERS", "2026-12-07")
@@ -2374,7 +2876,16 @@ function MapUtils:InitSetting()
 		AddTooltip(AddPinEnabled("COMMUNITYMEMBERPINS", refreshCommunity, "LID_COMMUNITYMEMBERPINS", "2026-12-07"), "LID_COMMUNITYMEMBERPINS", "LID_COMMUNITYMEMBERPINSDESC")
 		AddPinSize("COMMUNITYMEMBERPINS", refreshCommunity, "2026-12-07")
 		AddTooltip(Requires(AddCheckbox("COMMUNITYMEMBERZONES", true, refreshCommunity, nil, "2026-12-07"), "COMMUNITYMEMBERPINS_ENABLED"), "LID_COMMUNITYMEMBERZONES", "LID_COMMUNITYMEMBERZONESDESC")
-		AddTooltip(AddCheckbox("COMMUNITYMEMBERSHARE", true, refreshCommunity, nil, "2026-12-07"), "LID_COMMUNITYMEMBERSHARE", "LID_COMMUNITYMEMBERSHAREDESC")
+		ShareUI.dropdowns.COMMUNITY = maset:AddDropdown({
+			["label"] = "LID_COMMUNITYMEMBERSHARE",
+			["search"] = "COMMUNITYMEMBERSHARE COMMUNITYMEMBERSHAREMODE PRIVACY PVP",
+			["added"] = "2026-12-31",
+			["value"] = MapUtils:GetPositionShareMode("COMMUNITY"),
+			["choices"] = ShareUI.choices,
+			["tooltipTitle"] = "LID_COMMUNITYMEMBERSHARE",
+			["tooltip"] = "LID_COMMUNITYMEMBERSHAREDESC",
+			["func"] = function(value) MapUtils:SetPositionShareMode("COMMUNITY", value) end,
+		})
 	end
 	if MapUtils.RefreshCustomMarkers then
 		AddCategory("SOCIALMARKERS", 2, "LID_CUSTOMMARKERS", "2026-11-13")
@@ -2513,9 +3024,16 @@ function MapUtils:InitSetting()
 	if MapUtils.RefreshCommChannel then AddTooltip(AddCheckbox("COMMCHANNEL", true, function() MapUtils:RefreshCommChannel() end, nil, "2026-10-28"), "LID_COMMCHANNEL", "LID_COMMCHANNELDESC") end
 
 	Appearance.Sync()
+	if MapUtils.RefreshGuildPasswordUI ~= nil then MapUtils:RefreshGuildPasswordUI() end
+	maset:HookScript("OnShow", function()
+		if MapUtils.RefreshGuildPasswordUI ~= nil then MapUtils:RefreshGuildPasswordUI() end
+	end)
 	maset:UpdateDependencies()
 	if maset.ApplyDesign ~= nil then maset:ApplyDesign() end
 	maset:ResumeLayout()
+	if MapUtils.RefreshGuildMembers ~= nil then MapUtils:RefreshGuildMembers() end
+	if MapUtils.RefreshFriendMembers ~= nil then MapUtils:RefreshFriendMembers() end
+	if MapUtils.RefreshCommunityMembers ~= nil then MapUtils:RefreshCommunityMembers() end
 	MapUtils:CreateMinimapButton({
 		["name"] = "MapUtils",
 		["icon"] = ICON,
@@ -2557,6 +3075,8 @@ end
 loader:RegisterEvent("ADDON_LOADED")
 loader:RegisterEvent("CVAR_UPDATE")
 loader:RegisterEvent("PLAYER_ENTERING_WORLD")
+loader:RegisterEvent("PLAYER_GUILD_UPDATE")
+loader:RegisterEvent("GUILD_ROSTER_UPDATE")
 loader:SetScript("OnEvent", function(_, event, name)
 	if event == "CVAR_UPDATE" then
 		local checkbox = type(name) == "string" and cvarCheckboxes[strlower(name)]
@@ -2564,6 +3084,8 @@ loader:SetScript("OnEvent", function(_, event, name)
 			checkbox:SetChecked(GetCVarValue(name) == "1")
 			maset:UpdateDependencies()
 		end
+	elseif event == "PLAYER_GUILD_UPDATE" or event == "GUILD_ROSTER_UPDATE" then
+		if MapUtils.RefreshGuildPasswordUI ~= nil then MapUtils:RefreshGuildPasswordUI() end
 	elseif event == "PLAYER_LOGIN" then
 		MapUtils:InitSetting()
 		MapUtils:RegisterCompendiumTabs()

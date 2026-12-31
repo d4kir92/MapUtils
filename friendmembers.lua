@@ -33,12 +33,16 @@ function Friends.IsShown()
 	return MapUtils:GetPinScopeShown("FRIENDMEMBERPINS", true, false) or MapUtils:GetPinScopeShown("FRIENDMEMBERPINS", true, true)
 end
 
+function Friends.IsSharingEnabled()
+	return MapUtils:IsPositionShareEnabled("FRIEND")
+end
+
 function Friends.IsSharing()
-	return MapUtils:GetConfig("FRIENDMEMBERSHARE", true) == true
+	return MapUtils:CanSharePosition("FRIEND")
 end
 
 function Friends.IsActive()
-	return Friends.IsShown() or Friends.IsSharing()
+	return Friends.IsShown() or Friends.IsSharingEnabled()
 end
 
 function Friends.CanAccessTable(tbl)
