@@ -278,7 +278,7 @@ local MapSettings = {
 	zoneIcon = "Interface\\Icons\\INV_Misc_Map_01",
 	allianceCityIcon = "Interface\\Icons\\Spell_Arcane_TeleportStormWind",
 	hordeCityIcon = "Interface\\Icons\\Spell_Arcane_TeleportOrgrimmar",
-	dotColors = {MAP = {0.85, 0.72, 0.45}, TERRAIN = {0.3, 0.75, 0.25}},
+	dotColors = {MAP = {0.85, 0.72, 0.45}, TERRAIN = {0.3, 0.75, 0.25}, RELIEF = {0.25, 0.72, 0.88}},
 	styles = {LeftButton = "MAP", RightButton = "TERRAIN", MiddleButton = "MIXED"},
 	buttons = {},
 }
@@ -2437,8 +2437,8 @@ function MapSettings.ApplyState(button)
 	end
 
 	local style = MapUtils:GetMapStyleOption(button.key)
-	local left = MapSettings.dotColors[style == "TERRAIN" and "TERRAIN" or "MAP"]
-	local right = MapSettings.dotColors[style == "MAP" and "MAP" or "TERRAIN"]
+	local left = MapSettings.dotColors[style == "TERRAIN" and "TERRAIN" or (style == "RELIEF" or style == "MIX3D") and "RELIEF" or "MAP"]
+	local right = MapSettings.dotColors[style == "MAP" and "MAP" or style == "RELIEF" and "RELIEF" or "TERRAIN"]
 	button.dot.left:SetColorTexture(left[1], left[2], left[3], 1)
 	button.dot.right:SetColorTexture(right[1], right[2], right[3], 1)
 end

@@ -23,6 +23,7 @@ ignore:
   - data/forever/extraart.lua
   - data/forever/instances.lua
   - data/forever/librarybooks.lua
+  - data/forever/map3d.lua
   - data/forever/minimapbuildings.lua
   - data/forever/minimapcaves.lua
   - data/forever/minimapcoarse.lua
@@ -90,6 +91,58 @@ ignore:
   - media/gilneas/308501.blp
   - media/gilneas/308502.blp
   - media/gilneas/308503.blp
+  - media/map3d/d2_b_0_0.blp
+  - media/map3d/d2_b_0_1.blp
+  - media/map3d/d2_b_1_0.blp
+  - media/map3d/d2_b_1_1.blp
+  - media/map3d/d2_r_0_0.blp
+  - media/map3d/d2_r_0_1.blp
+  - media/map3d/d2_r_1_0.blp
+  - media/map3d/d2_r_1_1.blp
+  - media/map3d/d2_t_0_0.blp
+  - media/map3d/d2_t_0_1.blp
+  - media/map3d/d2_t_1_0.blp
+  - media/map3d/d2_t_1_1.blp
+  - media/map3d/t8_b_0_1.blp
+  - media/map3d/t8_b_0_2.blp
+  - media/map3d/t8_b_0_3.blp
+  - media/map3d/t8_b_1_0.blp
+  - media/map3d/t8_b_1_1.blp
+  - media/map3d/t8_b_1_2.blp
+  - media/map3d/t8_b_1_3.blp
+  - media/map3d/t8_b_2_0.blp
+  - media/map3d/t8_b_2_1.blp
+  - media/map3d/t8_b_2_2.blp
+  - media/map3d/t8_b_2_3.blp
+  - media/map3d/t8_b_3_0.blp
+  - media/map3d/t8_b_3_1.blp
+  - media/map3d/t8_b_3_2.blp
+  - media/map3d/t8_b_3_3.blp
+  - media/map3d/t8_r_0_1.blp
+  - media/map3d/t8_r_0_2.blp
+  - media/map3d/t8_r_1_1.blp
+  - media/map3d/t8_r_1_2.blp
+  - media/map3d/t8_r_1_3.blp
+  - media/map3d/t8_r_2_1.blp
+  - media/map3d/t8_r_2_2.blp
+  - media/map3d/t8_r_2_3.blp
+  - media/map3d/t8_r_3_0.blp
+  - media/map3d/t8_r_3_1.blp
+  - media/map3d/t8_r_3_2.blp
+  - media/map3d/t8_r_3_3.blp
+  - media/map3d/t8_t_0_1.blp
+  - media/map3d/t8_t_0_2.blp
+  - media/map3d/t8_t_1_1.blp
+  - media/map3d/t8_t_1_2.blp
+  - media/map3d/t8_t_1_3.blp
+  - media/map3d/t8_t_2_0.blp
+  - media/map3d/t8_t_2_1.blp
+  - media/map3d/t8_t_2_2.blp
+  - media/map3d/t8_t_2_3.blp
+  - media/map3d/t8_t_3_0.blp
+  - media/map3d/t8_t_3_1.blp
+  - media/map3d/t8_t_3_2.blp
+  - media/map3d/t8_t_3_3.blp
   - media/minimapcoarse/coarse_era_0.blp
   - media/minimapcoarse/coarse_era_1.blp
   - media/minimapcoarse/coarse_forever_0.blp

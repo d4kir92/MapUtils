@@ -101,6 +101,31 @@ function MapMenu.AddDiscoveryAreas(entries)
 	})
 end
 
+function MapMenu.AddMap3DToggles(entries)
+	if MapUtils.HasMap3DData == nil or not MapUtils:HasMap3DData() then return end
+	if MapUtils.IsMap3DActiveStyle == nil or not MapUtils:IsMap3DActiveStyle(MapUtils:GetMapStyleOption("MAPSTYLE")) then return end
+	tinsert(entries, {
+		["text"] = MapUtils:Trans("LID_MAP3DTREES"),
+		["keepOpen"] = true,
+		["checked"] = function() return MapUtils:GetMap3DTreesMode() ~= "OFF" end,
+		["func"] = function()
+			MapUtils:ToggleMap3DTrees()
+
+			return MenuResponse ~= nil and MenuResponse.Refresh or nil
+		end,
+	})
+	tinsert(entries, {
+		["text"] = MapUtils:Trans("LID_MAP3DROOFS"),
+		["keepOpen"] = true,
+		["checked"] = function() return MapUtils:GetMap3DRoofsMode() ~= "OFF" end,
+		["func"] = function()
+			MapUtils:ToggleMap3DRoofs()
+
+			return MenuResponse ~= nil and MenuResponse.Refresh or nil
+		end,
+	})
+end
+
 function MapMenu.GetEntries()
 	local isInstanceMap = MapUtils.IsInstanceMapShown ~= nil and MapUtils:IsInstanceMapShown()
 	local entries = {
@@ -116,7 +141,10 @@ function MapMenu.GetEntries()
 		},
 	}
 
-	if not isInstanceMap then MapMenu.AddDiscoveryAreas(entries) end
+	if not isInstanceMap then
+		MapMenu.AddDiscoveryAreas(entries)
+		MapMenu.AddMap3DToggles(entries)
+	end
 	if MapUtils.ToggleIgnoredQuestsWindow ~= nil then
 		local ignoredCount = MapUtils.GetIgnoredQuestCount ~= nil and MapUtils:GetIgnoredQuestCount() or 0
 		local ignoredText = ignoredCount > 0 and format("%s (%d)", MapUtils:Trans("LID_IGNOREDQUESTS"), ignoredCount) or MapUtils:Trans("LID_IGNOREDQUESTS")

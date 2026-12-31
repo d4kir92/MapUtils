@@ -102,6 +102,7 @@ data\era\revealdata.lua
 discoveryareas.lua
 data\era\zonemasks.lua
 zonedetail.lua
+map3d.lua
 data\era\minimaptiles.lua
 data\era\minimapcaves.lua
 data\era\minimapbuildings.lua

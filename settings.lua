@@ -1251,7 +1251,14 @@ end
 
 function MapUtils:GetMapStyleOption(key)
 	MAUTTAB = MAUTTAB or {}
-	if key == "CITYMAPSTYLE" then return MAUTTAB["CITYMAPSTYLE"] or MAUTTAB["MAPSTYLE"] or "MIXED" end
+	if key == "CITYMAPSTYLE" then
+		local city = MAUTTAB["CITYMAPSTYLE"]
+		if city ~= nil then return city end
+		local zone = MAUTTAB["MAPSTYLE"] or "MIXED"
+		if zone == "RELIEF" or zone == "MIX3D" then return "MIXED" end
+
+		return zone
+	end
 
 	return MAUTTAB["MAPSTYLE"] or "MIXED"
 end
@@ -1576,6 +1583,105 @@ local function AddTerrainFadeSliders(prefix, city, dep)
 	return UpdateVisibility
 end
 
+function Appearance.AddMap3DControls(dep)
+	if MapUtils.HasMap3DData == nil or not MapUtils:HasMap3DData() then return nil end
+	local bandChoices = {
+		{["value"] = "MAP", ["label"] = "LID_MAP3DBANDMAP"},
+		{["value"] = "3D", ["label"] = "LID_MAP3DBAND3D"},
+		{["value"] = "TERRAIN", ["label"] = "LID_MAP3DBANDTERRAIN"},
+	}
+	local overlayChoices = {
+		{["value"] = "AUTOFADE", ["label"] = "LID_MAP3DOVERLAYAUTOFADE"},
+		{["value"] = "ON", ["label"] = "LID_MAP3DOVERLAYON"},
+		{["value"] = "OFF", ["label"] = "LID_MAP3DOVERLAYOFF"},
+	}
+	local currentStyle = MapUtils:GetMapStyleOption("MAPSTYLE")
+	local farDrop, midDrop, nearDrop, f1s, f1e, f2s, f2e, treesDrop, treeAlpha, roofsDrop, roofAlpha
+	local function UpdateVisibility(style)
+		if style ~= nil then currentStyle = style end
+		local isMix = currentStyle == "MIX3D"
+		local far, mid, near = MapUtils:GetMap3DBands()
+		local uses3D = currentStyle == "RELIEF" or isMix and (far == "3D" or mid == "3D" or near == "3D")
+		maset:SetElementShown(farDrop, isMix)
+		maset:SetElementShown(midDrop, isMix)
+		maset:SetElementShown(nearDrop, isMix)
+		maset:SetElementShown(f1s, isMix and far ~= mid)
+		maset:SetElementShown(f1e, isMix and far ~= mid)
+		maset:SetElementShown(f2s, isMix and mid ~= near)
+		maset:SetElementShown(f2e, isMix and mid ~= near)
+		maset:SetElementShown(treesDrop, uses3D)
+		maset:SetElementShown(treeAlpha, uses3D and MapUtils:GetMap3DTreesMode() ~= "OFF")
+		maset:SetElementShown(roofsDrop, uses3D)
+		maset:SetElementShown(roofAlpha, uses3D and MapUtils:GetMap3DRoofsMode() ~= "OFF")
+	end
+
+	local function OnChange()
+		UpdateVisibility()
+		MapUtils:RefreshZoneDetail()
+	end
+
+	local function OnRefresh()
+		MapUtils:RefreshZoneDetail()
+	end
+
+	farDrop = AddTooltip(AddDropdown("MAP3DFAR", "3D", bandChoices, OnChange, nil, "2026-12-31"), "LID_MAP3DFAR", "LID_MAP3DFARDESC")
+	midDrop = AddTooltip(AddDropdown("MAP3DMID", "3D", bandChoices, OnChange, nil, "2026-12-31"), "LID_MAP3DMID", "LID_MAP3DMIDDESC")
+	nearDrop = AddTooltip(AddDropdown("MAP3DNEAR", "TERRAIN", bandChoices, OnChange, nil, "2026-12-31"), "LID_MAP3DNEAR", "LID_MAP3DNEARDESC")
+	f1s = AddSlider("MAP3DFADE1START", 45, 0, 1990, 10, function()
+		if f1s.value >= f1e.value then
+			f1e.slider:SetValue(f1s.value + 10)
+		else
+			MapUtils:RefreshZoneDetail()
+		end
+	end, nil, "2026-12-31", true)
+	f1e = AddSlider("MAP3DFADE1END", 110, 10, 2000, 10, function()
+		if f1e.value <= f1s.value then
+			f1s.slider:SetValue(f1e.value - 10)
+		elseif f1e.value > f2s.value then
+			f2s.slider:SetValue(f1e.value)
+		else
+			MapUtils:RefreshZoneDetail()
+		end
+	end, nil, "2026-12-31", true)
+	f2s = AddSlider("MAP3DFADE2START", 260, 0, 1990, 10, function()
+		if f2s.value < f1e.value then
+			f1e.slider:SetValue(f2s.value)
+		elseif f2s.value >= f2e.value then
+			f2e.slider:SetValue(f2s.value + 10)
+		else
+			MapUtils:RefreshZoneDetail()
+		end
+	end, nil, "2026-12-31", true)
+	f2e = AddSlider("MAP3DFADE2END", 480, 10, 2000, 10, function()
+		if f2e.value <= f2s.value then
+			f2s.slider:SetValue(f2e.value - 10)
+		else
+			MapUtils:RefreshZoneDetail()
+		end
+	end, nil, "2026-12-31", true)
+	treesDrop = AddTooltip(AddDropdown("MAP3DTREES", "AUTOFADE", overlayChoices, OnChange, nil, "2026-12-31"), "LID_MAP3DTREES", "LID_MAP3DTREESDESC")
+	treeAlpha = AddSlider("MAP3DTREEALPHA", 100, 0, 100, 5, OnRefresh, nil, "2026-12-31", true)
+	roofsDrop = AddTooltip(AddDropdown("MAP3DROOFS", "AUTOFADE", overlayChoices, OnChange, nil, "2026-12-31"), "LID_MAP3DROOFS", "LID_MAP3DROOFSDESC")
+	roofAlpha = AddSlider("MAP3DROOFALPHA", 100, 0, 100, 5, OnRefresh, nil, "2026-12-31", true)
+	if dep ~= nil then
+		for _, ctrl in ipairs({farDrop, midDrop, nearDrop, f1s, f1e, f2s, f2e, treesDrop, treeAlpha, roofsDrop, roofAlpha}) do
+			maset:AddDependency(ctrl, dep, 0)
+		end
+	end
+
+	Appearance.syncMap3D = function()
+		if treesDrop ~= nil and treesDrop.SetValue ~= nil then treesDrop:SetValue(MapUtils:GetMap3DTreesMode()) end
+		if roofsDrop ~= nil and roofsDrop.SetValue ~= nil then roofsDrop:SetValue(MapUtils:GetMap3DRoofsMode()) end
+		UpdateVisibility()
+	end
+
+	return UpdateVisibility
+end
+
+function MapUtils:RefreshMap3DSettings()
+	if Appearance.syncMap3D ~= nil then Appearance.syncMap3D() end
+end
+
 local function HandleSlash(args)
 	local sub = strlower(strtrim(args or ""))
 	if sub:match("^debug%s+help$") then
@@ -1868,7 +1974,7 @@ function MapUtils:InitSetting()
 	end
 
 	local function MakeStyleChoices(city)
-		return {
+		local choices = {
 			{
 				["value"] = "MAP",
 				["label"] = "LID_MAPSTYLEMAP",
@@ -1891,11 +1997,29 @@ function MapUtils:InitSetting()
 				["texture"] = PREVIEW_DIR .. "style_terrain.blp",
 			},
 		}
+		if not city and MapUtils.HasMap3DData ~= nil and MapUtils:HasMap3DData() then
+			tinsert(choices, {
+				["value"] = "RELIEF",
+				["label"] = "LID_MAPSTYLERELIEF",
+				["desc"] = "LID_MAPSTYLERELIEFSHORT",
+				["tooltip"] = "LID_MAPSTYLERELIEFDESC",
+				["texture"] = PREVIEW_DIR .. "style_3d.blp",
+			})
+			tinsert(choices, {
+				["value"] = "MIX3D",
+				["label"] = "LID_MAPSTYLEMIX3D",
+				["desc"] = "LID_MAPSTYLEMIX3DSHORT",
+				["tooltip"] = "LID_MAPSTYLEMIX3DDESC",
+				["texture"] = PREVIEW_DIR .. "style_3dmixed.blp",
+			})
+		end
+
+		return choices
 	end
 
 	Appearance.styleCards = maset:AddChoiceCards({
 		["label"] = "LID_ZONEMAPSTYLE",
-		["search"] = "mapstyle terrain mixed map",
+		["search"] = "mapstyle terrain mixed map 3d relief",
 		["whatsNew"] = false,
 		["columns"] = 3,
 		["imageHeight"] = 66,
@@ -1911,7 +2035,15 @@ function MapUtils:InitSetting()
 	maset:AddDependency(Appearance.modeCards, IsMapWindowEnabled, 0)
 	if Appearance.frameCards ~= nil then maset:AddDependency(Appearance.frameCards, IsMapWindowEnabled, 0) end
 	maset:AddDependency(Appearance.styleCards, IsMapWindowEnabled, 0)
-	styleControls["MAPSTYLE"] = {Appearance.styleCards, AddTerrainFadeSliders("ZONETERRAINFADE", false, IsMapWindowEnabled)}
+	local updateZoneFade = AddTerrainFadeSliders("ZONETERRAINFADE", false, IsMapWindowEnabled)
+	local updateMap3D = Appearance.AddMap3DControls(IsMapWindowEnabled)
+	styleControls["MAPSTYLE"] = {
+		Appearance.styleCards,
+		function(style)
+			updateZoneFade(style)
+			if updateMap3D ~= nil then updateMap3D(style) end
+		end
+	}
 	styleControls["MAPSTYLE"][2](MapUtils:GetMapStyleOption("MAPSTYLE"))
 
 	Appearance.cityStyleCards = maset:AddChoiceCards({

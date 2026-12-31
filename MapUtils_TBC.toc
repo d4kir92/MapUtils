@@ -104,6 +104,7 @@ data\tbc\revealdata.lua
 discoveryareas.lua
 data\tbc\zonemasks.lua
 zonedetail.lua
+map3d.lua
 data\tbc\minimaptiles.lua
 data\tbc\minimapcaves.lua
 data\tbc\minimapbuildings.lua

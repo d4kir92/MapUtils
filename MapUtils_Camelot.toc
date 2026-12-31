@@ -110,6 +110,8 @@ discoveryareas.lua
 data\forever\discoveryareas.lua
 data\forever\zonemasks.lua
 zonedetail.lua
+map3d.lua
+data\forever\map3d.lua
 data\forever\minimaptiles.lua
 data\forever\minimapcaves.lua
 data\forever\minimapbuildings.lua

@@ -102,6 +102,7 @@ battlefieldmap.lua
 reveal.lua
 discoveryareas.lua
 zonedetail.lua
+map3d.lua
 citylabels.lua
 debug.lua
 commdebug.lua
