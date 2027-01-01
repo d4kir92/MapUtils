@@ -142,6 +142,40 @@ local function StyleListItem(label, selected, hasPreview, p)
     end
 end
 
+-- Large menu artwork stays separate from the compact selection label.
+local function CreateChoiceList(win, name, button, width, choices, maxVisible)
+    -- A text-only default can precede the illustrated choices.
+    local icons = false
+    for _, choice in ipairs(choices) do
+        if choice.menuIcon or choice.menuAtlas then
+            icons = true
+            break
+        end
+    end
+    local columns = icons and 2 or 1
+    local height = icons and 64 or ITEM
+    -- Scrolling and clipping operate on rows, even for an incomplete final pair.
+    local rows = math.ceil(#choices / columns)
+    local list, content, available = CreateList(win, name, button, icons and math.max(376, width) or width, rows, maxVisible, height)
+    local cellWidth = available / columns
+    local function Place(item, index, choice)
+        local slot = index - 1
+        item:SetSize(cellWidth, height)
+        item:SetPoint("TOPLEFT", content, "TOPLEFT", slot % columns * cellWidth, -math.floor(slot / columns) * height)
+        if not choice.menuIcon and not choice.menuAtlas then return end
+        local icon = item:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(56, 56)
+        icon:SetPoint("LEFT", item, "LEFT", 4, 0)
+        if choice.menuAtlas and icon.SetAtlas then
+            icon:SetAtlas(choice.menuAtlas)
+        elseif choice.menuIcon then
+            icon:SetTexture(choice.menuIcon)
+        end
+    end
+
+    return list, content, Place, icons and 66 or nil
+end
+
 local function CreateStepper(win, holder, name, tab, choices, width, Pick)
     local control = CreateFrame("Frame", name .. "Control", holder, "SettingsDropdownWithButtonsTemplate")
     control:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
@@ -248,14 +282,13 @@ local function CreateStepper(win, holder, name, tab, choices, width, Pick)
                 if not UseCustomPopup() then return end
                 if button ~= nil and button ~= "LeftButton" then return end
                 if fallbackList == nil then
-                    local list, content, itemWidth = CreateList(win, name .. "GP", sel, width, #choices, tab.maxVisible or MAXVISIBLE)
+                    local list, content, Place, labelOffset = CreateChoiceList(win, name .. "GP", sel, width, choices, tab.maxVisible or MAXVISIBLE)
                     fallbackList = list
                     fallbackItems = {}
                     for i, choice in ipairs(choices) do
                         local item = CreateFrame("Button", name .. "GPItem" .. i, content)
                         fallbackItems[i] = item
-                        item:SetSize(itemWidth, ITEM)
-                        item:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(i - 1) * ITEM)
+                        Place(item, i, choice)
                         if hasPreview then
                             item.Preview = item:CreateTexture(nil, "BACKGROUND")
                             item.Preview:SetPoint("TOPLEFT", item, "TOPLEFT", 2, -2)
@@ -264,7 +297,7 @@ local function CreateStepper(win, holder, name, tab, choices, width, Pick)
                         end
 
                         item.Label = item:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-                        item.Label:SetPoint("LEFT", item, "LEFT", hasPreview and 6 or 4, 0)
+                        item.Label:SetPoint("LEFT", item, "LEFT", labelOffset or (hasPreview and 6 or 4), 0)
                         item.Label:SetJustifyH("LEFT")
                         item.Label:SetText(UI:Text(choice.label))
                         if hasPreview then StylePreviewFont(item.Label) end
@@ -324,11 +357,12 @@ local function CreateStepper(win, holder, name, tab, choices, width, Pick)
     return control, SetIndex, SetEnabled
 end
 
-CreateList = function(win, name, button, width, count, maxVisible)
+CreateList = function(win, name, button, width, count, maxVisible, rowHeight)
+    rowHeight = rowHeight or ITEM
     local visible = math.min(count, maxVisible)
     local list = CreateFrame("Frame", name .. "List", UIParent)
     list:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
-    list:SetSize(width, math.max(1, visible * ITEM + 4))
+    list:SetSize(width, math.max(1, visible * rowHeight + 4))
     list:SetFrameStrata("FULLSCREEN_DIALOG")
     list:SetClampedToScreen(true)
     list:EnableMouse(true)
@@ -379,7 +413,7 @@ CreateList = function(win, name, button, width, count, maxVisible)
     if count <= visible then
         local content = CreateFrame("Frame", name .. "Content", list)
         content:SetPoint("TOPLEFT", list, "TOPLEFT", 2, -2)
-        content:SetSize(width - 4, math.max(1, count * ITEM))
+        content:SetSize(width - 4, math.max(1, count * rowHeight))
 
         return list, content, width - 4
     end
@@ -391,7 +425,7 @@ CreateList = function(win, name, button, width, count, maxVisible)
     scroll:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", -BARWIDTH, 2)
     local itemWidth = width - 2 - BARWIDTH
     local content = CreateFrame("Frame", name .. "Content", scroll)
-    content:SetSize(itemWidth, count * ITEM)
+    content:SetSize(itemWidth, count * rowHeight)
     scroll:SetScrollChild(content)
     if win.SkinScrollBar then
         local bar = scroll.ScrollBar or _G[name .. "ScrollScrollBar"]
@@ -402,8 +436,8 @@ CreateList = function(win, name, button, width, count, maxVisible)
         scroll:SetScript(
             "OnMouseWheel",
             function(sel, delta)
-                local range = math.max(0, count * ITEM - visible * ITEM)
-                local offset = math.min(range, math.max(0, sel:GetVerticalScroll() - delta * ITEM))
+                local range = math.max(0, count * rowHeight - visible * rowHeight)
+                local offset = math.min(range, math.max(0, sel:GetVerticalScroll() - delta * rowHeight))
                 sel:SetVerticalScroll(offset)
             end
         )
@@ -428,13 +462,12 @@ local function CreateFallback(win, holder, name, tab, choices, width, Pick)
     end
 
     if win.SkinDropdown then win:SkinDropdown(button) end
-    local list, content, itemWidth = CreateList(win, name, button, width, #choices, tab.maxVisible or MAXVISIBLE)
+    local list, content, Place, labelOffset = CreateChoiceList(win, name, button, width, choices, tab.maxVisible or MAXVISIBLE)
     local items = {}
     for index, choice in ipairs(choices) do
         local item = CreateFrame("Button", name .. "Item" .. index, content)
         items[index] = item
-        item:SetSize(itemWidth, ITEM)
-        item:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(index - 1) * ITEM)
+        Place(item, index, choice)
         if hasPreview then
             item.Preview = item:CreateTexture(nil, "BACKGROUND")
             item.Preview:SetPoint("TOPLEFT", item, "TOPLEFT", 2, -2)
@@ -443,7 +476,7 @@ local function CreateFallback(win, holder, name, tab, choices, width, Pick)
         end
 
         item.Label = item:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        item.Label:SetPoint("LEFT", item, "LEFT", hasPreview and 6 or 4, 0)
+        item.Label:SetPoint("LEFT", item, "LEFT", labelOffset or (hasPreview and 6 or 4), 0)
         item.Label:SetJustifyH("LEFT")
         item.Label:SetText(UI:Text(choice.label))
         if hasPreview then StylePreviewFont(item.Label) end

@@ -241,6 +241,7 @@ function MapUtils:SetModuleEnabled(key, enabled)
 		MapUtils:SV(MAUTTAB, "MOD_" .. key, val)
 		if key == "MAPWINDOW" then
 			if MapUtils.RefreshWorldMapFrame then MapUtils:RefreshWorldMapFrame() end
+			if MapUtils.RefreshWorldMapPlayerArrow then MapUtils:RefreshWorldMapPlayerArrow() end
 			if MapUtils.RefreshSimpleMapFrame then MapUtils:RefreshSimpleMapFrame() end
 			if MapUtils.OnOneMapChanged then MapUtils:OnOneMapChanged() end
 			if MapUtils.RefreshReveal then MapUtils:RefreshReveal() end
@@ -1500,6 +1501,58 @@ local function AddSlider(key, default, minValue, maxValue, step, func, label, ad
 	})
 end
 
+local function AddPlayerArrowSettings()
+	AddCategory("PLAYERARROW", 2, "LID_PLAYERARROW", "2027-01-01")
+	local arrowChoices = {{["value"] = "DEFAULT", ["label"] = "LID_WORLDMAPPLAYERDEFAULT", ["menuAtlas"] = MapUtils.worldMapArrowAtlas}}
+	for _, style in ipairs(MapUtils.worldMapArrowStyles) do
+		local name = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[string.upper(style)] or style
+		table.insert(arrowChoices, {["value"] = style, ["label"] = name, ["menuIcon"] = MapUtils.worldMapArrowTextures[style]})
+	end
+
+	local previewRow = CreateFrame("Frame", nil, maset.content)
+	local preview = previewRow:CreateTexture(nil, "ARTWORK")
+	preview.d4KeepTexture = true
+	preview:SetPoint("CENTER")
+	local function UpdatePreview()
+		local texture = MapUtils.worldMapArrowTextures[MAUTTAB["WORLDMAPPLAYERSTYLE"]]
+		if texture then
+			preview:SetTexture(texture)
+			preview:SetTexCoord(0, 1, 0, 1)
+		else
+			preview:SetAtlas(MapUtils.worldMapArrowAtlas)
+		end
+
+		local size = MapUtils:GetWorldMapPlayerArrowSize()
+		preview:SetSize(size, size)
+	end
+
+	local function RefreshArrow()
+		UpdatePreview()
+		MapUtils:RefreshWorldMapPlayerArrow()
+	end
+
+	local style = AddDropdown("WORLDMAPPLAYERSTYLE", "DEFAULT", arrowChoices, RefreshArrow, nil, "2027-01-01")
+	local size = AddSlider("WORLDMAPPLAYERSIZE", 100, 50, 400, 5, RefreshArrow, nil, "2027-01-01")
+	-- Reserve space for the 400% preview so dragging never moves the slider.
+	previewRow:SetSize(maset.contentWidth - 8, 116)
+	MapUtils.UI:Add(maset, previewRow, 116, MapUtils:Trans("LID_PLAYERARROW"), true, "WORLDMAPPLAYERSTYLE WORLDMAPPLAYERSIZE")
+	UpdatePreview()
+
+	local function ResetArrow()
+		MapUtils:SV(MAUTTAB, "WORLDMAPPLAYERSTYLE", "DEFAULT")
+		MapUtils:SV(MAUTTAB, "WORLDMAPPLAYERSIZE", 100)
+		-- Sync both controls without firing a second refresh from the slider.
+		style:SetValue("DEFAULT")
+		size:SetValue(100, true)
+		RefreshArrow()
+	end
+
+	maset:AddActionRow({
+		["search"] = "PLAYERARROW WORLDMAPPLAYERSTYLE WORLDMAPPLAYERSIZE",
+		["buttons"] = {{["label"] = "LID_RESET", ["func"] = ResetArrow}},
+	})
+end
+
 local function AddPinEnabled(key, refresh, label, added, icon)
 	return AddCheckbox(key .. "_ENABLED", true, function()
 		if refresh then refresh() end
@@ -2172,6 +2225,9 @@ function MapUtils:InitSetting()
 		function() return IsOneMapSelected() and MAUTTAB["ONEMAPHOVER"] == true end,
 		1
 	)
+
+	AddPlayerArrowSettings()
+
 	AddCategory("MAPFADE", 2, nil, ADDED_0927)
 	AddCheckbox("WORLDMAPFADE", true, function() MapUtils:RefreshWorldMapFrame() end, nil, ADDED_0927)
 	Requires(AddSlider("WORLDMAPFADEOPACITY", 50, 0, 100, 5, nil, nil, ADDED_0927), "WORLDMAPFADE")
