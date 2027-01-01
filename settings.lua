@@ -1275,6 +1275,7 @@ function MapUtils:OnMapStyleChanged(key, style)
 end
 
 function MapUtils:SetMapStyleOption(key, style)
+	if key == "MAPSTYLE" and (style == "RELIEF" or style == "MIX3D") and (MapUtils.HasMap3DData == nil or not MapUtils:HasMap3DData()) then return end
 	MAUTTAB = MAUTTAB or {}
 	MapUtils:SV(MAUTTAB, key, style)
 	local controls = styleControls[key]
@@ -1587,7 +1588,50 @@ local function AddTerrainFadeSliders(prefix, city, dep)
 end
 
 function Appearance.AddMap3DControls(dep)
-	if MapUtils.HasMap3DData == nil or not MapUtils:HasMap3DData() then return nil end
+	if MapUtils.IsMap3DSupported == nil or not MapUtils:IsMap3DSupported() then return nil end
+	local hasData = MapUtils.HasMap3DData ~= nil and MapUtils:HasMap3DData()
+	if not hasData then
+		if maset.AddWarningBanner ~= nil then
+			maset:AddWarningBanner({
+				["style"] = "info",
+				["title"] = "LID_MAP3DREQUIREDTITLE",
+				["text"] = "LID_MAP3DREQUIREDDESC",
+				["search"] = "maputils 3d relief map addon curseforge wago download",
+				["whatsNew"] = false,
+			})
+		end
+
+		local function AddCopyUrlBox(labelKey, url)
+			local box = maset:AddEditbox({
+				["label"] = labelKey,
+				["search"] = "maputils 3d curseforge wago download link",
+				["whatsNew"] = false,
+				["value"] = url,
+			})
+			if box ~= nil and box.control ~= nil then
+				local edit = box.control
+				edit:SetScript("OnTextChanged", function(sel, userInput)
+					if userInput and sel:GetText() ~= url then
+						sel:SetText(url)
+						sel:HighlightText()
+					end
+				end)
+				edit:SetScript("OnEditFocusGained", function(sel) sel:HighlightText() end)
+				edit:SetScript("OnMouseUp", function(sel)
+					sel:SetFocus()
+					sel:HighlightText()
+				end)
+				edit:SetScript("OnEscapePressed", function(sel) sel:ClearFocus() end)
+				edit:SetScript("OnEnterPressed", function(sel) sel:ClearFocus() end)
+			end
+
+			return box
+		end
+
+		AddCopyUrlBox("LID_MAP3DGETCURSE", "https://www.curseforge.com/wow/addons/maputils-3d")
+		AddCopyUrlBox("LID_MAP3DGETWAGO", "https://addons.wago.io/addons/maputils-3d")
+	end
+
 	local bandChoices = {
 		{["value"] = "MAP", ["label"] = "LID_MAP3DBANDMAP"},
 		{["value"] = "3D", ["label"] = "LID_MAP3DBAND3D"},
@@ -1602,9 +1646,9 @@ function Appearance.AddMap3DControls(dep)
 	local farDrop, midDrop, nearDrop, f1s, f1e, f2s, f2e, treesDrop, treeAlpha, roofsDrop, roofAlpha
 	local function UpdateVisibility(style)
 		if style ~= nil then currentStyle = style end
-		local isMix = currentStyle == "MIX3D"
+		local isMix = not hasData or currentStyle == "MIX3D"
 		local far, mid, near = MapUtils:GetMap3DBands()
-		local uses3D = currentStyle == "RELIEF" or isMix and (far == "3D" or mid == "3D" or near == "3D")
+		local uses3D = not hasData or currentStyle == "RELIEF" or isMix and (far == "3D" or mid == "3D" or near == "3D")
 		maset:SetElementShown(farDrop, isMix)
 		maset:SetElementShown(midDrop, isMix)
 		maset:SetElementShown(nearDrop, isMix)
@@ -1613,9 +1657,9 @@ function Appearance.AddMap3DControls(dep)
 		maset:SetElementShown(f2s, isMix and mid ~= near)
 		maset:SetElementShown(f2e, isMix and mid ~= near)
 		maset:SetElementShown(treesDrop, uses3D)
-		maset:SetElementShown(treeAlpha, uses3D and MapUtils:GetMap3DTreesMode() ~= "OFF")
+		maset:SetElementShown(treeAlpha, uses3D and (not hasData or MapUtils:GetMap3DTreesMode() ~= "OFF"))
 		maset:SetElementShown(roofsDrop, uses3D)
-		maset:SetElementShown(roofAlpha, uses3D and MapUtils:GetMap3DRoofsMode() ~= "OFF")
+		maset:SetElementShown(roofAlpha, uses3D and (not hasData or MapUtils:GetMap3DRoofsMode() ~= "OFF"))
 	end
 
 	local function OnChange()
@@ -1666,10 +1710,12 @@ function Appearance.AddMap3DControls(dep)
 	treeAlpha = AddSlider("MAP3DTREEALPHA", 100, 0, 100, 5, OnRefresh, nil, "2026-12-31", true)
 	roofsDrop = AddTooltip(AddDropdown("MAP3DROOFS", "AUTOFADE", overlayChoices, OnChange, nil, "2026-12-31"), "LID_MAP3DROOFS", "LID_MAP3DROOFSDESC")
 	roofAlpha = AddSlider("MAP3DROOFALPHA", 100, 0, 100, 5, OnRefresh, nil, "2026-12-31", true)
-	if dep ~= nil then
-		for _, ctrl in ipairs({farDrop, midDrop, nearDrop, f1s, f1e, f2s, f2e, treesDrop, treeAlpha, roofsDrop, roofAlpha}) do
-			maset:AddDependency(ctrl, dep, 0)
-		end
+	local function IsMap3DEnabled()
+		return hasData and (dep == nil or dep())
+	end
+
+	for _, ctrl in ipairs({farDrop, midDrop, nearDrop, f1s, f1e, f2s, f2e, treesDrop, treeAlpha, roofsDrop, roofAlpha}) do
+		maset:AddDependency(ctrl, IsMap3DEnabled, 0)
 	end
 
 	Appearance.syncMap3D = function()
@@ -2000,20 +2046,25 @@ function MapUtils:InitSetting()
 				["texture"] = PREVIEW_DIR .. "style_terrain.blp",
 			},
 		}
-		if not city and MapUtils.HasMap3DData ~= nil and MapUtils:HasMap3DData() then
+		if not city and MapUtils.IsMap3DSupported ~= nil and MapUtils:IsMap3DSupported() then
+			local has3D = MapUtils.HasMap3DData ~= nil and MapUtils:HasMap3DData()
 			tinsert(choices, {
 				["value"] = "RELIEF",
 				["label"] = "LID_MAPSTYLERELIEF",
 				["desc"] = "LID_MAPSTYLERELIEFSHORT",
-				["tooltip"] = "LID_MAPSTYLERELIEFDESC",
+				["tooltip"] = has3D and "LID_MAPSTYLERELIEFDESC" or "LID_MAP3DREQUIREDDESC",
 				["texture"] = PREVIEW_DIR .. "style_3d.blp",
+				["disabled"] = not has3D,
+				["disabledText"] = not has3D and "LID_MAP3DREQUIREDSHORT" or nil,
 			})
 			tinsert(choices, {
 				["value"] = "MIX3D",
 				["label"] = "LID_MAPSTYLEMIX3D",
 				["desc"] = "LID_MAPSTYLEMIX3DSHORT",
-				["tooltip"] = "LID_MAPSTYLEMIX3DDESC",
+				["tooltip"] = has3D and "LID_MAPSTYLEMIX3DDESC" or "LID_MAP3DREQUIREDDESC",
 				["texture"] = PREVIEW_DIR .. "style_3dmixed.blp",
+				["disabled"] = not has3D,
+				["disabledText"] = not has3D and "LID_MAP3DREQUIREDSHORT" or nil,
 			})
 		end
 

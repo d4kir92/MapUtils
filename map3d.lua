@@ -65,6 +65,13 @@ function MapUtils:HasMap3DData()
 	return Map3D.hasData == true
 end
 
+function MapUtils:IsMap3DSupported()
+	if Map3D.hasData then return true end
+	if MapUtils.GetRevealFlavor ~= nil and MapUtils:GetRevealFlavor() == "forever" then return true end
+
+	return false
+end
+
 function MapUtils:GetMap3DAlpha()
 	return Map3D.lastBaseAlpha or 0
 end
