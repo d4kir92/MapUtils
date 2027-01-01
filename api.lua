@@ -555,5 +555,19 @@ function API.RefreshPinCategory(id)
 	return true
 end
 
+function API.SetMap3DMediaPath(path)
+	if MapUtils.SetMap3DMediaPath == nil then return false end
+	MapUtils:SetMap3DMediaPath(path)
+
+	return true
+end
+
+function API.AddMap3DBlock(dataFlavor, instance, block)
+	if MapUtils.AddMap3DBlock == nil then return false end
+	MapUtils:AddMap3DBlock(dataFlavor, instance, block)
+
+	return true
+end
+
 MapUtils.API = API
 _G["MapUtilsAPI"] = API

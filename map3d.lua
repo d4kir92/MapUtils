@@ -1,9 +1,9 @@
 local _, MapUtils = ...
 
 local Map3D = {
-	mediaPath = "Interface\\AddOns\\MapUtils\\media\\map3d\\",
-	oceanPath = "Interface\\AddOns\\MapUtils\\media\\map3d\\ocean_tile",
-	maelstromPath = "Interface\\AddOns\\MapUtils\\media\\map3d\\maelstrom",
+	mediaPath = "Interface\\AddOns\\MapUtils_3D\\media\\map3d\\",
+	oceanPath = "Interface\\AddOns\\MapUtils_3D\\media\\map3d\\ocean_tile",
+	maelstromPath = "Interface\\AddOns\\MapUtils_3D\\media\\map3d\\maelstrom",
 	oceanPad = 3,
 	oceanTileScale = 0.44,
 	maelstromU = 0.482,
@@ -35,6 +35,16 @@ local function Smooth(value, startVal, endVal)
 	local t = math.max(0, math.min(1, (value - startVal) / (endVal - startVal)))
 
 	return t * t * (3 - 2 * t)
+end
+
+function MapUtils:SetMap3DMediaPath(path)
+	if type(path) ~= "string" or path == "" then return end
+	if string.sub(path, -1) ~= "\\" and string.sub(path, -1) ~= "/" then path = path .. "\\" end
+	Map3D.mediaPath = path
+	Map3D.oceanPath = path .. "ocean_tile"
+	Map3D.maelstromPath = path .. "maelstrom"
+	if Map3D.oceanTex ~= nil then Map3D.oceanTex:SetTexture(Map3D.oceanPath, "REPEAT", "REPEAT", "TRILINEAR") end
+	if Map3D.maelstromTex ~= nil then Map3D.maelstromTex:SetTexture(Map3D.maelstromPath, "CLAMP", "CLAMP", "LINEAR") end
 end
 
 function MapUtils:AddMap3DBlock(dataFlavor, instance, block)
@@ -307,7 +317,7 @@ local function PlaceBlockLayer(layer, wanted, ctx, entry, block, blockAlpha)
 	local tileMap = block[layer]
 	if tileMap == nil or blockAlpha <= 0.001 then return end
 	local container = ctx.container
-	local grid = block.grid or 1
+	local grid = block[layer .. "Grid"] or block.grid or 1
 	local cellYards = (block.span / grid) * ctx.tileSize
 	local subLevel = math.min(7, math.max(-8, ((block.priority or 1) - 1) * 3 + (LAYER_OFFSET[layer] or 0) - 6))
 	local vMinU, vMaxU, vMinV, vMaxV = ctx.minU, ctx.maxU, ctx.minV, ctx.maxV

@@ -1260,7 +1260,10 @@ function MapUtils:GetMapStyleOption(key)
 		return zone
 	end
 
-	return MAUTTAB["MAPSTYLE"] or "MIXED"
+	local style = MAUTTAB["MAPSTYLE"] or "MIXED"
+	if (style == "RELIEF" or style == "MIX3D") and (MapUtils.HasMap3DData == nil or not MapUtils:HasMap3DData()) then return "MIXED" end
+
+	return style
 end
 
 function MapUtils:OnMapStyleChanged(key, style)
