@@ -139,7 +139,7 @@ function RareAlert:GetCurrentInstanceID()
 end
 
 function RareAlert:GetBossDisplayName(name)
-	if type(name) ~= "string" or name == "" then return "" end
+	if IsSecret(name) or type(name) ~= "string" or name == "" then return "" end
 	if MapUtils.TransName ~= nil then return MapUtils:TransName(name) end
 
 	return name
@@ -295,7 +295,7 @@ end
 
 function RareAlert:Announce(name)
 	local text = MapUtils:Trans("LID_RAREALERT")
-	if name ~= nil then text = text .. " " .. name end
+	if not IsSecret(name) and type(name) == "string" and name ~= "" then text = text .. " " .. name end
 	if RaidNotice_AddMessage ~= nil and RaidWarningFrame ~= nil then pcall(RaidNotice_AddMessage, RaidWarningFrame, text, ChatTypeInfo and ChatTypeInfo["RAID_WARNING"]) end
 	if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound, SOUNDKIT.RAID_WARNING, "Master") end
 end
@@ -664,13 +664,13 @@ function RareAlert:ApplyTargetMacros(frame, unit, name, names)
 		end
 	end
 
-	if type(name) == "string" and name ~= "" and not IsSecret(name) then
+	if not IsSecret(name) and type(name) == "string" and name ~= "" then
 		self:SetTargetMacros(frame, "/target " .. name)
 
 		return true
 	end
 
-	if unit ~= nil and not IsSecret(unit) and unit ~= "mouseover" then
+	if not IsSecret(unit) and type(unit) == "string" and unit ~= "mouseover" then
 		self:SetTargetMacros(frame, "/target " .. unit)
 
 		return true

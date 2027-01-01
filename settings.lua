@@ -1596,7 +1596,7 @@ function Appearance.AddMap3DControls(dep)
 				["style"] = "info",
 				["title"] = "LID_MAP3DREQUIREDTITLE",
 				["text"] = "LID_MAP3DREQUIREDDESC",
-				["search"] = "maputils 3d relief map addon curseforge wago download",
+				["search"] = "maputils 3d relief map addon curseforge github download",
 				["whatsNew"] = false,
 			})
 		end
@@ -1604,7 +1604,7 @@ function Appearance.AddMap3DControls(dep)
 		local function AddCopyUrlBox(labelKey, url)
 			local box = maset:AddEditbox({
 				["label"] = labelKey,
-				["search"] = "maputils 3d curseforge wago download link",
+				["search"] = "maputils 3d curseforge github download link",
 				["whatsNew"] = false,
 				["value"] = url,
 			})
@@ -1629,7 +1629,7 @@ function Appearance.AddMap3DControls(dep)
 		end
 
 		AddCopyUrlBox("LID_MAP3DGETCURSE", "https://www.curseforge.com/wow/addons/maputils-3d")
-		AddCopyUrlBox("LID_MAP3DGETWAGO", "https://addons.wago.io/addons/maputils-3d")
+		AddCopyUrlBox("LID_MAP3DGETGITHUB", "https://github.com/d4kir92/MapUtils_3D/releases")
 	end
 
 	local bandChoices = {
