@@ -619,7 +619,7 @@ function MAP_SIZE.LayoutToggle(gripShown)
 	local raise = gripShown == true and frame.QuestLog ~= nil
 	if raise then
 		local point, relativeTo, relativePoint, x, y = toggle:GetPoint(1)
-		if point == nil or MapUtils:IsSecret(x) or MapUtils:IsSecret(y) then return end
+		if point == nil or MapUtils:IsSecret(point) or MapUtils:IsSecret(relativePoint) or MapUtils:IsSecret(x) or MapUtils:IsSecret(y) then return end
 		if MAP_SIZE.togglePoint == nil then MAP_SIZE.togglePoint = {point, relativeTo, relativePoint, x, y} end
 		local base = MAP_SIZE.togglePoint
 		local targetY = (base[5] or 0) + GRIP_SIZE - 4

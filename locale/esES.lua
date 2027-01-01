@@ -315,7 +315,7 @@ MapUtils:AddTrans("esES", "LID_MAPSTYLEMIX3DSHORT", "Combina mapa pintado, mapa 
 MapUtils:AddTrans("esES", "LID_MAPSTYLEMIXED", "Mapa + terreno al acercar")
 MapUtils:AddTrans("esES", "LID_MAPSTYLEMIXEDSHORT", "Mapa de lejos, terreno al acercar.")
 MapUtils:AddTrans("esES", "LID_MAPSTYLERELIEF", "Mapa 3D")
-MapUtils:AddTrans("esES", "LID_MAPSTYLERELIEFDESC", "Muestra casillas de relieve 3D renderizadas (actualmente Teldrassil y Darnassus en Forever) con capas separadas de árboles y techos de ciudad.")
+MapUtils:AddTrans("esES", "LID_MAPSTYLERELIEFDESC", "Muestra casillas de relieve 3D renderizadas de MapUtils_3D con capas separadas de árboles y techos de ciudad que se atenúan al acercar.")
 MapUtils:AddTrans("esES", "LID_MAPSTYLERELIEFSHORT", "Mapa diorama 3D con árboles y techos opcionales.")
 MapUtils:AddTrans("esES", "LID_MAPSTYLETERRAIN", "Solo terreno")
 MapUtils:AddTrans("esES", "LID_MAPSTYLETERRAINSHORT", "Terreno detallado estilo minimapa.")

@@ -315,7 +315,7 @@ MapUtils:AddTrans("enUS", "LID_MAPSTYLEMIX3DSHORT", "Mix painted map, 3D map and
 MapUtils:AddTrans("enUS", "LID_MAPSTYLEMIXED", "Map + terrain when zoomed in")
 MapUtils:AddTrans("enUS", "LID_MAPSTYLEMIXEDSHORT", "Map far out, terrain when zoomed in.")
 MapUtils:AddTrans("enUS", "LID_MAPSTYLERELIEF", "3D Map")
-MapUtils:AddTrans("enUS", "LID_MAPSTYLERELIEFDESC", "Shows rendered 3D relief tiles (currently Teldrassil & Darnassus on Forever) with separate tree and city roof layers that can fade out when zoomed in.")
+MapUtils:AddTrans("enUS", "LID_MAPSTYLERELIEFDESC", "Shows rendered 3D relief tiles from MapUtils_3D with separate tree and city roof layers that can fade out when zoomed in.")
 MapUtils:AddTrans("enUS", "LID_MAPSTYLERELIEFSHORT", "Rendered 3D diorama map with toggleable trees and roofs.")
 MapUtils:AddTrans("enUS", "LID_MAPSTYLETERRAIN", "Terrain only")
 MapUtils:AddTrans("enUS", "LID_MAPSTYLETERRAINSHORT", "Detailed top-down minimap terrain.")

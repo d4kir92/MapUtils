@@ -315,7 +315,7 @@ MapUtils:AddTrans("frFR", "LID_MAPSTYLEMIX3DSHORT", "Combine carte peinte, carte
 MapUtils:AddTrans("frFR", "LID_MAPSTYLEMIXED", "Carte + terrain en zoomant")
 MapUtils:AddTrans("frFR", "LID_MAPSTYLEMIXEDSHORT", "Carte de loin, terrain en zoomant.")
 MapUtils:AddTrans("frFR", "LID_MAPSTYLERELIEF", "Carte 3D")
-MapUtils:AddTrans("frFR", "LID_MAPSTYLERELIEFDESC", "Affiche des tuiles de relief 3D rendues (actuellement Teldrassil et Darnassus sur Forever) avec des calques séparés pour les arbres et les toits.")
+MapUtils:AddTrans("frFR", "LID_MAPSTYLERELIEFDESC", "Affiche des tuiles de relief 3D rendues par MapUtils_3D avec des calques séparés pour les arbres et les toits qui peuvent s'estomper au zoom.")
 MapUtils:AddTrans("frFR", "LID_MAPSTYLERELIEFSHORT", "Carte diorama 3D avec arbres et toits masquables.")
 MapUtils:AddTrans("frFR", "LID_MAPSTYLETERRAIN", "Terrain seul")
 MapUtils:AddTrans("frFR", "LID_MAPSTYLETERRAINSHORT", "Terrain détaillé style minicarte.")

@@ -810,7 +810,7 @@ function QuestMenu.IsRealQuest(info)
 	if info == nil or info.isHeader or info.isHidden or info.isBounty or info.isTask then return false end
 	local questID = info.questID
 
-	return type(questID) == "number" and questID > 0 and not MapUtils:IsSecret(questID)
+	return not MapUtils:IsSecret(questID) and type(questID) == "number" and questID > 0
 end
 
 function QuestMenu.IsGreyQuest(info)
@@ -903,7 +903,7 @@ function QuestMenu.GetWatchedList()
 	local count = C_QuestLog.GetNumQuestWatches() or 0
 	for index = 1, count do
 		local questID = C_QuestLog.GetQuestIDForQuestWatchIndex(index)
-		if type(questID) == "number" and questID > 0 and not MapUtils:IsSecret(questID) and not set[questID] then
+		if not MapUtils:IsSecret(questID) and type(questID) == "number" and questID > 0 and not set[questID] then
 			set[questID] = true
 			tinsert(list, questID)
 		end
@@ -934,7 +934,7 @@ function QuestMenu.CollectZoneQuests(targetMapID, zoneName, isViewed, isPlayerZo
 	if targetMapID ~= nil and C_QuestLog.GetQuestsOnMap ~= nil then
 		for _, poi in ipairs(C_QuestLog.GetQuestsOnMap(targetMapID) or {}) do
 			local questID = poi and poi.questID
-			if type(questID) == "number" and questID > 0 and not MapUtils:IsSecret(questID) then
+			if not MapUtils:IsSecret(questID) and type(questID) == "number" and questID > 0 then
 				mapSet[questID] = true
 			end
 		end

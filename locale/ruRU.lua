@@ -315,7 +315,7 @@ MapUtils:AddTrans("ruRU", "LID_MAPSTYLEMIX3DSHORT", "Смешивает рисо
 MapUtils:AddTrans("ruRU", "LID_MAPSTYLEMIXED", "Карта + местность при приближении")
 MapUtils:AddTrans("ruRU", "LID_MAPSTYLEMIXEDSHORT", "Карта вдали, рельеф при приближении.")
 MapUtils:AddTrans("ruRU", "LID_MAPSTYLERELIEF", "3D-карта")
-MapUtils:AddTrans("ruRU", "LID_MAPSTYLERELIEFDESC", "Показывает отрендеренные 3D-тайлы рельефа (сейчас Тельдрассил и Дарнас на Forever) с отдельными слоями деревьев и крыш зданий.")
+MapUtils:AddTrans("ruRU", "LID_MAPSTYLERELIEFDESC", "Показывает отрендеренные 3D-тайлы рельефа из MapUtils_3D с отдельными слоями деревьев и крыш зданий, которые могут исчезать при приближении.")
 MapUtils:AddTrans("ruRU", "LID_MAPSTYLERELIEFSHORT", "3D-диорама карты с отключаемыми деревьями и крышами.")
 MapUtils:AddTrans("ruRU", "LID_MAPSTYLETERRAIN", "Только местность")
 MapUtils:AddTrans("ruRU", "LID_MAPSTYLETERRAINSHORT", "Детальный рельеф в стиле миникарты.")

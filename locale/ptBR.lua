@@ -315,7 +315,7 @@ MapUtils:AddTrans("ptBR", "LID_MAPSTYLEMIX3DSHORT", "Combine mapa pintado, mapa 
 MapUtils:AddTrans("ptBR", "LID_MAPSTYLEMIXED", "Mapa + terreno ao aproximar")
 MapUtils:AddTrans("ptBR", "LID_MAPSTYLEMIXEDSHORT", "Mapa de longe, terreno ao aproximar.")
 MapUtils:AddTrans("ptBR", "LID_MAPSTYLERELIEF", "Mapa 3D")
-MapUtils:AddTrans("ptBR", "LID_MAPSTYLERELIEFDESC", "Mostra blocos de relevo 3D renderizados (atualmente Teldrassil e Darnassus no Forever) com camadas separadas de árvores e telhados.")
+MapUtils:AddTrans("ptBR", "LID_MAPSTYLERELIEFDESC", "Mostra blocos de relevo 3D renderizados do MapUtils_3D com camadas separadas de árvores e telhados que podem desaparecer ao aproximar.")
 MapUtils:AddTrans("ptBR", "LID_MAPSTYLERELIEFSHORT", "Mapa diorama 3D com árvores e telhados alternáveis.")
 MapUtils:AddTrans("ptBR", "LID_MAPSTYLETERRAIN", "Somente terreno")
 MapUtils:AddTrans("ptBR", "LID_MAPSTYLETERRAINSHORT", "Terreno detalhado estilo minimapa.")

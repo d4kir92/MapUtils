@@ -315,7 +315,7 @@ MapUtils:AddTrans("koKR", "LID_MAPSTYLEMIX3DSHORT", "확대 수준에 따라 기
 MapUtils:AddTrans("koKR", "LID_MAPSTYLEMIXED", "지도 + 확대 시 지형")
 MapUtils:AddTrans("koKR", "LID_MAPSTYLEMIXEDSHORT", "멀리서는 지도, 확대하면 지형 표시.")
 MapUtils:AddTrans("koKR", "LID_MAPSTYLERELIEF", "3D 지도")
-MapUtils:AddTrans("koKR", "LID_MAPSTYLERELIEFDESC", "렌더링된 3D 지형 타일(현재 Forever의 텔드랏실 및 다르나서스)을 나무 및 도시 지붕 레이어와 함께 표시합니다.")
+MapUtils:AddTrans("koKR", "LID_MAPSTYLERELIEFDESC", "MapUtils_3D에서 렌더링된 3D 지형 타일을 확대 시 서서히 사라지는 나무 및 도시 지붕 레이어와 함께 표시합니다.")
 MapUtils:AddTrans("koKR", "LID_MAPSTYLERELIEFSHORT", "나무와 지붕을 전환할 수 있는 3D 디오라마 지도.")
 MapUtils:AddTrans("koKR", "LID_MAPSTYLETERRAIN", "지형만")
 MapUtils:AddTrans("koKR", "LID_MAPSTYLETERRAINSHORT", "상세한 미니맵 스타일 지형 보기.")

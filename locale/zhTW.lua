@@ -315,7 +315,7 @@ MapUtils:AddTrans("zhTW", "LID_MAPSTYLEMIX3DSHORT", "依縮放層級混合手繪
 MapUtils:AddTrans("zhTW", "LID_MAPSTYLEMIXED", "地圖 + 放大時顯示地形")
 MapUtils:AddTrans("zhTW", "LID_MAPSTYLEMIXEDSHORT", "拉遠顯示地圖，拉近切換地形。")
 MapUtils:AddTrans("zhTW", "LID_MAPSTYLERELIEF", "3D 地圖")
-MapUtils:AddTrans("zhTW", "LID_MAPSTYLERELIEFDESC", "顯示渲染的 3D 地形圖塊（目前 Forever 支援泰達希爾與達納蘇斯），並帶有獨立的樹木與城市屋頂圖層。")
+MapUtils:AddTrans("zhTW", "LID_MAPSTYLERELIEFDESC", "顯示來自 MapUtils_3D 的渲染 3D 地形圖塊，帶有可在放大時漸隱的獨立樹木與城市屋頂圖層。")
 MapUtils:AddTrans("zhTW", "LID_MAPSTYLERELIEFSHORT", "可切換樹木與屋頂的 3D 立體微縮地圖。")
 MapUtils:AddTrans("zhTW", "LID_MAPSTYLETERRAIN", "僅地形")
 MapUtils:AddTrans("zhTW", "LID_MAPSTYLETERRAINSHORT", "精細的小地圖俯視地形。")

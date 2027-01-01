@@ -315,7 +315,7 @@ MapUtils:AddTrans("itIT", "LID_MAPSTYLEMIX3DSHORT", "Combina mappa dipinta, mapp
 MapUtils:AddTrans("itIT", "LID_MAPSTYLEMIXED", "Mappa + terreno con lo zoom")
 MapUtils:AddTrans("itIT", "LID_MAPSTYLEMIXEDSHORT", "Mappa da lontano, terreno ingrandendo.")
 MapUtils:AddTrans("itIT", "LID_MAPSTYLERELIEF", "Mappa 3D")
-MapUtils:AddTrans("itIT", "LID_MAPSTYLERELIEFDESC", "Mostra tessere in rilievo 3D renderizzate (attualmente Teldrassil e Darnassus su Forever) con livelli separati per alberi e tetti delle città.")
+MapUtils:AddTrans("itIT", "LID_MAPSTYLERELIEFDESC", "Mostra tessere in rilievo 3D renderizzate da MapUtils_3D con livelli separati per alberi e tetti delle città che possono dissolversi con lo zoom.")
 MapUtils:AddTrans("itIT", "LID_MAPSTYLERELIEFSHORT", "Mappa diorama 3D con alberi e tetti attivabili.")
 MapUtils:AddTrans("itIT", "LID_MAPSTYLETERRAIN", "Solo terreno")
 MapUtils:AddTrans("itIT", "LID_MAPSTYLETERRAINSHORT", "Terreno dettagliato stile minimappa.")

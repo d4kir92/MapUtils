@@ -315,7 +315,7 @@ MapUtils:AddTrans("zhCN", "LID_MAPSTYLEMIX3DSHORT", "按缩放级别混合手绘
 MapUtils:AddTrans("zhCN", "LID_MAPSTYLEMIXED", "地图 + 放大时显示地形")
 MapUtils:AddTrans("zhCN", "LID_MAPSTYLEMIXEDSHORT", "拉远显示地图，拉近切换地形。")
 MapUtils:AddTrans("zhCN", "LID_MAPSTYLERELIEF", "3D 地图")
-MapUtils:AddTrans("zhCN", "LID_MAPSTYLERELIEFDESC", "显示渲染的 3D 地形图块（目前 Forever 支持泰达希尔与达纳苏斯），并带有独立的树木和城市屋顶图层。")
+MapUtils:AddTrans("zhCN", "LID_MAPSTYLERELIEFDESC", "显示来自 MapUtils_3D 的渲染 3D 地形图块，带有可在放大时渐隐的独立树木和城市屋顶图层。")
 MapUtils:AddTrans("zhCN", "LID_MAPSTYLERELIEFSHORT", "可切换树木和屋顶的 3D 立体微缩地图。")
 MapUtils:AddTrans("zhCN", "LID_MAPSTYLETERRAIN", "仅地形")
 MapUtils:AddTrans("zhCN", "LID_MAPSTYLETERRAINSHORT", "精细的小地图俯视地形。")

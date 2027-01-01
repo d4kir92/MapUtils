@@ -315,7 +315,7 @@ MapUtils:AddTrans("deDE", "LID_MAPSTYLEMIX3DSHORT", "Gemalte Karte, 3D-Karte und
 MapUtils:AddTrans("deDE", "LID_MAPSTYLEMIXED", "Karte + Gelände beim Reinzoomen")
 MapUtils:AddTrans("deDE", "LID_MAPSTYLEMIXEDSHORT", "Karte herausgezoomt, Gelände beim Reinzoomen.")
 MapUtils:AddTrans("deDE", "LID_MAPSTYLERELIEF", "3D-Karte")
-MapUtils:AddTrans("deDE", "LID_MAPSTYLERELIEFDESC", "Zeigt gerenderte 3D-Relief-Kacheln (aktuell Teldrassil & Darnassus auf Forever) mit getrennten Baum- und Stadtdach-Ebenen, die beim Reinzoomen ausblenden können.")
+MapUtils:AddTrans("deDE", "LID_MAPSTYLERELIEFDESC", "Zeigt gerenderte 3D-Relief-Kacheln aus MapUtils_3D mit getrennten Baum- und Stadtdach-Ebenen, die beim Reinzoomen ausblenden können.")
 MapUtils:AddTrans("deDE", "LID_MAPSTYLERELIEFSHORT", "Gerenderte 3D-Diorama-Karte mit schaltbaren Bäumen & Dächern.")
 MapUtils:AddTrans("deDE", "LID_MAPSTYLETERRAIN", "Nur Gelände")
 MapUtils:AddTrans("deDE", "LID_MAPSTYLETERRAINSHORT", "Detaillierte Minimap-Geländeansicht.")

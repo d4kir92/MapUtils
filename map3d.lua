@@ -37,12 +37,23 @@ local function Smooth(value, startVal, endVal)
 	return t * t * (3 - 2 * t)
 end
 
+local function ReleaseUnused(wanted)
+	for key, tex in pairs(Map3D.active) do
+		if wanted == nil or not wanted[key] then
+			tex:Hide()
+			Map3D.active[key] = nil
+			tinsert(Map3D.pool, tex)
+		end
+	end
+end
+
 function MapUtils:SetMap3DMediaPath(path)
 	if type(path) ~= "string" or path == "" then return end
 	if string.sub(path, -1) ~= "\\" and string.sub(path, -1) ~= "/" then path = path .. "\\" end
 	Map3D.mediaPath = path
 	Map3D.oceanPath = path .. "ocean_tile"
 	Map3D.maelstromPath = path .. "maelstrom"
+	ReleaseUnused(nil)
 	if Map3D.oceanTex ~= nil then Map3D.oceanTex:SetTexture(Map3D.oceanPath, "REPEAT", "REPEAT", "TRILINEAR") end
 	if Map3D.maelstromTex ~= nil then Map3D.maelstromTex:SetTexture(Map3D.maelstromPath, "CLAMP", "CLAMP", "LINEAR") end
 end
@@ -56,7 +67,18 @@ function MapUtils:AddMap3DBlock(dataFlavor, instance, block)
 		Map3D.blocks[instance] = list
 	end
 
-	tinsert(list, block)
+	local replaced = false
+	if block.id ~= nil then
+		for index = 1, #list do
+			if list[index].id == block.id then
+				list[index] = block
+				replaced = true
+				break
+			end
+		end
+	end
+
+	if not replaced then tinsert(list, block) end
 	table.sort(list, function(a, b) return (a.priority or 0) < (b.priority or 0) end)
 	Map3D.hasData = true
 end
@@ -245,16 +267,6 @@ end
 function MapUtils:SyncMap3DLevels(container, baseLevel)
 	if not Map3D.hasData or not EnsureFrame(container) then return end
 	if Map3D.frame:GetFrameLevel() ~= baseLevel then Map3D.frame:SetFrameLevel(baseLevel) end
-end
-
-local function ReleaseUnused(wanted)
-	for key, tex in pairs(Map3D.active) do
-		if wanted == nil or not wanted[key] then
-			tex:Hide()
-			Map3D.active[key] = nil
-			tinsert(Map3D.pool, tex)
-		end
-	end
 end
 
 function MapUtils:HideMap3D()

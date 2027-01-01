@@ -150,12 +150,12 @@ local function GetIndexKey()
 end
 
 local function AddItem(list, cat, name, sub, mapID, x, y, icon, extraHay, priority, displayName, questID, questLevel, questData)
-	if type(name) ~= "string" or name == "" or MapUtils:IsSecret(name) or mapID == nil then return end
+	if MapUtils:IsSecret(name) or type(name) ~= "string" or name == "" or mapID == nil then return end
 	local zoneName = GetZoneName(mapID)
 	local nameLow = string.lower(name)
 	local hay = nameLow
-	if sub ~= nil and sub ~= "" and not MapUtils:IsSecret(sub) then hay = hay .. " " .. string.lower(sub) end
-	if extraHay ~= nil and extraHay ~= "" and not MapUtils:IsSecret(extraHay) then hay = hay .. " " .. string.lower(extraHay) end
+	if sub ~= nil and not MapUtils:IsSecret(sub) and sub ~= "" then hay = hay .. " " .. string.lower(sub) end
+	if extraHay ~= nil and not MapUtils:IsSecret(extraHay) and extraHay ~= "" then hay = hay .. " " .. string.lower(extraHay) end
 	if zoneName ~= "" then hay = hay .. " " .. string.lower(zoneName) end
 	tinsert(list, {
 		cat = cat,
@@ -265,7 +265,7 @@ local function StageTownsAndDistricts(st)
 					local areaName = d.areaID ~= nil and C_Map ~= nil and C_Map.GetAreaInfo ~= nil and C_Map.GetAreaInfo(d.areaID) or nil
 					if MapUtils:IsSecret(areaName) then areaName = nil end
 					local name = (type(areaName) == "string" and areaName ~= "" and areaName) or d.name
-					if type(name) == "string" and name ~= "" and not MapUtils:IsSecret(name) then
+					if not MapUtils:IsSecret(name) and type(name) == "string" and name ~= "" then
 						AddItem(st.items, "place", name, MapUtils:Trans("LID_SEARCH_DISTRICT"), mapID, d.x, d.y, "Interface\\Icons\\INV_Misc_Map_01", d.name, 2)
 					end
 				end
@@ -376,7 +376,7 @@ local function IndexQuestGiver(st, mapID, giver, playerSide, isCompleted, getTit
 				local liveTitle = getTitle ~= nil and getTitle(qid) or nil
 				if MapUtils:IsSecret(liveTitle) or type(liveTitle) ~= "string" or liveTitle == "" then liveTitle = nil end
 				local title = liveTitle or q[3]
-				if type(title) == "string" and title ~= "" and not MapUtils:IsSecret(title) then
+				if not MapUtils:IsSecret(title) and type(title) == "string" and title ~= "" then
 					local lvl = tonumber(q[1])
 					local resolvedLvl = lvl ~= nil and lvl > 0 and lvl or nil
 					local sub = giverName ~= "" and giverName or MapUtils:Trans("LID_SEARCH_QUESTS")

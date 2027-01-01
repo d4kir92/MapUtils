@@ -712,7 +712,9 @@ local function GetStyle(mapID)
 	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPWINDOW") then return "MAP" end
 	if type(MAUTTAB) ~= "table" then return "MIXED" end
 	local zoneStyle = MAUTTAB["MAPSTYLE"] or "MIXED"
+	if MapUtils.IsMap3DStyle ~= nil and MapUtils:IsMap3DStyle(zoneStyle) and (MapUtils.HasMap3DData == nil or not MapUtils:HasMap3DData()) then zoneStyle = "MIXED" end
 	local cityStyle = MAUTTAB["CITYMAPSTYLE"] or zoneStyle
+	if MapUtils.IsMap3DStyle ~= nil and MapUtils:IsMap3DStyle(cityStyle) and (MapUtils.HasMap3DData == nil or not MapUtils:HasMap3DData()) then cityStyle = "MIXED" end
 	if mapID == nil or cityStyle == zoneStyle then return zoneStyle end
 	if CITY_MAPS[mapID] and cityStyle == "MIXED" and MapUtils.IsMap3DStyle ~= nil and MapUtils:IsMap3DStyle(zoneStyle) then return zoneStyle end
 
@@ -3356,12 +3358,13 @@ function MinimapLayer.Update()
 					share = terrain and 1 or style ~= "MAP" and MinimapLayer.GetTerrainShare(tilePixels, zoneStart, zoneEnd) or 0
 				end
 				if w3D > 0.001 then
+					local eff3D = math.min(1, w3D / math.max(0.001, 1 - share))
 					tinsert(map3dEntries, {
 						["instance"] = source.instance,
 						["sourceID"] = source.id,
 						["transform"] = transform,
 						["tilePixels"] = tilePixels,
-						["w3D"] = w3D,
+						["w3D"] = eff3D,
 					})
 				end
 				local cityShare = embeddedStyle == "TERRAIN" and 1 or cityTerrain and MinimapLayer.GetTerrainShare(tilePixels, cityStart, cityEnd) or 0
@@ -3397,7 +3400,8 @@ function MinimapLayer.Update()
 						local x0, x1 = math.max(0, math.floor(32 - maxY / MinimapLayer.tile)), math.min(63, math.floor(32 - minY / MinimapLayer.tile))
 						local y0, y1 = math.max(0, math.floor(32 - maxX / MinimapLayer.tile)), math.min(63, math.floor(32 - minX / MinimapLayer.tile))
 						local count = (x1 - x0 + 1) * (y1 - y0 + 1)
-						local useTerrain = terrain or embeddedStyle == "TERRAIN"
+						local terrainFull = terrain or (is3DStyle and share >= 0.99)
+						local useTerrain = terrainFull or embeddedStyle == "TERRAIN"
 						local maxLimit = useTerrain and MinimapLayer.terrainMaxTiles or mixedMaxTiles
 						if minX <= maxX and minY <= maxY and x1 >= x0 and y1 >= y0 then x0, x1, y0, y1, count = MinimapLayer.PadRange(x0, x1, y0, y1, count, maxLimit) end
 						info.x0, info.x1, info.y0, info.y1, info.count = x0, x1, y0, y1, count
@@ -3405,7 +3409,7 @@ function MinimapLayer.Update()
 						local coarse = useTerrain and rawTilePixels <= MinimapLayer.coarseMaxPixels and MinimapLayer.coarse[source.instance]
 						if coarse then lod = nil end
 						if minX <= maxX and minY <= maxY and x1 >= x0 and y1 >= y0 and (count <= maxLimit or lod or coarse) then
-							if terrain or count <= mixedMaxTiles then alpha = math.max(alpha, MinimapLayer.maxAlpha * math.min(1, share)) end
+							if terrainFull or count <= mixedMaxTiles then alpha = math.max(alpha, MinimapLayer.maxAlpha * math.min(1, share)) end
 							if embeddedStyle == "TERRAIN" or count <= mixedMaxTiles then cityAlpha = math.max(cityAlpha, MinimapLayer.maxAlpha * math.min(1, cityShare)) end
 							info.drawn = coarse and "coarse" or lod and "lod" or "tiles"
 							local cached = MinimapLayer.placeCache[source.id]
