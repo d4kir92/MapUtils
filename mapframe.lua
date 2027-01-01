@@ -616,15 +616,18 @@ end
 function MAP_SIZE.LayoutToggle(gripShown)
 	local toggle = frame.SidePanelToggle
 	if toggle == nil or (InCombatLockdown() and toggle:IsProtected()) then return end
-	local raise = gripShown and frame.QuestLog ~= nil and not frame.QuestLog:IsShown()
-	if raise == (MAP_SIZE.togglePoint ~= nil) then return end
+	local raise = gripShown == true and frame.QuestLog ~= nil
 	if raise then
 		local point, relativeTo, relativePoint, x, y = toggle:GetPoint(1)
-		if point == nil then return end
-		MAP_SIZE.togglePoint = {point, relativeTo, relativePoint, x, y}
-		toggle:ClearAllPoints()
-		toggle:SetPoint(point, relativeTo, relativePoint, x, (y or 0) + GRIP_SIZE - 4)
-	else
+		if point == nil or MapUtils:IsSecret(x) or MapUtils:IsSecret(y) then return end
+		if MAP_SIZE.togglePoint == nil then MAP_SIZE.togglePoint = {point, relativeTo, relativePoint, x, y} end
+		local base = MAP_SIZE.togglePoint
+		local targetY = (base[5] or 0) + GRIP_SIZE - 4
+		if point ~= base[1] or relativeTo ~= base[2] or relativePoint ~= base[3] or math.abs((x or 0) - (base[4] or 0)) > 0.5 or math.abs((y or 0) - targetY) > 0.5 then
+			toggle:ClearAllPoints()
+			toggle:SetPoint(base[1], base[2], base[3], base[4], targetY)
+		end
+	elseif MAP_SIZE.togglePoint ~= nil then
 		toggle:ClearAllPoints()
 		toggle:SetPoint(unpack(MAP_SIZE.togglePoint))
 		MAP_SIZE.togglePoint = nil
