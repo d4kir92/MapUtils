@@ -51,7 +51,7 @@ local LAYER_OFFSET = {
 	["trees"] = 2,
 }
 
-local LAYERS = {"base", "roofs", "trees"}
+local CELL_LAYERS = {"base", "roofs", "trees", "fog"}
 
 local TIME_MODES = {
 	["STATIC"] = true,
@@ -62,36 +62,24 @@ local TIME_MODES = {
 local DAY_NIGHT_KEYS = {
 	{0.0, 0.36, 0.44, 0.68, 0.28, 0.24, 0.32, 0.56},
 	{4.0, 0.38, 0.46, 0.70, 0.26, 0.26, 0.34, 0.58},
-	{5.5, 0.62, 0.54, 0.68, 0.14, 0.48, 0.46, 0.64},
-	{7.0, 1.00, 0.76, 0.62, 0.04, 0.86, 0.70, 0.68},
-	{8.5, 1.00, 0.94, 0.86, 0.00, 0.96, 0.94, 0.92},
-	{10.0, 1.00, 1.00, 1.00, 0.00, 1.00, 1.00, 1.00},
-	{12.0, 1.00, 1.00, 1.00, 0.00, 1.00, 1.00, 1.00},
-	{16.0, 1.00, 1.00, 1.00, 0.00, 1.00, 1.00, 1.00},
-	{17.5, 1.00, 0.88, 0.72, 0.00, 0.94, 0.86, 0.78},
-	{19.0, 0.98, 0.66, 0.52, 0.05, 0.76, 0.56, 0.62},
-	{20.5, 0.56, 0.48, 0.72, 0.18, 0.42, 0.40, 0.66},
+	{5.5, 0.56, 0.50, 0.64, 0.14, 0.44, 0.42, 0.60},
+	{7.0, 0.82, 0.64, 0.52, 0.04, 0.72, 0.58, 0.56},
+	{8.5, 0.82, 0.78, 0.72, 0.00, 0.79, 0.78, 0.76},
+	{10.0, 0.82, 0.82, 0.82, 0.00, 0.82, 0.82, 0.82},
+	{12.0, 0.82, 0.82, 0.82, 0.00, 0.82, 0.82, 0.82},
+	{16.0, 0.82, 0.82, 0.82, 0.00, 0.82, 0.82, 0.82},
+	{17.5, 0.82, 0.73, 0.60, 0.00, 0.78, 0.71, 0.65},
+	{19.0, 0.80, 0.55, 0.44, 0.05, 0.64, 0.48, 0.53},
+	{20.5, 0.52, 0.46, 0.68, 0.18, 0.40, 0.38, 0.62},
 	{22.0, 0.38, 0.46, 0.70, 0.26, 0.26, 0.34, 0.58},
 	{24.0, 0.36, 0.44, 0.68, 0.28, 0.24, 0.32, 0.56},
 }
 
-local FOG_SHROUD_R = 0.32
-local FOG_SHROUD_G = 0.37
-local FOG_SHROUD_B = 0.46
-local FOG_SHROUD_DESAT = 0.85
+local FOG_SHROUD_R = 0.42
+local FOG_SHROUD_G = 0.46
+local FOG_SHROUD_B = 0.54
+local FOG_SHROUD_DESAT = 0.72
 local TWO_PI = math.pi * 2
-
-local BLUR_TAPS = {
-	{0.000, 0.000, 1.000, ":b:1"},
-	{-0.032, 0.000, 0.394, ":b:2"},
-	{0.032, 0.000, 0.283, ":b:3"},
-	{0.000, -0.032, 0.220, ":b:4"},
-	{0.000, 0.032, 0.181, ":b:5"},
-	{-0.058, -0.058, 0.089, ":b:6"},
-	{0.058, -0.058, 0.081, ":b:7"},
-	{-0.058, 0.058, 0.075, ":b:8"},
-	{0.058, 0.058, 0.070, ":b:9"},
-}
 
 local function Smooth(value, startVal, endVal)
 	if endVal <= startVal then return value >= endVal and 1 or 0 end
@@ -145,6 +133,7 @@ local function ReleaseTexture(key, tex)
 		tex.isCropped = nil
 		tex.placedU0, tex.placedU1, tex.placedV0, tex.placedV1 = nil, nil, nil, nil
 	end
+	tex.placedKey = nil
 	Map3D.active[key] = nil
 	tinsert(Map3D.pool, tex)
 end
@@ -163,7 +152,7 @@ end
 
 local function PrepareBlockCells(block)
 	local cells = {}
-	for _, layer in ipairs(LAYERS) do
+	for _, layer in ipairs(CELL_LAYERS) do
 		local tileMap = block[layer]
 		if type(tileMap) == "table" then
 			local grid = block[layer .. "Grid"] or block.grid or 1
@@ -412,7 +401,7 @@ function MapUtils:GetMap3DLighting(hour)
 		end
 	end
 
-	return 1, 1, 1, 0, 1, 1, 1
+	return 0.82, 0.82, 0.82, 0, 0.82, 0.82, 0.82
 end
 
 function MapUtils:IsMap3DWaterAnimated()
@@ -921,10 +910,13 @@ local function PlaceCellTexture(wanted, key, fullPath, drawLayer, subLevel, cont
 		tex.explorationMask = mask
 	end
 
-	if tex.placedRefW ~= refW or tex.placedRefH ~= refH or tex.placedKey ~= key then
-		tex.placedRefW, tex.placedRefH, tex.placedKey = refW, refH, key
+	local px = left * refW
+	local py = -top * refH
+	if tex.placedKey ~= key or tex.placedLeft == nil or math.abs(tex.placedLeft - px) > 0.05 or math.abs(tex.placedTop - py) > 0.05 or math.abs(tex.placedW - w) > 0.05 or math.abs(tex.placedH - h) > 0.05 then
+		tex.placedKey = key
+		tex.placedLeft, tex.placedTop, tex.placedW, tex.placedH = px, py, w, h
 		tex:ClearAllPoints()
-		tex:SetPoint("TOPLEFT", container, "TOPLEFT", left * refW, -top * refH)
+		tex:SetPoint("TOPLEFT", container, "TOPLEFT", px, py)
 		tex:SetSize(w, h)
 	end
 
@@ -969,39 +961,53 @@ local function PlaceExploredPieces(wanted, key, fullPath, subLevel, container, r
 	return allLoaded
 end
 
-local function PlaceBlurredCell(wanted, cell, rect, sourceID, mediaPath, byBlur, container, refW, refH, vMinU, vMaxU, vMinV, vMaxV, pMinU, pMaxU, pMinV, pMaxV, w3D, state, addMask, removeMask)
-	local left, right, top, bottom = rect.left, rect.right, rect.top, rect.bottom
-	local cellW = right - left
-	local cellH = bottom - top
-	local cPadX, cPadY = cellW * 0.06, cellH * 0.06
-	local inStrict = vMinU == nil or (right + cPadX >= vMinU and left - cPadX <= vMaxU and bottom + cPadY >= vMinV and top - cPadY <= vMaxV)
-	local inPad = inStrict or (right + cPadX >= pMinU and left - cPadX <= pMaxU and bottom + cPadY >= pMinV and top - cPadY <= pMaxV)
-	if not inPad then return false end
-	local w = cellW * refW
-	local h = cellH * refH
-	if w <= 0.5 or h <= 0.5 then return false end
-	local fullPath = cell._fullPath
-	if fullPath == nil or cell._mediaPath ~= mediaPath then
-		fullPath = mediaPath .. cell.texName
-		cell._fullPath = fullPath
-		cell._mediaPath = mediaPath
+local function PlaceShroudBlock(wanted, block, transform, toWorld, tileSize, sourceID, mediaPath, container, refW, refH, vMinU, vMaxU, vMinV, vMaxV, pMinU, pMaxU, pMinV, pMaxV, w3D, state, addMask, removeMask)
+	local fogLayer = block._cells and block._cells["fog"] ~= nil and #block._cells["fog"] > 0 and "fog" or "base"
+	local cells = block._cells and block._cells[fogLayer]
+	if cells == nil or #cells == 0 then return false end
+	local blockUV = GetBlockUV(block, transform, toWorld, tileSize)
+	if pMinU ~= nil and (blockUV.right < pMinU or blockUV.left > pMaxU or blockUV.bottom < pMinV or blockUV.top > pMaxV) then return false end
+	local rects = GetLayerUVs(block, blockUV, fogLayer, transform, toWorld, tileSize)
+	local bySource = block._keys[sourceID]
+	if bySource == nil then
+		bySource = {}
+		block._keys[sourceID] = bySource
 	end
-	local tapKeys = byBlur[cell.idx]
-	if tapKeys == nil then
-		local baseKey = tostring(sourceID) .. cell.keySuffix
-		tapKeys = {}
-		for ti = 1, #BLUR_TAPS do
-			tapKeys[ti] = baseKey .. BLUR_TAPS[ti][4]
-		end
-		byBlur[cell.idx] = tapKeys
+	local byFog = bySource["shroud"]
+	if byFog == nil then
+		byFog = {}
+		bySource["shroud"] = byFog
 	end
 	local fogR, fogG, fogB, fogDesat = state.fogR, state.fogG, state.fogB, state.fogDesat
-	for ti = 1, #BLUR_TAPS do
-		local tap = BLUR_TAPS[ti]
-		PlaceCellTexture(wanted, tapKeys[ti], fullPath, "BACKGROUND", -7 + ti, container, refW, refH, left + tap[1] * cellW, top + tap[2] * cellH, w, h, w3D * tap[3], fogR, fogG, fogB, fogDesat, nil, nil, nil, nil, nil, addMask, removeMask, inStrict, state)
+	local drawn = false
+	for i = 1, #cells do
+		local r = rects[i]
+		local left, right, top, bottom = r.left, r.right, r.top, r.bottom
+		local inStrict = vMinU == nil or (right >= vMinU and left <= vMaxU and bottom >= vMinV and top <= vMaxV)
+		local inPad = inStrict or (right >= pMinU and left <= pMaxU and bottom >= pMinV and top <= pMaxV)
+		if inPad then
+			local w = (right - left) * refW
+			local h = (bottom - top) * refH
+			if w > 0.5 and h > 0.5 then
+				local cell = cells[i]
+				local fullPath = cell._fullPath
+				if fullPath == nil or cell._mediaPath ~= mediaPath then
+					fullPath = mediaPath .. cell.texName
+					cell._fullPath = fullPath
+					cell._mediaPath = mediaPath
+				end
+				local key = byFog[cell.idx]
+				if key == nil then
+					key = tostring(sourceID) .. cell.keySuffix .. ":shroud"
+					byFog[cell.idx] = key
+				end
+				PlaceCellTexture(wanted, key, fullPath, "BACKGROUND", -6, container, refW, refH, left, top, w, h, w3D, fogR, fogG, fogB, fogDesat, nil, nil, nil, nil, nil, addMask, removeMask, inStrict, state)
+				drawn = true
+			end
+		end
 	end
 
-	return true
+	return drawn
 end
 
 local function PlaceBlurredShroud(wanted, ctx, entry, bucket, pMinU, pMaxU, pMinV, pMaxV, state)
@@ -1016,32 +1022,9 @@ local function PlaceBlurredShroud(wanted, ctx, entry, bucket, pMinU, pMaxU, pMin
 	local w3D = entry.w3D
 	local drawn = false
 	local blocks = bucket.blocks
-
 	for bi = 1, #blocks do
-		local block = blocks[bi]
-		local cells = block._cells and block._cells["base"]
-		if cells ~= nil and #cells > 0 then
-			local blockUV = GetBlockUV(block, transform, toWorld, tileSize)
-			local padX = (blockUV.right - blockUV.left) * 0.06
-			local padY = (blockUV.bottom - blockUV.top) * 0.06
-			if pMinU == nil or (blockUV.right + padX >= pMinU and blockUV.left - padX <= pMaxU and blockUV.bottom + padY >= pMinV and blockUV.top - padY <= pMaxV) then
-				local rects = GetLayerUVs(block, blockUV, "base", transform, toWorld, tileSize)
-				local bySource = block._keys[sourceID]
-				if bySource == nil then
-					bySource = {}
-					block._keys[sourceID] = bySource
-				end
-				local byBlur = bySource["blur"]
-				if byBlur == nil then
-					byBlur = {}
-					bySource["blur"] = byBlur
-				end
-				for i = 1, #cells do
-					if PlaceBlurredCell(wanted, cells[i], rects[i], sourceID, mediaPath, byBlur, container, refW, refH, vMinU, vMaxU, vMinV, vMaxV, pMinU, pMaxU, pMinV, pMaxV, w3D, state, addMask, removeMask) then
-						drawn = true
-					end
-				end
-			end
+		if PlaceShroudBlock(wanted, blocks[bi], transform, toWorld, tileSize, sourceID, mediaPath, container, refW, refH, vMinU, vMaxU, vMinV, vMaxV, pMinU, pMaxU, pMinV, pMaxV, w3D, state, addMask, removeMask) then
+			drawn = true
 		end
 	end
 
