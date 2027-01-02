@@ -3,6 +3,7 @@ MapUtils.TRANSPORTROUTES = MapUtils.TRANSPORTROUTES or {}
 local routes = MapUtils.TRANSPORTROUTES
 routes[11] = {
 	["vessel"] = "Elune's Blessing",
+	["icon"] = "vessel_ship_elf",
 	["kind"] = "ship",
 	["faction"] = "Alliance",
 	["rtt"] = 238.800,

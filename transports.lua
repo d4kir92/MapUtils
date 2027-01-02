@@ -41,7 +41,27 @@ local Transport = {
 	perMessage = 10,
 	maxPerSender = 60,
 	iconSize = 22,
+	worldVesselScale = 1.45,
+	world3DVesselScale = 1.75,
 	minimapIconSize = 18,
+	sprite3DCols = 8,
+	sprite3DRows = 4,
+	sprite3DTurns = 32,
+	sprite3DLean = math.cos(math.rad(26)),
+	sprite3DSheets = {
+		vessel_ship = "vessel_ship_3d",
+		vessel_ship_elf = "vessel_ship_elf_3d",
+		vessel_zeppelin = "vessel_zeppelin_3d",
+		vessel_airship_alliance = "vessel_airship_alliance_3d",
+		vessel_airship_horde = "vessel_airship_horde_3d"
+	},
+	worldYards = {
+		vessel_ship = 132,
+		vessel_ship_elf = 122,
+		vessel_zeppelin = 98,
+		vessel_airship_alliance = 114,
+		vessel_airship_horde = 114
+	},
 	dockRadius = 150,
 	dockTolerance = 15,
 	interval = 0.05,
@@ -506,6 +526,13 @@ function Transport.AcquirePin(list, index, parent)
 		if MapUtils.RegisterOwnCanvasFrame ~= nil then MapUtils:RegisterOwnCanvasFrame(pin) end
 		pin.texture = pin:CreateTexture(nil, "OVERLAY")
 		pin.texture:SetAllPoints(pin)
+		if pin.texture.SetSnapToPixelGrid ~= nil then pin.texture:SetSnapToPixelGrid(false) end
+		if pin.texture.SetTexelSnappingBias ~= nil then pin.texture:SetTexelSnappingBias(0) end
+		pin.shadow = pin:CreateTexture(nil, "OVERLAY", nil, -1)
+		pin.shadow:SetVertexColor(0, 0, 0, 1)
+		if pin.shadow.SetSnapToPixelGrid ~= nil then pin.shadow:SetSnapToPixelGrid(false) end
+		if pin.shadow.SetTexelSnappingBias ~= nil then pin.shadow:SetTexelSnappingBias(0) end
+		pin.shadow:Hide()
 		pin.outline = {}
 		for i = 1, 8 do
 			local texture = pin:CreateTexture(nil, "OVERLAY", nil, -1)
@@ -525,40 +552,135 @@ function Transport.AcquirePin(list, index, parent)
 	return pin
 end
 
-function Transport.ShowPin(pin, id, route, size, angle, zoning, physicalHeight, keepPoints)
+function Transport.Is3DModeActive()
+	if MapUtils.HasMap3DData == nil or not MapUtils:HasMap3DData() then return false end
+	if MapUtils.GetMap3DAlpha == nil or MapUtils:GetMap3DAlpha() <= 0.1 then return false end
+
+	return true
+end
+
+function Transport.ApplySprite3DHeading(tex, angle)
+	local turns = Transport.sprite3DTurns
+	local cols = Transport.sprite3DCols
+	local rows = Transport.sprite3DRows
+	local lean = Transport.sprite3DLean
+	local t = (angle / (2 * math.pi) * turns) % turns
+	local cell = math.floor(t + 0.5) % turns
+	local delta = ((t - cell + turns / 2) % turns - turns / 2) * (2 * math.pi / turns)
+	local gx = cell % cols
+	local gy = (cell - gx) / cols
+	local cu = (gx + 0.5) / cols
+	local cv = (gy + 0.5) / rows
+	local c = math.cos(delta) * 0.5
+	local s = math.sin(delta) * 0.5
+	local a = s / lean
+	local b = s * lean
+	tex:SetTexCoord(
+		cu + (-c + a) / cols, cv + (-b - c) / rows,
+		cu + (-c - a) / cols, cv + (-b + c) / rows,
+		cu + (c + a) / cols, cv + (b - c) / rows,
+		cu + (c - a) / cols, cv + (b + c) / rows
+	)
+end
+
+function Transport.ShowPin(pin, id, route, size, angle, zoning, physicalHeight, keepPoints, isWorldMap)
 	local routeChanged = pin.routeID ~= id
 	pin.routeID = id
-	local icon = Transport.media .. (route.icon or Transport.icons[route.kind] or Transport.icons.ship)
-	local iconChanged = pin.icon ~= icon
-	if iconChanged then
-		pin.texture:SetTexture(icon)
-		for _, texture in ipairs(pin.outline) do
-			texture:SetTexture(icon)
-		end
-
-		pin.icon = icon
+	local iconKey = route.icon or Transport.icons[route.kind] or Transport.icons.ship
+	local sheet3D = isWorldMap and route.kind ~= "tram" and Transport.Is3DModeActive() and Transport.sprite3DSheets[iconKey] or nil
+	local use3D = sheet3D ~= nil
+	local isRealistic = route.kind ~= "tram"
+	local iconPath
+	if use3D then
+		local basePath = MapUtils.GetMap3DMediaPath ~= nil and MapUtils:GetMap3DMediaPath() or "Interface\\AddOns\\MapUtils_3D\\media\\map3d\\"
+		iconPath = basePath .. "vessels\\" .. sheet3D
+	else
+		iconPath = Transport.media .. iconKey
 	end
 
+	local iconChanged = pin.icon ~= iconPath or pin.is3DSprite ~= use3D
+	if iconChanged then
+		pin.texture:SetTexture(iconPath, "CLAMP", "CLAMP", "TRILINEAR")
+		if use3D then
+			pin.texture:SetRotation(0)
+			pin.shadow:SetTexture(iconPath, "CLAMP", "CLAMP", "TRILINEAR")
+			pin.shadow:SetRotation(0)
+			for _, texture in ipairs(pin.outline) do
+				texture:Hide()
+			end
+		elseif isRealistic then
+			pin.texture:SetTexCoord(0, 1, 0, 1)
+			pin.shadow:SetTexture(iconPath, "CLAMP", "CLAMP", "TRILINEAR")
+			pin.shadow:SetTexCoord(0, 1, 0, 1)
+			for _, texture in ipairs(pin.outline) do
+				texture:Hide()
+			end
+		else
+			pin.texture:SetTexCoord(0, 1, 0, 1)
+			pin.shadow:Hide()
+			for _, texture in ipairs(pin.outline) do
+				texture:SetTexture(iconPath)
+				texture:SetTexCoord(0, 1, 0, 1)
+				texture:Show()
+			end
+		end
+
+		pin.icon = iconPath
+		pin.is3DSprite = use3D
+		pin.isRealistic = isRealistic
+		pin.rotation = nil
+	end
+
+	pin.isFlying = route.kind == "zeppelin"
 	if physicalHeight == nil then physicalHeight = select(2, GetPhysicalScreenSize()) end
 	local effective = pin:GetEffectiveScale()
 	local step = (physicalHeight ~= nil and physicalHeight > 0 and effective > 0) and 768 / physicalHeight / effective or 1
-	if pin.layoutSize ~= size or pin.layoutStep == nil or math.abs(pin.layoutStep - step) > step * 0.01 then
+	if iconChanged or pin.layoutSize ~= size or pin.layoutStep == nil or math.abs(pin.layoutStep - step) > step * 0.01 then
 		pin.layoutSize, pin.layoutStep = size, step
 		pin:SetSize(size, size)
-		for i, texture in ipairs(pin.outline) do
-			local outlineAngle = (i - 1) * math.pi / 4
-			texture:ClearAllPoints()
-			texture:SetPoint("CENTER", pin, "CENTER", math.floor(math.cos(outlineAngle) + 0.5) * step, math.floor(math.sin(outlineAngle) + 0.5) * step)
-			texture:SetSize(size, size)
+		if use3D then
+			local shadowScale = pin.isFlying and 0.84 or 0.96
+			local sx = pin.isFlying and size * 0.19 or size * 0.05
+			local sy = pin.isFlying and -size * 0.30 or -size * 0.07
+			pin.shadow:ClearAllPoints()
+			pin.shadow:SetPoint("CENTER", pin, "CENTER", sx, sy)
+			pin.shadow:SetSize(size * shadowScale, size * shadowScale)
+			pin.shadow:SetAlpha(pin.isFlying and 0.28 or 0.24)
+			pin.shadow:Show()
+		elseif isRealistic then
+			local sx = pin.isFlying and size * 0.14 or size * 0.06
+			local sy = pin.isFlying and -size * 0.18 or -size * 0.07
+			pin.shadow:ClearAllPoints()
+			pin.shadow:SetPoint("CENTER", pin, "CENTER", sx, sy)
+			pin.shadow:SetSize(size * (pin.isFlying and 0.90 or 0.98), size * (pin.isFlying and 0.90 or 0.98))
+			pin.shadow:SetAlpha(pin.isFlying and 0.30 or 0.32)
+			pin.shadow:Show()
+		else
+			pin.shadow:Hide()
+			for i, texture in ipairs(pin.outline) do
+				local outlineAngle = (i - 1) * math.pi / 4
+				texture:ClearAllPoints()
+				texture:SetPoint("CENTER", pin, "CENTER", math.floor(math.cos(outlineAngle) + 0.5) * step, math.floor(math.sin(outlineAngle) + 0.5) * step)
+				texture:SetSize(size, size)
+			end
 		end
 	end
 
 	local rotation = route.kind == "tram" and 0 or angle or 0
 	if iconChanged or pin.rotation == nil or math.abs(pin.rotation - rotation) > 0.002 then
 		pin.rotation = rotation
-		pin.texture:SetRotation(rotation)
-		for _, texture in ipairs(pin.outline) do
-			texture:SetRotation(rotation)
+		if use3D then
+			Transport.ApplySprite3DHeading(pin.texture, rotation)
+			Transport.ApplySprite3DHeading(pin.shadow, rotation)
+		else
+			pin.texture:SetRotation(rotation)
+			if isRealistic then
+				pin.shadow:SetRotation(rotation)
+			else
+				for _, texture in ipairs(pin.outline) do
+					texture:SetRotation(rotation)
+				end
+			end
 		end
 	end
 
@@ -774,10 +896,19 @@ end
 function Transport.ApplyPinRotation(pin, rot)
 	if pin.rotation ~= nil and math.abs(pin.rotation - rot) <= 0.002 then return end
 	pin.rotation = rot
-	pin.texture:SetRotation(rot)
-	local outline = pin.outline
-	for j = 1, #outline do
-		outline[j]:SetRotation(rot)
+	if pin.is3DSprite then
+		Transport.ApplySprite3DHeading(pin.texture, rot)
+		Transport.ApplySprite3DHeading(pin.shadow, rot)
+	else
+		pin.texture:SetRotation(rot)
+		if pin.isRealistic then
+			pin.shadow:SetRotation(rot)
+		else
+			local outline = pin.outline
+			for j = 1, #outline do
+				outline[j]:SetRotation(rot)
+			end
+		end
 	end
 end
 
@@ -790,20 +921,54 @@ function Transport.StepWorld()
 	local pins = Transport.worldPins
 	for i = 1, shown do
 		local pin = pins[i]
-		if pin ~= nil and pin.animMoving and pin:IsShown() then
-			local dt = now - pin.animT0
-			if dt > 0 then
-				if dt > pin.animMaxDt then dt = pin.animMaxDt end
-				local px = pin.animX0 + pin.animVX * dt
-				local py = pin.animY0 + pin.animVY * dt
+		if pin ~= nil and pin:IsShown() then
+			local px, py = pin.lastX, pin.lastY
+			local moving = pin.animMoving == true
+			if moving then
+				local dt = now - pin.animT0
+				if dt > 0 then
+					if dt > pin.animMaxDt then dt = pin.animMaxDt end
+					px = pin.animX0 + pin.animVX * dt
+					py = pin.animY0 + pin.animVY * dt
+					pin.lastX, pin.lastY = px, py
+					if pin.basePoint ~= nil then pin.baseX, pin.baseY = px, py end
+					if pin.animVRot ~= 0 then Transport.ApplyPinRotation(pin, pin.animRot0 + pin.animVRot * dt) end
+				end
+			end
+
+			if px ~= nil and py ~= nil and (moving or pin.is3DSprite) then
+				local bob = 0
+				if pin.is3DSprite and pin.layoutSize ~= nil then
+					local amp = pin.isFlying and 0.018 or 0.004
+					local speed = pin.isFlying and 1.35 or 1.05
+					bob = pin.layoutSize * amp * math.sin(now * speed + (pin.routeID or i))
+				end
+
 				local factor = pin.rescaleFactor or 1
-				pin.lastX, pin.lastY = px, py
-				if pin.basePoint ~= nil then pin.baseX, pin.baseY = px, py end
-				pin:SetPoint("CENTER", canvas, "TOPLEFT", px / factor, py / factor)
-				if pin.animVRot ~= 0 then Transport.ApplyPinRotation(pin, pin.animRot0 + pin.animVRot * dt) end
+				pin:SetPoint("CENTER", canvas, "TOPLEFT", px / factor, (py + bob) / factor)
 			end
 		end
 	end
+end
+
+function Transport.GetWorldPinSize(route, baseSize, projections, instance, w, h, use3D)
+	if route.kind == "tram" then return baseSize end
+	local size = baseSize * (use3D and Transport.world3DVesselScale or Transport.worldVesselScale)
+	if not use3D then return size end
+	local iconKey = route.icon or Transport.icons[route.kind] or Transport.icons.ship
+	local yards = Transport.worldYards[iconKey]
+	if yards ~= nil and projections ~= nil then
+		for _, p in ipairs(projections) do
+			if p.rect.continentID == instance and p.rect[2].y ~= nil and p.rect[2].y ~= 0 then
+				local pxPerYard = math.abs(w * p.sx / p.rect[2].y)
+				local realSize = yards * pxPerYard
+				if realSize > size then size = realSize end
+				break
+			end
+		end
+	end
+
+	return size
 end
 
 function Transport.UpdateWorld()
@@ -816,7 +981,8 @@ function Transport.UpdateWorld()
 	if projections ~= nil then
 		local w, h = canvas:GetWidth(), canvas:GetHeight()
 		if w ~= nil and h ~= nil and w > 0 and h > 0 then
-			local size = Transport.iconSize / scale * MapUtils:GetPinSizeFactor("VESSELWORLDMAPPINS")
+			local baseSize = Transport.iconSize / scale * MapUtils:GetPinSizeFactor("VESSELWORLDMAPPINS")
+			local use3D = Transport.Is3DModeActive()
 			local viewX, viewY, halfU, halfV = Transport.GetViewport(canvas, w, h)
 			local routes = Transport.GetRoutes()
 			local store = Transport.GetStore()
@@ -832,9 +998,10 @@ function Transport.UpdateWorld()
 					shown = shown + 1
 					local pin = Transport.AcquirePin(Transport.worldPins, shown, canvas)
 					local px, py = w * mx, -h * my
+					local size = Transport.GetWorldPinSize(route, baseSize, projections, instance, w, h, use3D)
 					local needsScale = not pin:IsShown() or pin.canvasScale ~= scale or pin.canvasMapID ~= mapID or pin.rescaleFactor ~= 1
 					if needsScale and MapUtils.SetCanvasPinScale ~= nil then MapUtils:SetCanvasPinScale(pin, scale) end
-					Transport.ShowPin(pin, id, route, size, angle, zoning, physicalHeight, true)
+					Transport.ShowPin(pin, id, route, size, angle, zoning, physicalHeight, true, true)
 					if pin:GetFrameLevel() ~= level then pin:SetFrameLevel(level) end
 					if needsScale then pin:ClearAllPoints() end
 					pin.lastX, pin.lastY = px, py

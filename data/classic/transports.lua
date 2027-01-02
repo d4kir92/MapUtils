@@ -1369,6 +1369,7 @@ routes[6] = {
 }
 routes[7] = {
 	["vessel"] = "The Moonspray",
+	["icon"] = "vessel_ship_elf",
 	["kind"] = "ship",
 	["faction"] = "Alliance",
 	["rtt"] = 316.254198816156,
@@ -1585,6 +1586,7 @@ routes[7] = {
 }
 routes[8] = {
 	["vessel"] = "Feathermoon Ferry",
+	["icon"] = "vessel_ship_elf",
 	["kind"] = "ship",
 	["faction"] = "Alliance",
 	["rtt"] = 317.0452004189944,
