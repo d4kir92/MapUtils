@@ -720,13 +720,23 @@ if WorldMapFrame ~= nil then
 	local UNIT_EVENTS = {"UNIT_FLAGS", "UNIT_AURA", "UNIT_NAME_UPDATE", "UNIT_CONNECTION"}
 
 	local updater = CreateFrame("Frame", nil, WorldMapFrame)
-	updater:SetScript("OnUpdate", MapUtils.Profile("partymembers OnUpdate", function(_, elapsed)
+	local onPartyUpdate = MapUtils.Profile("partymembers OnUpdate", function(_, elapsed)
 		Party.elapsed = Party.elapsed + elapsed
 		if not Party.dirty and Party.elapsed < UPDATE_INTERVAL then return end
 		Party.elapsed = 0
 		Party.dirty = false
 		Party.UpdatePins()
-	end))
+	end)
+
+	local function HasPartyMembers()
+		if GetNumSubgroupMembers ~= nil then return GetNumSubgroupMembers() > 0 end
+		if GetNumPartyMembers ~= nil then return GetNumPartyMembers() > 0 end
+		return IsInGroup ~= nil and IsInGroup() and (IsInRaid == nil or not IsInRaid())
+	end
+
+	local function SyncUpdater()
+		updater:SetScript("OnUpdate", (WorldMapFrame:IsShown() and HasPartyMembers()) and onPartyUpdate or nil)
+	end
 
 	local rosterEvents = CreateFrame("Frame")
 	local unitEvents1 = CreateFrame("Frame")
@@ -735,7 +745,14 @@ if WorldMapFrame ~= nil then
 
 	local onPartyEvent = MapUtils.ProfileEvent("partymembers OnEvent", function(_, event, unit)
 		if not WorldMapFrame:IsShown() then return end
-		if event ~= "GROUP_ROSTER_UPDATE" and event ~= "PARTY_MEMBERS_CHANGED" and (IsSecret(unit) or not PARTY_UNITS[unit]) then return end
+		if event == "GROUP_ROSTER_UPDATE" or event == "PARTY_MEMBERS_CHANGED" then
+			SyncUpdater()
+			Party.dirty = true
+			if not HasPartyMembers() then Party.UpdatePins() end
+			return
+		end
+
+		if IsSecret(unit) or not PARTY_UNITS[unit] then return end
 		Party.dirty = true
 	end)
 
@@ -772,14 +789,19 @@ if WorldMapFrame ~= nil then
 		SetMapEvents(true)
 		Party.dirty = false
 		Party.elapsed = 0
+		SyncUpdater()
 		Party.UpdatePins()
 	end)
 	WorldMapFrame:HookScript("OnHide", function()
 		SetMapEvents(false)
 		Party.dirty = false
+		SyncUpdater()
 		Party.HidePins()
 	end)
-	if WorldMapFrame:IsShown() then SetMapEvents(true) end
+	if WorldMapFrame:IsShown() then
+		SetMapEvents(true)
+		SyncUpdater()
+	end
 
 	if BattlefieldMapFrame == nil then
 		local addonEvents = CreateFrame("Frame")

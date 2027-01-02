@@ -819,6 +819,7 @@ frame:SetScript(
 	"OnEvent",
 	MapUtils.ProfileEvent("questnameplates OnEvent", function(_, event, unit)
 		if event == "PLAYER_LOGIN" then
+			frame:UnregisterEvent("ADDON_LOADED")
 			RefreshAddonOwners()
 			if QN.SyncEvents() then QN.ScheduleUpdate() end
 		elseif event == "ADDON_LOADED" then

@@ -144,28 +144,6 @@ local function GetLayerUVs(block, blockUV, layer, transform, toWorld, tileSize)
 	return rects
 end
 
-local function GetCellKey(block, sourceID, layer, cellIdx, suffix)
-	local bySource = block._keys[sourceID]
-	if bySource == nil then
-		bySource = {}
-		block._keys[sourceID] = bySource
-	end
-
-	local byLayer = bySource[layer]
-	if byLayer == nil then
-		byLayer = {}
-		bySource[layer] = byLayer
-	end
-
-	local key = byLayer[cellIdx]
-	if key == nil then
-		key = tostring(sourceID) .. suffix
-		byLayer[cellIdx] = key
-	end
-
-	return key
-end
-
 local function RebuildTiers(instance)
 	local list = Map3D.blocks[instance]
 	local tiers = {}
@@ -575,39 +553,57 @@ local function PlaceBlockLayer(layer, wanted, ctx, entry, block, blockUV, blockA
 	local vMinU, vMaxU, vMinV, vMaxV = ctx.minU, ctx.maxU, ctx.minV, ctx.maxV
 	local padU = vMinU ~= nil and (vMaxU - vMinU) * 0.12 or 0
 	local padV = vMinV ~= nil and (vMaxV - vMinV) * 0.12 or 0
+	local pMinU = vMinU ~= nil and (vMinU - padU) or nil
+	local pMaxU = vMaxU ~= nil and (vMaxU + padU) or nil
+	local pMinV = vMinV ~= nil and (vMinV - padV) or nil
+	local pMaxV = vMaxV ~= nil and (vMaxV + padV) or nil
 	local allLoaded = true
 	local sourceID = entry.sourceID
+	local mediaPath = Map3D.mediaPath
+	local active = Map3D.active
+	local bySource = block._keys[sourceID]
+	if bySource == nil then
+		bySource = {}
+		block._keys[sourceID] = bySource
+	end
+	local byLayer = bySource[layer]
+	if byLayer == nil then
+		byLayer = {}
+		bySource[layer] = byLayer
+	end
 
 	for i = 1, #cells do
 		local r = rects[i]
 		local left, right, top, bottom = r.left, r.right, r.top, r.bottom
 		local inStrict = vMinU == nil or (right >= vMinU and left <= vMaxU and bottom >= vMinV and top <= vMaxV)
-		local inPad = inStrict or (right >= vMinU - padU and left <= vMaxU + padU and bottom >= vMinV - padV and top <= vMaxV + padV)
+		local inPad = inStrict or (right >= pMinU and left <= pMaxU and bottom >= pMinV and top <= pMaxV)
 		if inPad then
 			local w = (right - left) * refW
 			local h = (bottom - top) * refH
 			if w > 0.5 and h > 0.5 then
 				local cell = cells[i]
-				local key = GetCellKey(block, sourceID, layer, cell.idx, cell.keySuffix)
-				local tex = Map3D.active[key]
-				if tex == nil then
-					if not inStrict then
-						if state.prefetchLeft <= 0 then
-							state.needTick = true
-						else
-							state.prefetchLeft = state.prefetchLeft - 1
-							tex = AcquireTexture()
-							Map3D.active[key] = tex
-						end
-					else
-						tex = AcquireTexture()
-						Map3D.active[key] = tex
-					end
+				local key = byLayer[cell.idx]
+				if key == nil then
+					key = tostring(sourceID) .. cell.keySuffix
+					byLayer[cell.idx] = key
+				end
+				local tex = active[key]
+				if tex == nil and not inStrict and state.prefetchLeft <= 0 then
+					state.needTick = true
+				elseif tex == nil then
+					if not inStrict then state.prefetchLeft = state.prefetchLeft - 1 end
+					tex = AcquireTexture()
+					active[key] = tex
 				end
 
 				if tex ~= nil then
 					wanted[key] = true
-					local fullPath = Map3D.mediaPath .. cell.texName
+					local fullPath = cell._fullPath
+					if fullPath == nil or cell._mediaPath ~= mediaPath then
+						fullPath = mediaPath .. cell.texName
+						cell._fullPath = fullPath
+						cell._mediaPath = mediaPath
+					end
 					if tex.placedPath ~= fullPath then
 						tex.placedPath = fullPath
 						tex:SetTexture(fullPath, "CLAMP", "CLAMP", "TRILINEAR")

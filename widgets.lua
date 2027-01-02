@@ -2021,10 +2021,21 @@ local PARTY_ROSTER_EVENTS = {"GROUP_ROSTER_UPDATE", "PARTY_MEMBERS_CHANGED"}
 local PARTY_UNIT_EVENTS = {"UNIT_NAME_UPDATE", "UNIT_FLAGS", "UNIT_AURA", "UNIT_CONNECTION"}
 local PARTY_UNIT_PAIRS = {{"player", "party1"}, {"party2", "party3"}, {"party4"}}
 
+function Party.SyncUpdater()
+	local events = Party.eventsFrame
+	if events == nil then return end
+	local active = map:IsShown() and (Widgets.IsEditing() or #Party.GetMembers() > 0)
+	events:SetScript("OnUpdate", active and Party.profiledOnUpdate or nil)
+end
+
 function Party.SetEvents(active)
 	local events = Party.eventsFrame
 	if events == nil then return end
-	if active == Party.eventsActive then return end
+	if active == Party.eventsActive then
+		Party.SyncUpdater()
+
+		return
+	end
 	Party.eventsActive = active
 	local unitFrames = Party.unitEventFrames
 	if active then
@@ -2062,6 +2073,8 @@ function Party.SetEvents(active)
 
 		Party.dirty = false
 	end
+
+	Party.SyncUpdater()
 end
 
 function Party.Create()
@@ -2078,8 +2091,14 @@ function Party.Create()
 			orientation = true,
 			scale = true
 		},
-		OnLayout = function() Party.Update(true) end,
-		OnEditMode = function() Party.Update(true) end,
+		OnLayout = function()
+			Party.SyncUpdater()
+			Party.Update(true)
+		end,
+		OnEditMode = function()
+			Party.SyncUpdater()
+			Party.Update(true)
+		end,
 	}
 
 	MapUtils:RegisterMapEditElement(Party.element)
@@ -2089,7 +2108,14 @@ function Party.Create()
 	Party.dirty = false
 	local onPartyEvent = MapUtils.ProfileEvent("widgets party OnEvent", function(_, event, unit)
 		if not map:IsShown() then return end
-		if event ~= "GROUP_ROSTER_UPDATE" and event ~= "PARTY_MEMBERS_CHANGED" and (MapUtils:IsSecret(unit) or not PARTY_UNITS[unit]) then return end
+		if event == "GROUP_ROSTER_UPDATE" or event == "PARTY_MEMBERS_CHANGED" then
+			Party.SyncUpdater()
+			Party.dirty = true
+			if #Party.GetMembers() == 0 then Party.Update(true) end
+			return
+		end
+
+		if MapUtils:IsSecret(unit) or not PARTY_UNITS[unit] then return end
 		Party.dirty = true
 	end)
 	events:SetScript("OnEvent", onPartyEvent)
@@ -2101,14 +2127,14 @@ function Party.Create()
 	end
 
 	local elapsed = 0
-	events:SetScript("OnUpdate", MapUtils.Profile("widgets party OnUpdate", function(_, delta)
+	Party.profiledOnUpdate = MapUtils.Profile("widgets party OnUpdate", function(_, delta)
 		if not map:IsShown() then return end
 		elapsed = elapsed + delta
 		if not Party.dirty and elapsed < Party.interval then return end
 		elapsed = 0
 		Party.dirty = false
 		Party.Update()
-	end))
+	end)
 	if map:IsShown() then Party.SetEvents(true) end
 end
 

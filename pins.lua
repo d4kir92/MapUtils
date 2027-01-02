@@ -267,7 +267,7 @@ local PinCache = {
 	["halfCoords"] = {},
 	["druidFlights"] = {[62] = true, [63] = true},
 	["hiddenFlights"] = {[84] = true, [85] = true, [86] = true, [87] = true},
-	["zoomLayoutInterval"] = 0.25
+	["zoomLayoutInterval"] = 0.75
 }
 
 local piers = {}
@@ -2281,58 +2281,81 @@ function PinCache.ApplyBookBorder(pin, entry)
 			pin.bookMaskActive = true
 		end
 
-		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		if not pin.bookTexCropped then
+			icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+			pin.bookTexCropped = true
+		end
 	else
 		if pin.bookMask ~= nil and pin.bookMaskActive and icon.RemoveMaskTexture ~= nil then
 			icon:RemoveMaskTexture(pin.bookMask)
 			pin.bookMaskActive = false
 		end
 
-		if pin.bookBorder ~= nil then pin.bookBorder:Hide() end
+		pin.bookTexCropped = nil
+		if pin.bookBorder ~= nil and pin.bookBorder:IsShown() then pin.bookBorder:Hide() end
 
 		return
 	end
 
 	local color = entry.kind == "librarybook" and PinCache.bookBorderColors[entry.state] or entry.ringColor
 	if color == nil then
-		if pin.bookBorder ~= nil then pin.bookBorder:Hide() end
+		if pin.bookBorder ~= nil and pin.bookBorder:IsShown() then pin.bookBorder:Hide() end
 
 		return
 	end
 
 	local t = (pin.pixel or 1) * 1.5
-	if pin.bookBorder == nil then
-		pin.bookBorder = pin:CreateTexture(nil, "OVERLAY", nil, 1)
-		pin.bookBorder:SetTexture(PinCache.bookRingPath)
+	local border = pin.bookBorder
+	if border == nil then
+		border = pin:CreateTexture(nil, "OVERLAY", nil, 1)
+		border:SetTexture(PinCache.bookRingPath)
+		pin.bookBorder = border
+		pin.bookBorderT = nil
+		pin.bookBorderColor = nil
 	end
 
-	pin.bookBorder:ClearAllPoints()
-	pin.bookBorder:SetPoint("TOPLEFT", icon, "TOPLEFT", -t, t)
-	pin.bookBorder:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", t, -t)
-	pin.bookBorder:SetVertexColor(color[1], color[2], color[3], 1)
-	pin.bookBorder:Show()
+	if pin.bookBorderT == nil or math.abs(pin.bookBorderT - t) > 0.005 then
+		pin.bookBorderT = t
+		border:ClearAllPoints()
+		border:SetPoint("TOPLEFT", icon, "TOPLEFT", -t, t)
+		border:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", t, -t)
+	end
+
+	if pin.bookBorderColor ~= color then
+		pin.bookBorderColor = color
+		border:SetVertexColor(color[1], color[2], color[3], 1)
+	end
+
+	if not border:IsShown() then border:Show() end
 end
 
 local function ApplyEntryTint(pin, entry)
 	pin.texture:SetAlpha(1)
 	PinCache.ApplyBookBorder(pin, entry)
-	pin.texture:SetDesaturated(IsDesaturatedEntry(entry))
+	local desat = IsDesaturatedEntry(entry)
+	pin.texture:SetDesaturated(desat)
+	local r, g, b = 1, 1, 1
 	if entry.kind == "flight" and entry.undiscovered then
-		pin.texture:SetVertexColor(0.55, 0.55, 0.55)
+		r, g, b = 0.55, 0.55, 0.55
 	elseif entry.kind == "darkmoonfaire" and entry.state == "inactive" then
-		pin.texture:SetVertexColor(0.75, 0.75, 0.75)
+		r, g, b = 0.75, 0.75, 0.75
 	elseif (entry.kind == "town" or entry.kind == "capital") and entry.factionColor ~= nil then
-		pin.texture:SetVertexColor(entry.factionColor[1], entry.factionColor[2], entry.factionColor[3])
+		r, g, b = entry.factionColor[1], entry.factionColor[2], entry.factionColor[3]
 	elseif entry.kind == "flight" and entry.discoveryKnown and (entry.faction == "Neutral" or type(entry.icon) == "string" and entry.icon:lower():find("neutral", 1, true)) then
-		pin.texture:SetVertexColor(1, 0.82, 0)
-	else
-		pin.texture:SetVertexColor(1, 1, 1)
+		r, g, b = 1, 0.82, 0
 	end
 
-	for _, half in ipairs({pin.textureLeft, pin.textureRight}) do
-		half:SetDesaturated(pin.texture:IsDesaturated())
-		half:SetVertexColor(pin.texture:GetVertexColor())
-		half:SetAlpha(pin.texture:GetAlpha())
+	pin.texture:SetVertexColor(r, g, b)
+	local left, right = pin.textureLeft, pin.textureRight
+	if left ~= nil then
+		left:SetDesaturated(desat)
+		left:SetVertexColor(r, g, b)
+		left:SetAlpha(1)
+	end
+	if right ~= nil then
+		right:SetDesaturated(desat)
+		right:SetVertexColor(r, g, b)
+		right:SetAlpha(1)
 	end
 end
 
@@ -3996,6 +4019,11 @@ function PinCache.ApplyWorldLayout(pin, child, scale)
 	pin.layoutDirty = nil
 	pin:SetSize(pin.layoutSize, pin.layoutSize)
 	if MapUtils.SetCanvasPinScale ~= nil then MapUtils:SetCanvasPinScale(pin, scale) end
+	if pin.bookBorderDirty and pin.entry ~= nil then
+		pin.bookBorderDirty = nil
+		PinCache.ApplyBookBorder(pin, pin.entry)
+		pin:SetAlpha(MapUtils:GetDebugPinAlpha(pin.entry) * PinCache.GetEntryPinAlpha(pin.entry))
+	end
 	pin:SetPoint("CENTER", child, "TOPLEFT", pin.worldX, -pin.worldY)
 end
 
@@ -4078,7 +4106,9 @@ local function UpdateWorldPins()
 	local sameSize = PinCache.SameSize(w, h)
 	local sameView = sameState and sameSize and zoneShown == PinCache.worldZoneShown
 	local now = GetTime()
-	if sameView and (scale == worldScale or MapUtils.IsSmoothZooming ~= nil and MapUtils:IsSmoothZooming() and now - (PinCache.worldLayoutTime or 0) < PinCache.zoomLayoutInterval) then
+	local scaleRatio = worldScale ~= nil and worldScale > 0 and (scale / worldScale) or 1
+	local deferZoom = MapUtils.IsSmoothZooming ~= nil and MapUtils:IsSmoothZooming() and scaleRatio > 0.55 and scaleRatio < 1.8 and now - (PinCache.worldLayoutTime or 0) < PinCache.zoomLayoutInterval
+	if sameView and (scale == worldScale or deferZoom) then
 		PinCache.CullWorldPins(child, w, h, baseLevel, false)
 		if PinCache.npcPatrolShowPaths and PinCache.npcPatrolLayer ~= nil and not PinCache.npcPatrolLayer.frame:IsShown() and #PinCache.npcPatrolPathPins > 0 then
 			PinCache.RefreshNpcPatrolLayer()
@@ -4232,8 +4262,13 @@ local function UpdateWorldPins()
 			ApplyEntryTint(pin, entry)
 			pin:SetAlpha(MapUtils:GetDebugPinAlpha(entry) * PinCache.GetEntryPinAlpha(entry))
 		elseif entry.kind == "librarybook" or entry.kind == "profession" or entry.kind == "darkmoonfaire" or entry.ringed == true then
-			PinCache.ApplyBookBorder(pin, entry)
-			pin:SetAlpha(MapUtils:GetDebugPinAlpha(entry) * PinCache.GetEntryPinAlpha(entry))
+			if pin:IsShown() then
+				pin.bookBorderDirty = nil
+				PinCache.ApplyBookBorder(pin, entry)
+				pin:SetAlpha(MapUtils:GetDebugPinAlpha(entry) * PinCache.GetEntryPinAlpha(entry))
+			else
+				pin.bookBorderDirty = true
+			end
 		end
 		local factor = sizeFactors[entry.kind or ""] or MapUtils:GetPinKindSizeFactor(entry.kind)
 		local pinSize
@@ -4349,7 +4384,7 @@ function PinCache.PollWorldPins()
 	view.scrollX, view.scrollY, view.width, view.height = x, y, width, height
 	local w, h = child:GetSize()
 	if worldMapID ~= WorldMapFrame:GetMapID() or worldScale ~= child:GetScale() or not PinCache.SameSize(w, h) or PinCache.ZoneShown() ~= PinCache.worldZoneShown or view.nextPoll == nil or now >= view.nextPoll then
-		view.nextPoll = now + 0.5
+		view.nextPoll = now + 2.0
 		PinCache.updateWorldPins()
 	elseif moved and view.level ~= nil then
 		PinCache.CullWorldPins(child, w, h, view.level, false)
@@ -4442,7 +4477,12 @@ function MapUtils:WakeMinimapPins()
 	local state = MapUtils.MinimapState
 	state.time = 0
 	state.styleTime = 0
-	if state.updater ~= nil then state.updater:Show() end
+	state.idle = false
+	if state.updater ~= nil then
+		state.updater.interval = CONST.UPDATE_INTERVAL
+		state.updater.elapsed = CONST.UPDATE_INTERVAL
+		state.updater:Show()
+	end
 end
 
 local function UpdateMinimapPins()
@@ -4465,7 +4505,14 @@ local function UpdateMinimapPins()
 		return
 	end
 
-	if state.mapID == mapID and state.x == wx and state.y == wy and state.facing == facing and state.zoom == zoom and now - state.time < 1 then return end
+	local unchanged = state.mapID == mapID and state.x == wx and state.y == wy and state.facing == facing and state.zoom == zoom
+	if unchanged then
+		if now - (state.lastMove or 0) >= 0.4 and state.updater ~= nil then state.updater.interval = 0.5 end
+		if now - state.time < 5 then return end
+	else
+		state.lastMove = now
+		if state.updater ~= nil then state.updater.interval = CONST.UPDATE_INTERVAL end
+	end
 	state.mapID, state.x, state.y, state.facing, state.zoom, state.time = mapID, wx, wy, facing, zoom, now
 
 	local list = GetMinimapList(mapID, PiersEnabled(false), DungeonsEnabled(false), FlightsEnabled(false), MeetingStonesEnabled(false))
@@ -4489,7 +4536,7 @@ local function UpdateMinimapPins()
 	if MapUtils:GetCVar("rotateMinimap") ~= "1" then facing = 0 end
 	local cosF = math.cos(facing)
 	local sinF = math.sin(facing)
-	local restyle = state.styledList ~= list or state.styledWidth ~= width or now - (state.styleTime or 0) >= 1
+	local restyle = state.styledList ~= list or state.styledWidth ~= width or now - (state.styleTime or 0) >= 5
 	if restyle then state.styledList, state.styledWidth, state.styleTime = list, width, now end
 	for i, entry in ipairs(list) do
 		local pin = minimapPins[i]
@@ -4535,11 +4582,12 @@ end
 local function CreateUpdater(parent, callback)
 	local updater = CreateFrame("FRAME", nil, parent)
 	updater.elapsed = 0
+	updater.interval = CONST.UPDATE_INTERVAL
 	updater:SetScript(
 		"OnUpdate",
 		function(self, elapsed)
 			self.elapsed = self.elapsed + elapsed
-			if self.elapsed < CONST.UPDATE_INTERVAL then return end
+			if self.elapsed < (self.interval or CONST.UPDATE_INTERVAL) then return end
 			self.elapsed = 0
 			callback()
 		end
@@ -4566,6 +4614,10 @@ if worldCanvas ~= nil and CreateFramePool ~= nil then
 			pin.pushed = false
 			pin.hitExtend = nil
 			pin.icon = nil
+			pin.bookTexCropped = nil
+			pin.bookBorderT = nil
+			pin.bookBorderColor = nil
+			pin.bookBorderDirty = nil
 			pin.patrolPaths = nil
 			pin.patrolPoly = nil
 			pin.patrolHovered = nil
@@ -4590,11 +4642,24 @@ if Minimap ~= nil then
 	minimapUpdater = CreateUpdater(Minimap, MapUtils.Profile("pins UpdateMinimapPins", UpdateMinimapPins))
 	MapUtils.MinimapState.updater = minimapUpdater
 	MapUtils.MinimapState.zoneWatcher = CreateFrame("FRAME")
-	for _, event in ipairs({"PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA"}) do
+	for _, event in ipairs({"PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "PLAYER_STARTED_MOVING", "PLAYER_STARTED_TURNING", "MINIMAP_UPDATE_ZOOM"}) do
 		pcall(MapUtils.MinimapState.zoneWatcher.RegisterEvent, MapUtils.MinimapState.zoneWatcher, event)
 	end
 
-	MapUtils.MinimapState.zoneWatcher:SetScript("OnEvent", MapUtils.Profile("pins zone events", function() MapUtils:WakeMinimapPins() end))
+	MapUtils.MinimapState.zoneWatcher:SetScript("OnEvent", MapUtils.Profile("pins zone events", function(_, event)
+		if event == "PLAYER_STARTED_MOVING" or event == "PLAYER_STARTED_TURNING" or event == "MINIMAP_UPDATE_ZOOM" then
+			local state = MapUtils.MinimapState
+			state.lastMove = GetTime()
+			if state.updater ~= nil then
+				state.updater.interval = CONST.UPDATE_INTERVAL
+				state.updater.elapsed = CONST.UPDATE_INTERVAL
+			end
+
+			return
+		end
+
+		MapUtils:WakeMinimapPins()
+	end))
 end
 
 local function UpdatePinStyles()

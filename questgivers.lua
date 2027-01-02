@@ -79,7 +79,6 @@ local dirty = true
 local layoutKey = nil
 local lastMapID = nil
 local lastCollect = 0
-local elapsedTime = 0
 function QG.IsAddOnLoaded(name)
 	if C_AddOns and C_AddOns.IsAddOnLoaded then return C_AddOns.IsAddOnLoaded(name) == true end
 	if IsAddOnLoaded then return IsAddOnLoaded(name) == true end
@@ -2275,9 +2274,9 @@ function MapUtils:RefreshQuestGivers()
 	QG.minimapCacheKey = nil
 	QG.minimapSourceKey = nil
 	lastCollect = 0
-	elapsedTime = 0.25
 	if MapUtils.ClearQuestTagCache ~= nil then MapUtils:ClearQuestTagCache() end
 	QG.HidePins()
+	if QG.ScheduleUpdate ~= nil then QG.ScheduleUpdate(0.05) end
 end
 
 QG.liveMetadataSeen = {}
@@ -2329,7 +2328,31 @@ function MapUtils:OnQuestMetadataLoaded(questID)
 	return true
 end
 
+local profiledQGUpdate = MapUtils.Profile("questgivers Update", function()
+	QG.updatePending = nil
+	if WorldMapFrame == nil or not WorldMapFrame:IsShown() then return end
+	QG.Update()
+end)
+
+function QG.ScheduleUpdate(delay)
+	if WorldMapFrame == nil or not WorldMapFrame:IsShown() then return end
+	if C_Timer == nil or C_Timer.After == nil then
+		QG.Update()
+
+		return
+	end
+
+	if QG.updatePending then return end
+	QG.updatePending = true
+	C_Timer.After(delay or 0.05, profiledQGUpdate)
+end
+
+function MapUtils:ScheduleQuestGiversRelayout()
+	if WorldMapFrame ~= nil and WorldMapFrame:IsShown() then QG.ScheduleUpdate(0.2) end
+end
+
 updater:RegisterEvent("QUEST_LOG_UPDATE")
+updater:RegisterEvent("QUEST_POI_UPDATE")
 updater:RegisterEvent("QUEST_TURNED_IN")
 updater:RegisterEvent("PLAYER_LEVEL_UP")
 updater:RegisterEvent("MINIMAP_UPDATE_TRACKING")
@@ -2350,6 +2373,12 @@ updater:SetScript(
 			return
 		end
 
+		if event == "QUEST_POI_UPDATE" then
+			QG.ScheduleUpdate(0.05)
+
+			return
+		end
+
 		if event == "QUEST_LOG_UPDATE" then
 			dirty = true
 			QG.logDirty = true
@@ -2357,6 +2386,7 @@ updater:SetScript(
 			QG.minimapSourceKey = nil
 			if MapUtils.ClearQuestTagCache ~= nil then MapUtils:ClearQuestTagCache() end
 			QG.ScheduleWarm()
+			QG.ScheduleUpdate(0.05)
 
 			return
 		end
@@ -2377,6 +2407,7 @@ updater:SetScript(
 			end
 			if event == "SKILL_LINES_CHANGED" or event == "LEARNED_SPELL_IN_SKILL_LINE" or event == "LEARNED_SPELL_IN_TAB" or event == "PLAYER_LEVEL_UP" then QG.skillsDirty = true end
 			QG.ScheduleWarm()
+			QG.ScheduleUpdate(0.05)
 			if event == "UPDATE_FACTION" then
 				local hoveredPin = QG.hovered
 				if hoveredPin and hoveredPin:IsShown() and GameTooltip:IsOwned(hoveredPin) then QG.OnEnter(hoveredPin) end
@@ -2396,22 +2427,13 @@ updater:SetScript(
 		end
 	end
 )
-updater:SetScript(
-	"OnUpdate",
-	MapUtils.Profile("questgivers OnUpdate", function(_, elapsed)
-		elapsedTime = elapsedTime + elapsed
-		if elapsedTime < 0.25 then return end
-		elapsedTime = 0
-		QG.Update()
-	end)
-)
 
 WorldMapFrame:HookScript(
 	"OnShow",
 	function()
 		dirty = true
 		QG.stylesDirty = true
-		elapsedTime = 0.25
+		QG.ScheduleUpdate(0)
 	end
 )
 

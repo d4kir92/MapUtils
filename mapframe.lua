@@ -1592,11 +1592,15 @@ local SmoothZoom = {
 MapUtils.smoothZoomTaintFree = SmoothZoom.taintFree
 
 function MapUtils:IsOneMap()
-	if type(MAUTTAB) ~= "table" then return false end
-	if MAUTTAB["ONEMAP"] == nil then MAUTTAB["ONEMAP"] = true end
-	if MapUtils.IsModuleEnabled ~= nil and not MapUtils:IsModuleEnabled("MAPWINDOW") then return false end
+	local db = MAUTTAB
+	if type(db) ~= "table" then return false end
+	local v = db["ONEMAP"]
+	if v == nil then
+		db["ONEMAP"] = true
+		v = true
+	end
 
-	return MAUTTAB["ONEMAP"] == true
+	return v == true and db["MOD_MAPWINDOW"] ~= false
 end
 
 function SmoothZoom.IsTaintFree()
@@ -2988,15 +2992,18 @@ end
 
 function SmoothZoom.ApplyCTransform(container, scale, x, y, childW, childH, viewW, viewH)
 	local prevScale = container.Child:GetScale()
-	local scaleChanged = prevScale == nil or math.abs(prevScale - scale) > 0.00001 or SmoothZoom.blobRefreshMapID ~= container.mapID
+	local scaleChanged = prevScale == nil or math.abs(prevScale - scale) > 0.00001
+	local mapChanged = SmoothZoom.blobRefreshMapID ~= container.mapID
 	SmoothZoom.applyingCView = true
-	container.Child:SetScale(scale)
+	if scaleChanged then container.Child:SetScale(scale) end
 	if childW ~= nil and childW > 0 and childH ~= nil and childH > 0 then
-		container:SetHorizontalScroll(x * childW - (viewW * 0.5) / scale)
-		container:SetVerticalScroll(y * childH - (viewH * 0.5) / scale)
+		local hScroll = x * childW - (viewW * 0.5) / scale
+		local vScroll = y * childH - (viewH * 0.5) / scale
+		if scaleChanged or math.abs((container:GetHorizontalScroll() or 0) - hScroll) > 0.01 then container:SetHorizontalScroll(hScroll) end
+		if scaleChanged or math.abs((container:GetVerticalScroll() or 0) - vScroll) > 0.01 then container:SetVerticalScroll(vScroll) end
 	end
 	SmoothZoom.applyingCView = false
-	if scaleChanged and SmoothZoom.anim == nil and SmoothZoom.center == nil then SmoothZoom.QueueQuestBlobRefresh(container) end
+	if (scaleChanged or mapChanged) and SmoothZoom.anim == nil and SmoothZoom.center == nil then SmoothZoom.QueueQuestBlobRefresh(container) end
 end
 
 function SmoothZoom.ApplyCView(container, scale, x, y, childW, childH, viewW, viewH)
@@ -4016,7 +4023,7 @@ function SmoothZoom.SyncCatcher(container, throttled)
 	else
 		local now = GetTime()
 		local hasOverlay = SmoothZoom.foreignOverlayActive
-		if not throttled or SmoothZoom.lastForeignOverlayCheck == nil or now - SmoothZoom.lastForeignOverlayCheck >= 0.1 then
+		if not throttled or SmoothZoom.lastForeignOverlayCheck == nil or now - SmoothZoom.lastForeignOverlayCheck >= 0.35 then
 			SmoothZoom.lastForeignOverlayCheck = now
 			hasOverlay = SmoothZoom.HasForeignMouseOverlay(container, not throttled)
 			SmoothZoom.foreignOverlayActive = hasOverlay
@@ -4747,7 +4754,7 @@ function SmoothZoom.OnUpdate(container, elapsed)
 		return
 	end
 
-	WaypointOverlay.Sync()
+	if panning or finishedDrag then WaypointOverlay.Sync() end
 
 	SmoothZoom.UpdateQuestBlobs(container, elapsed, false)
 	if SmoothZoom.blizzScalePending then
@@ -4758,7 +4765,7 @@ function SmoothZoom.OnUpdate(container, elapsed)
 
 	if taintFree and (MapUtils:IsOneMap() or SmoothZoom.view ~= nil) then
 		local now = GetTime()
-		if now - (SmoothZoom.lastPinRescale or 0) >= 0.1 then
+		if now - (SmoothZoom.lastPinRescale or 0) >= 0.5 then
 			SmoothZoom.lastPinRescale = now
 			SmoothZoom.SyncQuestiePatrols(container, false)
 			SmoothZoom.RescaleBlizzardPins(container, SmoothZoom.GetScale(container))

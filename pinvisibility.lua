@@ -5,6 +5,7 @@ local PinVisibility = {
 	sizeStep = 5,
 	azerothCache = {},
 	enabledKeys = {},
+	modKeys = {},
 	azerothKeys = {},
 	sizeKeys = {},
 	minimapSizeKeys = {},
@@ -98,10 +99,19 @@ local PinVisibility = {
 MapUtils.PinVisibility = PinVisibility
 function MapUtils:IsModuleEnabled(key)
 	if key == nil then return true end
-	local parent = PinVisibility.parentModules[key]
-	if parent ~= nil and not MapUtils:IsModuleEnabled(parent) then return false end
 	local db = MAUTTAB
 	if type(db) ~= "table" then return true end
+	local parent = PinVisibility.parentModules[key]
+	if parent ~= nil then
+		local pKey = PinVisibility.modKeys[parent]
+		if pKey == nil then
+			pKey = "MOD_" .. parent
+			PinVisibility.modKeys[parent] = pKey
+		end
+
+		if db[pKey] == false then return false end
+	end
+
 	if key == "INSTANCEMAPS" then
 		if MapUtils.nativeInstanceMaps then return db["DUNGEONMAPS"] ~= false or db["RAIDMAPS"] ~= false end
 		return db["SHOWINSTANCEMAPS"] ~= false
@@ -110,7 +120,13 @@ function MapUtils:IsModuleEnabled(key)
 	if key == "RAREALERTS" then return db["RAREALERT_DUNGEON"] ~= false or db["RAREALERT_WORLD"] == true end
 	if key == "GATHERNODES" then return db["GATHERNODEMINIMAPICONS"] ~= false end
 
-	return db["MOD_" .. key] ~= false
+	local dbKey = PinVisibility.modKeys[key]
+	if dbKey == nil then
+		dbKey = "MOD_" .. key
+		PinVisibility.modKeys[key] = dbKey
+	end
+
+	return db[dbKey] ~= false
 end
 function PinVisibility.GetDB()
 	MAUTTAB = MAUTTAB or {}

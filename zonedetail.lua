@@ -3418,13 +3418,23 @@ function MinimapLayer.Update()
 				end
 				if w3D > 0.001 then
 					local eff3D = math.min(1, w3D / math.max(0.001, 1 - share))
-					tinsert(map3dEntries, {
-						["instance"] = source.instance,
-						["sourceID"] = source.id,
-						["transform"] = transform,
-						["tilePixels"] = tilePixels,
-						["w3D"] = eff3D,
-					})
+					local pool = scratch.map3dPool
+					if pool == nil then
+						pool = {}
+						scratch.map3dPool = pool
+					end
+					local idx = #map3dEntries + 1
+					local item = pool[idx]
+					if item == nil then
+						item = {}
+						pool[idx] = item
+					end
+					item.instance = source.instance
+					item.sourceID = source.id
+					item.transform = transform
+					item.tilePixels = tilePixels
+					item.w3D = eff3D
+					map3dEntries[idx] = item
 				end
 				local cityShare = embeddedStyle == "TERRAIN" and 1 or cityTerrain and MinimapLayer.GetTerrainShare(tilePixels, cityStart, cityEnd) or 0
 				local caveShare = cavesOn and MinimapLayer.GetInteriorShare(MinimapLayer.interiorLayers.cave, tilePixels, host, tileU, spaceWidth, width, scrollContainer, viewNorm) or 0
@@ -3590,18 +3600,22 @@ function MinimapLayer.Update()
 		city.terrain:SetAlpha(cityAlpha * base.fade.detail)
 	end
 	if MapUtils.UpdateMap3D ~= nil then
-		MapUtils:UpdateMap3D({
-			["container"] = container,
-			["style"] = style,
-			["isWorld"] = container.space == WORLD,
-			["minU"] = centerU - halfU - 0.05,
-			["maxU"] = centerU + halfU + 0.05,
-			["minV"] = centerV - halfV - 0.05,
-			["maxV"] = centerV + halfV + 0.05,
-			["tileSize"] = MinimapLayer.tile,
-			["toWorld"] = MinimapLayer.ToWorld,
-			["entries"] = map3dEntries,
-		})
+		local ctx = scratch.map3dCtx
+		if ctx == nil then
+			ctx = {}
+			scratch.map3dCtx = ctx
+		end
+		ctx.container = container
+		ctx.style = style
+		ctx.isWorld = container.space == WORLD
+		ctx.minU = centerU - halfU - 0.05
+		ctx.maxU = centerU + halfU + 0.05
+		ctx.minV = centerV - halfV - 0.05
+		ctx.maxV = centerV + halfV + 0.05
+		ctx.tileSize = MinimapLayer.tile
+		ctx.toWorld = MinimapLayer.ToWorld
+		ctx.entries = map3dEntries
+		MapUtils:UpdateMap3D(ctx)
 	end
 end
 

@@ -31,13 +31,13 @@ local Transport = {
 	evalSide = {},
 	cands = {},
 	received = {},
-	queryGap = 600,
-	staleQueryGap = 1800,
+	queryGap = 180,
+	staleQueryGap = 300,
 	maxAge = 30 * 86400,
-	selfPriority = 6 * 3600,
+	selfPriority = 15 * 60,
 	futureTolerance = 5,
-	driftAge = 8 * 3600,
-	announceGap = 600,
+	driftAge = 2 * 3600,
+	announceGap = 60,
 	perMessage = 10,
 	maxPerSender = 60,
 	iconSize = 22,
@@ -70,31 +70,34 @@ local Transport = {
 	triggerInterval = 0.5,
 	triggerCooldown = 25,
 	windowMax = 7.0,
-	windowMin = 4.5,
-	minSamples = 10,
+	windowMin = 3.5,
+	minSamples = 8,
 	maxGap = 2.5,
 	maxStepSpeed = 80,
-	minNetDist = 45,
-	minShipArc = 95,
-	minShipSpeed = 17.5,
+	minNetDist = 35,
+	minShipArc = 68,
+	minShipSpeed = 14.0,
 	safePlayerSpeed = 19.5,
-	minExcessDist = 22,
+	minExcessDist = 18,
 	ambiguityGap = 10,
 	ambiguityCap = 22,
+	zoneMatchMaxAge = 45,
+	zonePreRadius = 140,
+	zonePostRadius = 110,
 	hullLimits = {
 		ship = {
-			search = 42,
-			maxFore = 35,
-			maxSide = 28,
-			foreSpan = 54,
-			sideSpan = 28
+			search = 46,
+			maxFore = 38,
+			maxSide = 30,
+			foreSpan = 58,
+			sideSpan = 30
 		},
 		zeppelin = {
-			search = 34,
-			maxFore = 28,
-			maxSide = 24,
-			foreSpan = 42,
-			sideSpan = 24
+			search = 44,
+			maxFore = 36,
+			maxSide = 30,
+			foreSpan = 52,
+			sideSpan = 30
 		},
 		tram = {
 			search = 22,
@@ -914,38 +917,24 @@ end
 
 function Transport.StepWorld()
 	local shown = Transport.worldShown or 0
-	if shown == 0 then return end
+	if shown == 0 or (Transport.worldMoving or 0) == 0 then return end
 	local canvas = Transport.worldCanvas
 	if canvas == nil or WorldMapFrame == nil or WorldMapFrame:GetMapID() ~= Transport.worldMapID then return end
 	local now = GetTime()
 	local pins = Transport.worldPins
 	for i = 1, shown do
 		local pin = pins[i]
-		if pin ~= nil and pin:IsShown() then
-			local px, py = pin.lastX, pin.lastY
-			local moving = pin.animMoving == true
-			if moving then
-				local dt = now - pin.animT0
-				if dt > 0 then
-					if dt > pin.animMaxDt then dt = pin.animMaxDt end
-					px = pin.animX0 + pin.animVX * dt
-					py = pin.animY0 + pin.animVY * dt
-					pin.lastX, pin.lastY = px, py
-					if pin.basePoint ~= nil then pin.baseX, pin.baseY = px, py end
-					if pin.animVRot ~= 0 then Transport.ApplyPinRotation(pin, pin.animRot0 + pin.animVRot * dt) end
-				end
-			end
-
-			if px ~= nil and py ~= nil and (moving or pin.is3DSprite) then
-				local bob = 0
-				if pin.is3DSprite and pin.layoutSize ~= nil then
-					local amp = pin.isFlying and 0.018 or 0.004
-					local speed = pin.isFlying and 1.35 or 1.05
-					bob = pin.layoutSize * amp * math.sin(now * speed + (pin.routeID or i))
-				end
-
+		if pin ~= nil and pin:IsShown() and pin.animMoving == true then
+			local dt = now - pin.animT0
+			if dt > 0 then
+				if dt > pin.animMaxDt then dt = pin.animMaxDt end
+				local px = pin.animX0 + pin.animVX * dt
+				local py = pin.animY0 + pin.animVY * dt
+				pin.lastX, pin.lastY = px, py
+				if pin.basePoint ~= nil then pin.baseX, pin.baseY = px, py end
+				if pin.animVRot ~= 0 then Transport.ApplyPinRotation(pin, pin.animRot0 + pin.animVRot * dt) end
 				local factor = pin.rescaleFactor or 1
-				pin:SetPoint("CENTER", canvas, "TOPLEFT", px / factor, (py + bob) / factor)
+				pin:SetPoint("CENTER", canvas, "TOPLEFT", px / factor, py / factor)
 			end
 		end
 	end
@@ -973,6 +962,7 @@ end
 
 function Transport.UpdateWorld()
 	local shown = 0
+	local movingCount = 0
 	local minRem = nil
 	local canvas = WorldMapFrame ~= nil and WorldMapFrame:IsShown() and Transport.GetCanvas() or nil
 	local scale = canvas ~= nil and canvas:GetScale() or nil
@@ -1008,6 +998,7 @@ function Transport.UpdateWorld()
 					if pin.basePoint ~= nil then pin.baseX, pin.baseY = px, py end
 					pin:SetPoint("CENTER", canvas, "TOPLEFT", px, py)
 					Transport.SetupPinMotion(pin, id, route, routes, store, now, projections, w, h, px, py, angle, rem)
+					if pin.animMoving then movingCount = movingCount + 1 end
 					if rem ~= nil and rem > 0 and (minRem == nil or rem < minRem) then minRem = rem end
 				end
 			end
@@ -1016,6 +1007,7 @@ function Transport.UpdateWorld()
 
 	Transport.HideFrom(Transport.worldPins, shown + 1)
 	Transport.worldShown = shown
+	Transport.worldMoving = movingCount
 	Transport.worldCanvas = canvas
 	Transport.worldMapID = mapID
 	Transport.worldIdle = shown == 0
@@ -1393,6 +1385,66 @@ function MapUtils:ClearTransportLog()
 	MapUtils:INFO(format("Transport log cleared (%d entries removed, log is %s)", count, MAUTTAB.TRANSPORTLOG.on and "ON" or "OFF"))
 end
 
+local function FindRouteZoneMatch(d, prevPos, instance, wx, wy)
+	local bestCycle, bestErr = nil, nil
+	for i = 2, d.count do
+		if d.zoning[i] and d.inst[i - 1] == prevPos.inst and d.inst[i] == instance then
+			local preDist = math.sqrt((prevPos.x - d.wx[i - 1]) ^ 2 + (prevPos.y - d.wy[i - 1]) ^ 2)
+			local postDist = math.sqrt((wx - d.wx[i]) ^ 2 + (wy - d.wy[i]) ^ 2)
+			if preDist <= Transport.zonePreRadius and postDist <= Transport.zonePostRadius then
+				local err = preDist + postDist
+				if bestErr == nil or err < bestErr then bestCycle, bestErr = d.offset[i], err end
+			end
+		end
+	end
+
+	return bestCycle, bestErr
+end
+
+function Transport.MatchZoneTransition(prevPos, now, instance, wx, wy)
+	if prevPos == nil or prevPos.inst == instance or now - prevPos.t > Transport.zoneMatchMaxAge then return end
+	if IsSwimming() or UnitOnTaxi("player") or (IsFlying ~= nil and IsFlying()) then return end
+	local bestID, bestCycle, bestErr, secondErr = nil, nil, nil, nil
+	for id in pairs(Transport.GetRoutes()) do
+		local d = Transport.decoded[id]
+		if d ~= nil then
+			local cycle, err = FindRouteZoneMatch(d, prevPos, instance, wx, wy)
+			if err ~= nil then
+				if bestErr == nil or err < bestErr then
+					secondErr = bestErr
+					bestID, bestCycle, bestErr = id, cycle, err
+				elseif secondErr == nil or err < secondErr then
+					secondErr = err
+				end
+			end
+		end
+	end
+
+	if bestID == nil or (secondErr ~= nil and secondErr < bestErr + 40) then return end
+	local prev = Transport.lastTriggers[bestID]
+	if prev ~= nil and now - prev.t < Transport.triggerCooldown then return end
+	Transport.Observe(bestID, bestCycle)
+	Transport.lastTriggers[bestID] = {
+		t = now,
+		score = 99
+	}
+end
+
+function Transport.CheckZoneTransition()
+	if Transport.IsPausedInstance() then return end
+	local u1, u2, _, instance = UnitPosition("player")
+	if u1 == nil or Transport.IsSecret(u1, u2, instance) then return end
+	local now, wx, wy = GetTime(), u2, u1
+	local prevPos = Transport.lastWorldPos
+	Transport.MatchZoneTransition(prevPos, now, instance, wx, wy)
+	Transport.lastWorldPos = {
+		t = now,
+		inst = instance,
+		x = wx,
+		y = wy
+	}
+end
+
 function Transport.CheckTriggers()
 	Transport.Record()
 	local _, instanceType = GetInstanceInfo()
@@ -1418,6 +1470,18 @@ function Transport.CheckTriggers()
 	local speed = GetUnitSpeed ~= nil and GetUnitSpeed("player") or nil
 	if speed ~= nil and (Transport.IsSecret(speed) or type(speed) ~= "number") then speed = nil end
 	local now, wx, wy = GetTime(), u2, u1
+	local prevPos = Transport.lastWorldPos
+	if prevPos ~= nil and prevPos.inst ~= instance then Transport.MatchZoneTransition(prevPos, now, instance, wx, wy) end
+	if prevPos == nil then
+		Transport.lastWorldPos = {
+			t = now,
+			inst = instance,
+			x = wx,
+			y = wy
+		}
+	else
+		prevPos.t, prevPos.inst, prevPos.x, prevPos.y = now, instance, wx, wy
+	end
 	if Transport.sampleCount > 0 then
 		local prev = Transport.samples[Transport.sampleCount]
 		local dt = now - prev.t
@@ -1482,18 +1546,19 @@ function Transport.SyncEnabled()
 	return MapUtils.Comm ~= nil and MapUtils.Comm.IsEnabled()
 end
 
-function Transport.Encode(id)
+function Transport.Encode(id, allowRelay)
 	local known = Transport.GetKnown(id)
-	if known == nil or known.s ~= "self" or Transport.IsOutdated(known) then return nil end
+	if known == nil or Transport.IsOutdated(known) then return nil end
+	if known.s ~= "self" and not allowRelay then return nil end
 
 	return format("%d,%d,%d", id, math.floor(known.p * 1000 + 0.5), math.floor(known.t))
 end
 
-function Transport.SendData(ids, dist, target)
+function Transport.SendData(ids, dist, target, allowRelay)
 	if not Transport.SyncEnabled() then return end
 	local parts = {}
 	for _, id in ipairs(ids) do
-		local encoded = Transport.Encode(id)
+		local encoded = Transport.Encode(id, allowRelay)
 		if encoded ~= nil then tinsert(parts, encoded) end
 		if #parts >= Transport.perMessage then
 			MapUtils.Comm.Send("T", "!" .. Transport.GetCode() .. table.concat(parts, ";"), dist, target)
@@ -1570,7 +1635,7 @@ function Transport.FlushReply(key)
 	end
 
 	table.sort(ids)
-	if #ids > 0 then Transport.SendData(ids, pending.dist, pending.target) end
+	if #ids > 0 then Transport.SendData(ids, pending.dist, pending.target, true) end
 end
 
 function Transport.OnQuery(body, chatType)
@@ -1584,7 +1649,7 @@ function Transport.OnQuery(body, chatType)
 		ids = {}
 	}
 
-	local fresh = false
+	local priority = 3
 	local count = 0
 	local missingText, staleText = body:match("^([^|]*)|?(.*)$")
 	for _, part in ipairs({{missingText or "", false}, {staleText or "", true}}) do
@@ -1593,16 +1658,25 @@ function Transport.OnQuery(body, chatType)
 			local known = id ~= nil and Transport.GetKnown(id) or nil
 			count = count + 1
 			if count > 32 then break end
-			if known ~= nil and known.s == "self" and not Transport.IsOutdated(known) and (not part[2] or not Transport.IsStale(known)) then
-				pending.ids[id] = true
-				if Transport.Now() - known.t < 3600 then fresh = true end
+			if known ~= nil and not Transport.IsOutdated(known) then
+				local isFresh = not Transport.IsStale(known)
+				local isSelf = known.s == "self"
+				if isFresh or (not part[2] and isSelf) then
+					pending.ids[id] = true
+					local p = (isSelf and isFresh) and 1 or (isFresh and 2 or 3)
+					if p < priority then priority = p end
+				end
 			end
 		end
 	end
 
 	if next(pending.ids) == nil then return end
 	Transport.pending[key] = pending
-	if pending.timer == nil then pending.timer = C_Timer.NewTimer((fresh and 1 or 2.5) + math.random() * (fresh and 2 or 5), function() Transport.FlushReply(key) end) end
+	if pending.timer == nil then
+		local baseDelay = priority == 1 and 0.5 or (priority == 2 and 2.5 or 5.0)
+		local spread = priority == 1 and 1.5 or (priority == 2 and 3.0 or 4.0)
+		pending.timer = C_Timer.NewTimer(baseDelay + math.random() * spread, function() Transport.FlushReply(key) end)
+	end
 end
 
 function Transport.Suppress(id, t)
@@ -1794,5 +1868,6 @@ Transport.loader:SetScript("OnEvent", MapUtils.ProfileEvent("transports OnEvent"
 		end
 	elseif Transport.initialized then
 		Transport.SyncInstanceState()
+		Transport.CheckZoneTransition()
 	end
 end))

@@ -946,6 +946,7 @@ function RareAlert:OnEvent(event, ...)
 
 		return
 	elseif event == "PLAYER_LOGIN" then
+		self.eventFrame:UnregisterEvent("ADDON_LOADED")
 		self:RefreshOwnerCache()
 		self.inInstance = IsInInstance ~= nil and IsInInstance() == true
 		if not self:IsOwner() and self.frame ~= nil and self.frame:IsShown() then

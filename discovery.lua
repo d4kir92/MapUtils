@@ -149,7 +149,9 @@ local profiledScan = MapUtils.Profile("discovery Scan", Discovery.Scan)
 
 function Discovery.SyncTicker()
 	if not Discovery.ready or C_Timer == nil or C_Timer.NewTicker == nil then return end
-	if IsInInstance ~= nil and IsInInstance() then
+	local inInst = IsInInstance ~= nil and IsInInstance()
+	local onTaxi = UnitOnTaxi ~= nil and UnitOnTaxi("player")
+	if inInst or (not Discovery.moving and not onTaxi) then
 		if Discovery.ticker ~= nil then
 			Discovery.ticker:Cancel()
 			Discovery.ticker = nil
@@ -159,15 +161,45 @@ function Discovery.SyncTicker()
 	end
 end
 
+Discovery.moving = false
 Discovery.frame = CreateFrame("FRAME")
 Discovery.frame:RegisterEvent("PLAYER_LOGIN")
 Discovery.frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+pcall(Discovery.frame.RegisterEvent, Discovery.frame, "PLAYER_STARTED_MOVING")
+pcall(Discovery.frame.RegisterEvent, Discovery.frame, "PLAYER_STOPPED_MOVING")
+pcall(Discovery.frame.RegisterEvent, Discovery.frame, "ZONE_CHANGED")
+pcall(Discovery.frame.RegisterEvent, Discovery.frame, "ZONE_CHANGED_INDOORS")
+pcall(Discovery.frame.RegisterEvent, Discovery.frame, "ZONE_CHANGED_NEW_AREA")
 Discovery.frame:SetScript(
 	"OnEvent",
 	MapUtils.ProfileEvent("discovery OnEvent", function(_, event)
-		if event == "PLAYER_LOGIN" then Discovery.ready = true end
-		Discovery.SyncTicker()
+		if event == "PLAYER_LOGIN" then
+			Discovery.ready = true
+			Discovery.SyncTicker()
+			Discovery.last = nil
+			Discovery.Scan()
+
+			return
+		end
+
+		if event == "PLAYER_STARTED_MOVING" then
+			Discovery.moving = true
+			Discovery.SyncTicker()
+			Discovery.Scan()
+
+			return
+		end
+
+		if event == "PLAYER_STOPPED_MOVING" then
+			Discovery.moving = false
+			Discovery.Scan()
+			Discovery.SyncTicker()
+
+			return
+		end
+
 		Discovery.last = nil
+		Discovery.SyncTicker()
 		Discovery.Scan()
 	end)
 )

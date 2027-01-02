@@ -122,8 +122,13 @@ function MapUtils:RescaleCanvasPins(force)
 	if scale == nil or scale <= 0 then return end
 	local mapID = WorldMapFrame:GetMapID()
 	if not force and MapUtils.lastRescaleScale == scale and MapUtils.lastRescaleMapID == mapID then return end
+	local scaleChanged = MapUtils.lastRescaleScale ~= scale
 	MapUtils.lastRescaleScale = scale
 	MapUtils.lastRescaleMapID = mapID
+	if scaleChanged then
+		if MapUtils.ScheduleQuestTurnInsRelayout ~= nil then MapUtils:ScheduleQuestTurnInsRelayout() end
+		if MapUtils.ScheduleQuestGiversRelayout ~= nil then MapUtils:ScheduleQuestGiversRelayout() end
+	end
 	for _, list in ipairs(MapUtils.CanvasPinLists) do
 		for i = 1, #list do
 			local pin = list[i]
@@ -1107,7 +1112,7 @@ local mapTypes = {}
 local zoneChildren = {}
 local dirty = true
 local lastMapID
-local elapsedTime = 0
+local ScheduleUpdate
 local function HidePins()
 	for _, pin in ipairs(pins) do
 		pin:Hide()
@@ -1428,6 +1433,7 @@ local function UpdateNativeTurnInPins()
 					pin:HookScript("OnHide", function(self)
 						RestoreNativePinIcon(self)
 						updater.nativeDirty = true
+						if ScheduleUpdate ~= nil then ScheduleUpdate(0.05) end
 					end)
 				end
 
@@ -1561,10 +1567,40 @@ UpdatePins = function()
 	end
 end
 
+local profiledUpdatePins = MapUtils.Profile("questturnins Update", function()
+	updater.updatePending = nil
+	if WorldMapFrame == nil or not WorldMapFrame:IsShown() then return end
+	UpdatePins()
+end)
+
+ScheduleUpdate = function(delay)
+	if WorldMapFrame == nil or not WorldMapFrame:IsShown() then return end
+	if C_Timer == nil or C_Timer.After == nil then
+		UpdatePins()
+
+		return
+	end
+
+	if updater.updatePending then return end
+	updater.updatePending = true
+	C_Timer.After(delay or 0.05, profiledUpdatePins)
+end
+
+local QUEST_CVARS = {
+	["questPOI"] = true,
+	["showQuestObjectivesOnMap"] = true,
+	["trackQuestSorting"] = true,
+}
+
 tinsert(MapUtils.CanvasPinUpdaters, UpdatePins)
+function MapUtils:ScheduleQuestTurnInsRelayout()
+	if WorldMapFrame ~= nil and WorldMapFrame:IsShown() then ScheduleUpdate(0.2) end
+end
+
 function MapUtils:MarkQuestTurnInsTagDirty()
 	updater.nativeDirty = true
 	updater.layoutMapID = nil
+	ScheduleUpdate(0.05)
 end
 
 function MapUtils:RefreshQuestTurnIns()
@@ -1572,6 +1608,7 @@ function MapUtils:RefreshQuestTurnIns()
 	updater.nativeDirty = true
 	updater.loadRetryCount = 0
 	HidePins()
+	ScheduleUpdate(0.05)
 end
 
 updater:RegisterEvent("QUEST_LOG_UPDATE")
@@ -1579,7 +1616,7 @@ updater:RegisterEvent("QUEST_POI_UPDATE")
 updater:RegisterEvent("CVAR_UPDATE")
 updater:RegisterEvent("MODIFIER_STATE_CHANGED")
 pcall(updater.RegisterEvent, updater, "SUPER_TRACKING_CHANGED")
-updater:SetScript("OnEvent", MapUtils.ProfileEvent("questturnins OnEvent", function(_, event)
+updater:SetScript("OnEvent", MapUtils.ProfileEvent("questturnins OnEvent", function(_, event, arg1)
 	if event == "MODIFIER_STATE_CHANGED" then
 		local pin = updater.hoveredPin
 		if pin ~= nil and pin:IsShown() and GameTooltip:IsOwned(pin) then
@@ -1590,22 +1627,18 @@ updater:SetScript("OnEvent", MapUtils.ProfileEvent("questturnins OnEvent", funct
 		return
 	end
 
+	if event == "CVAR_UPDATE" and (type(arg1) ~= "string" or not QUEST_CVARS[arg1]) then return end
 	dirty = true
 	updater.nativeDirty = true
 	updater.loadRetryCount = 0
-end))
-updater:SetScript("OnUpdate", MapUtils.Profile("questturnins OnUpdate", function(_, elapsed)
-	elapsedTime = elapsedTime + elapsed
-	if elapsedTime < 0.25 then return end
-	elapsedTime = 0
-	UpdatePins()
+	ScheduleUpdate(0.05)
 end))
 
 WorldMapFrame:HookScript("OnShow", function()
 	dirty = true
 	updater.nativeDirty = true
 	updater.loadRetryCount = 0
-	elapsedTime = 0.25
+	ScheduleUpdate(0)
 end)
 
 WorldMapFrame:HookScript("OnHide", HidePins)
