@@ -2937,6 +2937,7 @@ function MinimapLayer.UpdateExploration(host)
 	wipe(MinimapLayer.buildingPlaceCache)
 	MinimapLayer.signature = nil
 	MinimapLayer.explorationSignature = signature
+	MinimapLayer.explorationGen = (MinimapLayer.explorationGen or 0) + 1
 	MinimapLayer.intersections = {}
 	MinimapLayer.caveIntersections = {}
 	MinimapLayer.buildingIntersections = {}
@@ -3345,7 +3346,10 @@ function MinimapLayer.Update()
 	local zoneStart, zoneEnd = MapUtils:GetTerrainFadeThresholds(not embeddedStyle and CITY_MAPS[host])
 	local cityStart, cityEnd = MapUtils:GetTerrainFadeThresholds(true)
 	local fogTint = MapUtils:GetSelectedRevealTint()
-	local showUnexplored = style ~= "MAP" or (type(MAUTTAB) ~= "table" or MAUTTAB["REVEALMAP"] ~= false) or (MapUtils.IsRevealedByLeatrix ~= nil and MapUtils:IsRevealedByLeatrix())
+	local revealEnabled = (type(MAUTTAB) ~= "table" or MAUTTAB["REVEALMAP"] ~= false) or (MapUtils.IsRevealedByLeatrix ~= nil and MapUtils:IsRevealedByLeatrix())
+	local showUnexplored = style ~= "MAP" or revealEnabled
+	local map3dFogAllowed = not (container.built == MODE_AREAS and CITY_MAPS[host])
+	local map3dNeedsFog = map3dFogAllowed and (not revealEnabled or fogTint[1] < 0.999 or fogTint[2] < 0.999 or fogTint[3] < 0.999 or fogTint[4] < 0.999 or fogTint[5] == true)
 	local scrollContainer = WorldMapFrame.ScrollContainer
 	local hostLeft, hostRight, hostTop, hostBottom = GetHostRect(host)
 	local scale = MapUtils:GetCanvasScale(scrollContainer)
@@ -3354,7 +3358,7 @@ function MinimapLayer.Update()
 	if hostLeft == nil or x == nil or y == nil or scale == nil or scale <= 0 or width == nil or width <= 0 or height == nil or height <= 0 then return end
 	local viewNorm = MinimapLayer.GetViewNorm(scrollContainer)
 	local mixedMaxTiles = MinimapLayer.GetMaxTiles(scrollContainer)
-	local changed = base.Changed(MinimapLayer.viewState, host, style, embeddedStyle or false, zoneStart, zoneEnd, cityStart, cityEnd, scale, x, y, scrollContainer:GetWidth() or 0, scrollContainer:GetHeight() or 0, viewNorm, mixedMaxTiles, cavesOn, buildingsOn, showUnexplored, fogTint[1], fogTint[2], fogTint[3], fogTint[4], fogTint[5] == true, map3dKey)
+	local changed = base.Changed(MinimapLayer.viewState, host, style, embeddedStyle or false, zoneStart, zoneEnd, cityStart, cityEnd, scale, x, y, scrollContainer:GetWidth() or 0, scrollContainer:GetHeight() or 0, viewNorm, mixedMaxTiles, cavesOn, buildingsOn, showUnexplored, revealEnabled, map3dFogAllowed, fogTint[1], fogTint[2], fogTint[3], fogTint[4], fogTint[5] == true, map3dKey)
 	if not changed and MinimapLayer.signature ~= nil then return end
 	MinimapLayer.signature = true
 	local didExploration = false
@@ -3417,6 +3421,10 @@ function MinimapLayer.Update()
 					share = terrain and 1 or style ~= "MAP" and MinimapLayer.GetTerrainShare(tilePixels, zoneStart, zoneEnd) or 0
 				end
 				if w3D > 0.001 then
+					if map3dNeedsFog and not didExploration then
+						didExploration = true
+						MinimapLayer.UpdateExploration(host)
+					end
 					local eff3D = math.min(1, w3D / math.max(0.001, 1 - share))
 					local pool = scratch.map3dPool
 					if pool == nil then
@@ -3431,6 +3439,7 @@ function MinimapLayer.Update()
 					end
 					item.instance = source.instance
 					item.sourceID = source.id
+					item.continentID = continentID
 					item.transform = transform
 					item.tilePixels = tilePixels
 					item.w3D = eff3D
@@ -3615,6 +3624,13 @@ function MinimapLayer.Update()
 		ctx.tileSize = MinimapLayer.tile
 		ctx.toWorld = MinimapLayer.ToWorld
 		ctx.entries = map3dEntries
+		ctx.fogAllowed = map3dFogAllowed
+		ctx.revealEnabled = revealEnabled
+		ctx.fogTint = fogTint
+		ctx.explored = MinimapLayer.explored
+		ctx.explorationGen = MinimapLayer.explorationGen or 0
+		ctx.addMask = AddMapMask
+		ctx.removeMask = RemoveMapMask
 		MapUtils:UpdateMap3D(ctx)
 	end
 end

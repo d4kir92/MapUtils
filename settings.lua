@@ -1642,8 +1642,13 @@ function Appearance.AddMap3DControls(dep)
 		{["value"] = "ON", ["label"] = "LID_MAP3DOVERLAYON"},
 		{["value"] = "OFF", ["label"] = "LID_MAP3DOVERLAYOFF"},
 	}
+	local timeModeChoices = {
+		{["value"] = "STATIC", ["label"] = "LID_MAP3DTIMESTATIC"},
+		{["value"] = "SERVER", ["label"] = "LID_MAP3DTIMESERVER"},
+		{["value"] = "LOCAL", ["label"] = "LID_MAP3DTIMELOCAL"},
+	}
 	local currentStyle = MapUtils:GetMapStyleOption("MAPSTYLE")
-	local farDrop, midDrop, nearDrop, f1s, f1e, f2s, f2e, treesDrop, treeAlpha, roofsDrop, roofAlpha
+	local farDrop, midDrop, nearDrop, f1s, f1e, f2s, f2e, treesDrop, treeAlpha, roofsDrop, roofAlpha, timeModeDrop, staticTimeSlider, animateWater
 	local function UpdateVisibility(style)
 		if style ~= nil then currentStyle = style end
 		local isMix = not hasData or currentStyle == "MIX3D"
@@ -1660,6 +1665,9 @@ function Appearance.AddMap3DControls(dep)
 		maset:SetElementShown(treeAlpha, uses3D and (not hasData or MapUtils:GetMap3DTreesMode() ~= "OFF"))
 		maset:SetElementShown(roofsDrop, uses3D)
 		maset:SetElementShown(roofAlpha, uses3D and (not hasData or MapUtils:GetMap3DRoofsMode() ~= "OFF"))
+		maset:SetElementShown(timeModeDrop, uses3D)
+		maset:SetElementShown(staticTimeSlider, uses3D and (not hasData or MapUtils:GetMap3DTimeMode() == "STATIC"))
+		maset:SetElementShown(animateWater, uses3D)
 	end
 
 	local function OnChange()
@@ -1710,17 +1718,26 @@ function Appearance.AddMap3DControls(dep)
 	treeAlpha = AddSlider("MAP3DTREEALPHA", 100, 0, 100, 5, OnRefresh, nil, "2026-12-31", true)
 	roofsDrop = AddTooltip(AddDropdown("MAP3DROOFS", "AUTOFADE", overlayChoices, OnChange, nil, "2026-12-31"), "LID_MAP3DROOFS", "LID_MAP3DROOFSDESC")
 	roofAlpha = AddSlider("MAP3DROOFALPHA", 100, 0, 100, 5, OnRefresh, nil, "2026-12-31", true)
+	timeModeDrop = AddTooltip(AddDropdown("MAP3DTIMEMODE", "STATIC", timeModeChoices, function()
+		UpdateVisibility()
+		MapUtils:UpdateZoneDetailView()
+	end, nil, "2027-01-02"), "LID_MAP3DTIMEMODE", "LID_MAP3DTIMEMODEDESC")
+	staticTimeSlider = AddTooltip(AddSlider("MAP3DSTATICTIME", 12, 0, 24, 1, function() MapUtils:UpdateZoneDetailView() end, nil, "2027-01-02", false), "LID_MAP3DSTATICTIME", "LID_MAP3DSTATICTIMEDESC")
+	animateWater = AddTooltip(AddCheckbox("MAP3DANIMATEWATER", true, function() MapUtils:UpdateZoneDetailView() end, nil, "2027-01-02"), "LID_MAP3DANIMATEWATER", "LID_MAP3DANIMATEWATERDESC")
 	local function IsMap3DEnabled()
 		return hasData and (dep == nil or dep())
 	end
 
-	for _, ctrl in ipairs({farDrop, midDrop, nearDrop, f1s, f1e, f2s, f2e, treesDrop, treeAlpha, roofsDrop, roofAlpha}) do
+	for _, ctrl in ipairs({farDrop, midDrop, nearDrop, f1s, f1e, f2s, f2e, treesDrop, treeAlpha, roofsDrop, roofAlpha, timeModeDrop, staticTimeSlider, animateWater}) do
 		maset:AddDependency(ctrl, IsMap3DEnabled, 0)
 	end
 
 	Appearance.syncMap3D = function()
 		if treesDrop ~= nil and treesDrop.SetValue ~= nil then treesDrop:SetValue(MapUtils:GetMap3DTreesMode()) end
 		if roofsDrop ~= nil and roofsDrop.SetValue ~= nil then roofsDrop:SetValue(MapUtils:GetMap3DRoofsMode()) end
+		if timeModeDrop ~= nil and timeModeDrop.SetValue ~= nil then timeModeDrop:SetValue(MapUtils:GetMap3DTimeMode()) end
+		if staticTimeSlider ~= nil and staticTimeSlider.SetValue ~= nil then staticTimeSlider:SetValue(MapUtils:GetMap3DStaticTime(), true) end
+		if animateWater ~= nil and animateWater.SetChecked ~= nil then animateWater:SetChecked(MapUtils:IsMap3DWaterAnimated()) end
 		UpdateVisibility()
 	end
 

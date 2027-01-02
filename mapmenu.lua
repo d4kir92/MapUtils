@@ -124,6 +124,65 @@ function MapMenu.AddMap3DToggles(entries)
 			return MenuResponse ~= nil and MenuResponse.Refresh or nil
 		end,
 	})
+	if MapUtils.IsMap3DWaterAnimated ~= nil then
+		tinsert(entries, {
+			["text"] = MapUtils:Trans("LID_MAP3DANIMATEWATER"),
+			["keepOpen"] = true,
+			["checked"] = function() return MapUtils:IsMap3DWaterAnimated() end,
+			["func"] = function()
+				MapUtils:ToggleMap3DWaterAnimation()
+
+				return MenuResponse ~= nil and MenuResponse.Refresh or nil
+			end,
+		})
+	end
+	if MapUtils.GetMap3DTimeMode ~= nil then
+		local timeChildren = {}
+		for _, modeEntry in ipairs({
+			{"STATIC", "LID_MAP3DTIMESTATIC"},
+			{"SERVER", "LID_MAP3DTIMESERVER"},
+			{"LOCAL", "LID_MAP3DTIMELOCAL"},
+		}) do
+			local modeVal = modeEntry[1]
+			tinsert(timeChildren, {
+				["text"] = MapUtils:Trans(modeEntry[2]),
+				["radio"] = true,
+				["keepOpen"] = true,
+				["checked"] = function() return MapUtils:GetMap3DTimeMode() == modeVal end,
+				["func"] = function()
+					MapUtils:SetMap3DTimeMode(modeVal)
+
+					return MenuResponse ~= nil and MenuResponse.Refresh or nil
+				end,
+			})
+		end
+		tinsert(timeChildren, {["divider"] = true})
+		for _, preset in ipairs({
+			{6, "LID_MAP3DTIMEDAWN"},
+			{12, "LID_MAP3DTIMENOON"},
+			{19, "LID_MAP3DTIMESUNSET"},
+			{0, "LID_MAP3DTIMEMIDNIGHT"},
+		}) do
+			local presetHour = preset[1]
+			tinsert(timeChildren, {
+				["text"] = MapUtils:Trans(preset[2]),
+				["radio"] = true,
+				["keepOpen"] = true,
+				["checked"] = function() return MapUtils:GetMap3DTimeMode() == "STATIC" and MapUtils:GetMap3DStaticTime() == presetHour end,
+				["func"] = function()
+					MAUTTAB = MAUTTAB or {}
+					MAUTTAB["MAP3DTIMEMODE"] = "STATIC"
+					MapUtils:SetMap3DStaticTime(presetHour)
+
+					return MenuResponse ~= nil and MenuResponse.Refresh or nil
+				end,
+			})
+		end
+		tinsert(entries, {
+			["text"] = MapUtils:Trans("LID_MAP3DTIMEMODE"),
+			["children"] = timeChildren,
+		})
+	end
 end
 
 function MapMenu.GetEntries()
