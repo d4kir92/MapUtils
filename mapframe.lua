@@ -2350,6 +2350,43 @@ function SmoothZoom.GetEffectiveUnitPinScale(pin, scale)
 	return scale * pinScale
 end
 
+-- Stable, locale-independent IDs also match the texture filenames.
+MapUtils.worldMapArrowStyles = {"Druid", "Hunter", "Mage", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior"}
+MapUtils.worldMapArrowTextures = {}
+for _, style in ipairs(MapUtils.worldMapArrowStyles) do
+	MapUtils.worldMapArrowTextures[style] = "Interface\\AddOns\\MapUtils\\media\\arrows\\" .. style .. ".tga"
+end
+
+MapUtils.worldMapArrowAtlas = "UI-WorldMapArrow"
+
+function MapUtils:GetWorldMapPlayerArrowSize(baseSize)
+	local percent = type(MAUTTAB) == "table" and tonumber(MAUTTAB["WORLDMAPPLAYERSIZE"]) or 100
+
+	return (baseSize or SmoothZoom.defaultUnitPinSizes.player) * math.max(50, math.min(400, percent)) / 100
+end
+
+SmoothZoom.appliedArrowTextures = setmetatable({}, {__mode = "k"})
+function SmoothZoom.ApplyPlayerArrow(pin)
+	if pin.SetPinTexture == nil then return end
+	local texture
+	if type(MAUTTAB) == "table" and IsEnabled("WORLDMAPPLAYERSTYLE") then
+		texture = MapUtils.worldMapArrowTextures[MAUTTAB["WORLDMAPPLAYERSTYLE"]]
+	end
+
+	-- Leave Blizzard's texture untouched unless reverting one of our own styles.
+	if SmoothZoom.appliedArrowTextures[pin] == texture then return end
+	pin:SetPinTexture("player", texture or MapUtils.worldMapArrowAtlas)
+	SmoothZoom.appliedArrowTextures[pin] = texture
+end
+
+function SmoothZoom.GetUnitPinSize(unit, size, effectiveScale)
+	-- Both the zoom pass and Blizzard's SetPinSize hook start from the provider's
+	-- unscaled size, so repeated corrections never compound the multiplier.
+	if unit == "player" and IsEnabled("WORLDMAPPLAYERSIZE") then size = MapUtils:GetWorldMapPlayerArrowSize(size) end
+
+	return size / effectiveScale
+end
+
 function SmoothZoom.HookUnitPin(pin)
 	if pin == nil or pin.SetPinSize == nil or SmoothZoom.hookedUnitPins[pin] then return end
 	SmoothZoom.hookedUnitPins[pin] = true
@@ -2361,7 +2398,7 @@ function SmoothZoom.HookUnitPin(pin)
 		local sizes = self.dataProvider and self.dataProvider.unitPinSizes or SmoothZoom.defaultUnitPinSizes
 		local baseSize = unit ~= nil and sizes[unit] or nil
 		if baseSize == nil or baseSize <= 0 then return end
-		local expected = baseSize / effectiveScale
+		local expected = SmoothZoom.GetUnitPinSize(unit, baseSize, effectiveScale)
 		if math.abs(size - expected) > 0.001 then
 			SmoothZoom.rescalingUnitPin = true
 			self:SetPinSize(unit, expected)
@@ -2402,10 +2439,11 @@ function SmoothZoom.RescaleUnitPin(pin, scale)
 	local prev = SmoothZoom.unitPinAppliedScale[pin]
 	if prev ~= nil and math.abs(prev - effectiveScale) <= 0.0005 then return end
 	SmoothZoom.unitPinAppliedScale[pin] = effectiveScale
+	SmoothZoom.ApplyPlayerArrow(pin)
 	local sizes = pin.dataProvider and pin.dataProvider.unitPinSizes or SmoothZoom.defaultUnitPinSizes
 	SmoothZoom.rescalingUnitPin = true
 	for unit, size in pairs(sizes) do
-		if size > 0 then pin:SetPinSize(unit, size / effectiveScale) end
+		if size > 0 then pin:SetPinSize(unit, SmoothZoom.GetUnitPinSize(unit, size, effectiveScale)) end
 	end
 
 	if pin.SetPlayerPingScale ~= nil then pin:SetPlayerPingScale(0.65 / effectiveScale) end
@@ -2433,6 +2471,12 @@ function SmoothZoom.RescaleUnitPins(container, scale)
 			if pin.SetPinSize ~= nil then SmoothZoom.RescaleUnitPin(pin, scale) end
 		end
 	end
+end
+
+function MapUtils:RefreshWorldMapPlayerArrow()
+	-- Invalidate inactive pooled pins too, even if the canvas scale hasn't changed.
+	SmoothZoom.unitPinAppliedScale = nil
+	SmoothZoom.RescaleUnitPins(WheelZoom.container)
 end
 
 function SmoothZoom.StopUnitPinPing()
@@ -5939,6 +5983,10 @@ MapLevelZoom.loader = CreateFrame("Frame")
 MapLevelZoom.loader:RegisterEvent("PLAYER_LOGIN")
 MapLevelZoom.loader:SetScript("OnEvent", function(sel)
 	sel:UnregisterAllEvents()
+	-- The pin guard can cache a scale before saved variables have loaded.
+	if type(MAUTTAB) == "table" and (MAUTTAB["WORLDMAPPLAYERSIZE"] or MAUTTAB["WORLDMAPPLAYERSTYLE"]) then
+		MapUtils:RefreshWorldMapPlayerArrow()
+	end
 	SmoothZoom.InstallCursorFix()
 	SmoothZoom.InstallQuestiePatrolCompat()
 	SmoothZoom.InstallSpokenPlacesDragGuard()
