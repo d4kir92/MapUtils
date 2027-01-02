@@ -10,6 +10,7 @@ local Map3D = {
 	maelstromV = 0.515,
 	maelstromSize = 0.28,
 	blocks = {},
+	tiers = {},
 	hasData = false,
 	frame = nil,
 	oceanTex = nil,
@@ -18,6 +19,9 @@ local Map3D = {
 	active = {},
 	wanted = {},
 	fallbackWait = {},
+	lastCtx = {},
+	savedEntries = {},
+	state = {},
 	lastBaseAlpha = 0,
 	treeFadeStart = 160,
 	treeFadeEnd = 290,
@@ -89,6 +93,55 @@ local function PrepareBlockCells(block)
 	end
 	block._cells = cells
 	block._keys = {}
+	block._uvCache = setmetatable({}, {__mode = "k"})
+end
+
+local function GetBlockUV(block, transform, toWorld, tileSize)
+	local cached = block._uvCache[transform]
+	if cached ~= nil then return cached end
+	local northX = (32 - block.ty0) * tileSize
+	local westY = (32 - block.tx0) * tileSize
+	local spanYards = block.span * tileSize
+	local u1, v1 = toWorld(transform, northX, westY)
+	local u2, v2 = toWorld(transform, northX - spanYards, westY - spanYards)
+	cached = {
+		left = u1 < u2 and u1 or u2,
+		right = u1 > u2 and u1 or u2,
+		top = v1 < v2 and v1 or v2,
+		bottom = v1 > v2 and v1 or v2,
+		layers = {},
+	}
+	block._uvCache[transform] = cached
+
+	return cached
+end
+
+local function GetLayerUVs(block, blockUV, layer, transform, toWorld, tileSize)
+	local rects = blockUV.layers[layer]
+	if rects ~= nil then return rects end
+	local cells = block._cells and block._cells[layer]
+	if cells == nil then return nil end
+	local grid = block[layer .. "Grid"] or block.grid or 1
+	local stepAdt = block.span / grid
+	local cellYards = stepAdt * tileSize
+	local tx0, ty0 = block.tx0, block.ty0
+	rects = {}
+	for i = 1, #cells do
+		local cell = cells[i]
+		local northX = (32 - ty0 - cell.gy * stepAdt) * tileSize
+		local westY = (32 - tx0 - cell.gx * stepAdt) * tileSize
+		local u1, v1 = toWorld(transform, northX, westY)
+		local u2, v2 = toWorld(transform, northX - cellYards, westY - cellYards)
+		rects[i] = {
+			left = u1 < u2 and u1 or u2,
+			right = u1 > u2 and u1 or u2,
+			top = v1 < v2 and v1 or v2,
+			bottom = v1 > v2 and v1 or v2,
+		}
+	end
+	blockUV.layers[layer] = rects
+
+	return rects
 end
 
 local function GetCellKey(block, sourceID, layer, cellIdx, suffix)
@@ -111,6 +164,44 @@ local function GetCellKey(block, sourceID, layer, cellIdx, suffix)
 	end
 
 	return key
+end
+
+local function RebuildTiers(instance)
+	local list = Map3D.blocks[instance]
+	local tiers = {}
+	if list ~= nil then
+		for i = 1, #list do
+			local block = list[i]
+			local prio = block.priority or 0
+			local bucket = tiers[prio]
+			if bucket == nil then
+				bucket = {
+					minPx = block.minPixels or 0,
+					maxPx = block.maxPixels,
+					blocks = {},
+				}
+				tiers[prio] = bucket
+			else
+				local bMin = block.minPixels or 0
+				if bMin < bucket.minPx then bucket.minPx = bMin end
+				if bucket.maxPx ~= nil then
+					if block.maxPixels == nil then
+						bucket.maxPx = nil
+					elseif block.maxPixels > bucket.maxPx then
+						bucket.maxPx = block.maxPixels
+					end
+				end
+			end
+			tinsert(bucket.blocks, block)
+		end
+	end
+	local ordered = {}
+	for prio, bucket in pairs(tiers) do
+		bucket.prio = prio
+		tinsert(ordered, bucket)
+	end
+	table.sort(ordered, function(a, b) return a.prio < b.prio end)
+	Map3D.tiers[instance] = ordered
 end
 
 function MapUtils:SetMap3DMediaPath(path)
@@ -154,6 +245,7 @@ function MapUtils:AddMap3DBlock(dataFlavor, instance, block)
 
 	if not replaced then tinsert(list, block) end
 	table.sort(list, function(a, b) return (a.priority or 0) < (b.priority or 0) end)
+	RebuildTiers(instance)
 	Map3D.hasData = true
 end
 
@@ -170,6 +262,10 @@ end
 
 function MapUtils:GetMap3DAlpha()
 	return Map3D.lastBaseAlpha or 0
+end
+
+function MapUtils:IsMap3DFullOpaque()
+	return Map3D.hasData == true and (Map3D.lastBaseAlpha or 0) >= 0.999 and Map3D.frame ~= nil and Map3D.frame:IsShown()
 end
 
 function MapUtils:GetMap3DStateKey()
@@ -306,7 +402,7 @@ function MapUtils:ToggleMap3DTrees()
 	end
 
 	if MapUtils.RefreshMap3DSettings ~= nil then MapUtils:RefreshMap3DSettings() end
-	if MapUtils.RefreshZoneDetail ~= nil then MapUtils:RefreshZoneDetail() end
+	if MapUtils.UpdateZoneDetailView ~= nil then MapUtils:UpdateZoneDetailView() end
 end
 
 function MapUtils:ToggleMap3DRoofs()
@@ -318,7 +414,7 @@ function MapUtils:ToggleMap3DRoofs()
 	end
 
 	if MapUtils.RefreshMap3DSettings ~= nil then MapUtils:RefreshMap3DSettings() end
-	if MapUtils.RefreshZoneDetail ~= nil then MapUtils:RefreshZoneDetail() end
+	if MapUtils.UpdateZoneDetailView ~= nil then MapUtils:UpdateZoneDetailView() end
 end
 
 local function EnsureFrame(container)
@@ -346,6 +442,7 @@ end
 function MapUtils:HideMap3D()
 	Map3D.lastBaseAlpha = 0
 	Map3D.retryPending = nil
+	Map3D.hasLastCtx = false
 	wipe(Map3D.fallbackWait)
 	ReleaseUnused(nil)
 	if Map3D.oceanTex ~= nil then Map3D.oceanTex:Hide() end
@@ -424,50 +521,73 @@ local function AcquireTexture()
 	return tex
 end
 
+local function SaveLastContext(ctx)
+	local dst = Map3D.lastCtx
+	dst.container = ctx.container
+	dst.style = ctx.style
+	dst.isWorld = ctx.isWorld
+	dst.minU = ctx.minU
+	dst.maxU = ctx.maxU
+	dst.minV = ctx.minV
+	dst.maxV = ctx.maxV
+	dst.tileSize = ctx.tileSize
+	dst.toWorld = ctx.toWorld
+	local saved = Map3D.savedEntries
+	local src = ctx.entries or {}
+	local count = #src
+	for i = 1, count do
+		local s = src[i]
+		local e = saved[i]
+		if e == nil then
+			e = {}
+			saved[i] = e
+		end
+		e.instance = s.instance
+		e.sourceID = s.sourceID
+		e.transform = s.transform
+		e.tilePixels = s.tilePixels
+		e.w3D = s.w3D
+	end
+	for i = count + 1, #saved do
+		saved[i] = nil
+	end
+	dst.entries = saved
+	Map3D.hasLastCtx = true
+end
+
 local function ScheduleStreamTick()
 	if Map3D.retryPending or C_Timer == nil or C_Timer.After == nil then return end
 	Map3D.retryPending = true
 	C_Timer.After(0.05, function()
 		Map3D.retryPending = nil
-		if Map3D.frame ~= nil and Map3D.frame:IsShown() and MapUtils.RefreshZoneDetail ~= nil then MapUtils:RefreshZoneDetail() end
+		if Map3D.hasLastCtx and Map3D.frame ~= nil and Map3D.frame:IsShown() then MapUtils:UpdateMap3D(Map3D.lastCtx, true) end
 	end)
 end
 
-local function PlaceBlockLayer(layer, wanted, ctx, entry, block, blockAlpha, state)
+local function PlaceBlockLayer(layer, wanted, ctx, entry, block, blockUV, blockAlpha, state)
 	local cells = block._cells and block._cells[layer]
 	if cells == nil or #cells == 0 or blockAlpha <= 0.001 then return true end
+	local rects = GetLayerUVs(block, blockUV, layer, entry.transform, ctx.toWorld, ctx.tileSize)
+	if rects == nil then return true end
 	local container = ctx.container
 	local refW, refH = container.refWidth, container.refHeight
-	local grid = block[layer .. "Grid"] or block.grid or 1
-	local stepAdt = block.span / grid
-	local cellYards = stepAdt * ctx.tileSize
 	local subLevel = math.min(7, math.max(-6, (block.priority or 0) * 3 + (LAYER_OFFSET[layer] or 0) - 6))
 	local vMinU, vMaxU, vMinV, vMaxV = ctx.minU, ctx.maxU, ctx.minV, ctx.maxV
 	local padU = vMinU ~= nil and (vMaxU - vMinU) * 0.12 or 0
 	local padV = vMinV ~= nil and (vMaxV - vMinV) * 0.12 or 0
 	local allLoaded = true
-	local toWorld = ctx.toWorld
-	local transform = entry.transform
 	local sourceID = entry.sourceID
-	local tileSize = ctx.tileSize
-	local tx0, ty0 = block.tx0, block.ty0
 
 	for i = 1, #cells do
-		local cell = cells[i]
-		local northX = (32 - ty0 - cell.gy * stepAdt) * tileSize
-		local westY = (32 - tx0 - cell.gx * stepAdt) * tileSize
-		local u1, v1 = toWorld(transform, northX, westY)
-		local u2, v2 = toWorld(transform, northX - cellYards, westY - cellYards)
-		local left = u1 < u2 and u1 or u2
-		local right = u1 > u2 and u1 or u2
-		local top = v1 < v2 and v1 or v2
-		local bottom = v1 > v2 and v1 or v2
+		local r = rects[i]
+		local left, right, top, bottom = r.left, r.right, r.top, r.bottom
 		local inStrict = vMinU == nil or (right >= vMinU and left <= vMaxU and bottom >= vMinV and top <= vMaxV)
 		local inPad = inStrict or (right >= vMinU - padU and left <= vMaxU + padU and bottom >= vMinV - padV and top <= vMaxV + padV)
 		if inPad then
 			local w = (right - left) * refW
 			local h = (bottom - top) * refH
 			if w > 0.5 and h > 0.5 then
+				local cell = cells[i]
 				local key = GetCellKey(block, sourceID, layer, cell.idx, cell.keySuffix)
 				local tex = Map3D.active[key]
 				if tex == nil then
@@ -520,7 +640,7 @@ local function PlaceBlockLayer(layer, wanted, ctx, entry, block, blockAlpha, sta
 	return allLoaded
 end
 
-local function UpdateBlock(ctx, entry, block, treeAlpha, roofAlpha, wanted, state)
+local function UpdateBlock(ctx, entry, block, blockUV, treeAlpha, roofAlpha, wanted, state)
 	local minPx = block.minPixels or 0
 	if entry.tilePixels < minPx then return 0, true end
 	local blockFade = 1
@@ -529,14 +649,14 @@ local function UpdateBlock(ctx, entry, block, treeAlpha, roofAlpha, wanted, stat
 	if bA <= 0.001 then return 0, true end
 	local rA = bA * roofAlpha
 	local tA = bA * treeAlpha
-	local loaded = PlaceBlockLayer("base", wanted, ctx, entry, block, bA, state)
-	if rA > 0.001 then PlaceBlockLayer("roofs", wanted, ctx, entry, block, rA, state) end
-	if tA > 0.001 then PlaceBlockLayer("trees", wanted, ctx, entry, block, tA, state) end
+	local loaded = PlaceBlockLayer("base", wanted, ctx, entry, block, blockUV, bA, state)
+	if rA > 0.001 then PlaceBlockLayer("roofs", wanted, ctx, entry, block, blockUV, rA, state) end
+	if tA > 0.001 then PlaceBlockLayer("trees", wanted, ctx, entry, block, blockUV, tA, state) end
 
 	return bA, loaded
 end
 
-function MapUtils:UpdateMap3D(ctx)
+function MapUtils:UpdateMap3D(ctx, fromStreamTick)
 	if not Map3D.hasData or ctx == nil or ctx.container == nil or not ctx.container:IsShown() or ctx.container.refWidth == nil then
 		MapUtils:HideMap3D()
 
@@ -549,47 +669,53 @@ function MapUtils:UpdateMap3D(ctx)
 		return
 	end
 
+	if not fromStreamTick then SaveLastContext(ctx) end
 	EnsureFrame(ctx.container)
 	local wanted = wipe(Map3D.wanted)
 	local maxBase = 0
 	local now = GetTime()
-	local state = {
-		prefetchLeft = Map3D.prefetchPerFrame,
-		needTick = false,
-	}
+	local state = Map3D.state
+	state.prefetchLeft = Map3D.prefetchPerFrame
+	state.needTick = false
+
+	local vMinU, vMaxU, vMinV, vMaxV = ctx.minU, ctx.maxU, ctx.minV, ctx.maxV
+	local padU = vMinU ~= nil and (vMaxU - vMinU) * 0.12 or 0
+	local padV = vMinV ~= nil and (vMaxV - vMinV) * 0.12 or 0
+	local pMinU = vMinU ~= nil and (vMinU - padU) or nil
+	local pMaxU = vMaxU ~= nil and (vMaxU + padU) or nil
+	local pMinV = vMinV ~= nil and (vMinV - padV) or nil
+	local pMaxV = vMaxV ~= nil and (vMaxV + padV) or nil
+	local toWorld, tileSize = ctx.toWorld, ctx.tileSize
 
 	for _, entry in ipairs(ctx.entries or {}) do
-		local blocks = Map3D.blocks[entry.instance]
-		if blocks ~= nil and entry.w3D > 0.001 then
+		local tiers = Map3D.tiers[entry.instance]
+		if tiers ~= nil and entry.w3D > 0.001 then
 			local treeAlpha, roofAlpha = MapUtils:GetMap3DOverlayAlphas(entry.tilePixels)
 			local tp = entry.tilePixels
+			local transform = entry.transform
 			local activeReady = true
 			local hasActive = false
-			local vMinU, vMaxU, vMinV, vMaxV = ctx.minU, ctx.maxU, ctx.minV, ctx.maxV
-			local toWorld, transform, tileSize = ctx.toWorld, entry.transform, ctx.tileSize
+			local tier0Bucket = nil
 
-			for i = 1, #blocks do
-				local block = blocks[i]
-				local minPx = block.minPixels or 0
-				local maxPx = block.maxPixels
-				if tp >= minPx and (maxPx == nil or tp <= maxPx) then
-					local northX = (32 - block.ty0) * tileSize
-					local westY = (32 - block.tx0) * tileSize
-					local spanYards = block.span * tileSize
-					local u1, v1 = toWorld(transform, northX, westY)
-					local u2, v2 = toWorld(transform, northX - spanYards, westY - spanYards)
-					local left = u1 < u2 and u1 or u2
-					local right = u1 > u2 and u1 or u2
-					local top = v1 < v2 and v1 or v2
-					local bottom = v1 > v2 and v1 or v2
-					local padU = vMinU ~= nil and (vMaxU - vMinU) * 0.12 or 0
-					local padV = vMinV ~= nil and (vMaxV - vMinV) * 0.12 or 0
-					if vMinU == nil or (right >= vMinU - padU and left <= vMaxU + padU and bottom >= vMinV - padV and top <= vMaxV + padV) then
-						local bA, loaded = UpdateBlock(ctx, entry, block, treeAlpha, roofAlpha, wanted, state)
-						if bA > 0.001 then
-							hasActive = true
-							if bA > maxBase then maxBase = bA end
-							if not loaded then activeReady = false end
+			for ti = 1, #tiers do
+				local bucket = tiers[ti]
+				if bucket.prio == 0 then tier0Bucket = bucket end
+				if tp >= bucket.minPx and (bucket.maxPx == nil or tp <= bucket.maxPx) then
+					local list = bucket.blocks
+					for i = 1, #list do
+						local block = list[i]
+						local minPx = block.minPixels or 0
+						local maxPx = block.maxPixels
+						if tp >= minPx and (maxPx == nil or tp <= maxPx) then
+							local blockUV = GetBlockUV(block, transform, toWorld, tileSize)
+							if pMinU == nil or (blockUV.right >= pMinU and blockUV.left <= pMaxU and blockUV.bottom >= pMinV and blockUV.top <= pMaxV) then
+								local bA, loaded = UpdateBlock(ctx, entry, block, blockUV, treeAlpha, roofAlpha, wanted, state)
+								if bA > 0.001 then
+									hasActive = true
+									if bA > maxBase then maxBase = bA end
+									if not loaded then activeReady = false end
+								end
+							end
 						end
 					end
 				end
@@ -601,11 +727,15 @@ function MapUtils:UpdateMap3D(ctx)
 				Map3D.fallbackWait[waitKey] = since
 				if now - since < Map3D.fallbackTimeout then
 					state.needTick = true
-					for i = 1, #blocks do
-						local block = blocks[i]
-						if block.maxPixels ~= nil and tp > block.maxPixels and (block.priority or 0) == 0 then
-							local bA = UpdateBlock(ctx, entry, block, treeAlpha, roofAlpha, wanted, state)
-							if bA > maxBase then maxBase = bA end
+					if tier0Bucket ~= nil and tier0Bucket.maxPx ~= nil and tp > tier0Bucket.maxPx then
+						local list = tier0Bucket.blocks
+						for i = 1, #list do
+							local block = list[i]
+							local blockUV = GetBlockUV(block, transform, toWorld, tileSize)
+							if pMinU == nil or (blockUV.right >= pMinU and blockUV.left <= pMaxU and blockUV.bottom >= pMinV and blockUV.top <= pMaxV) then
+								local bA = UpdateBlock(ctx, entry, block, blockUV, treeAlpha, roofAlpha, wanted, state)
+								if bA > maxBase then maxBase = bA end
+							end
 						end
 					end
 				end

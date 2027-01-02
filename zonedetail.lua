@@ -1367,6 +1367,7 @@ end
 
 local function ShowBase(shown)
 	base.shown = shown
+	if base.cull.hiddenBy3D then return end
 	for continentID, entry in pairs(base.continents) do
 		local visible = shown and entry.drawn and (continentID == container.space or base.fade.continent > 0)
 		for _, texture in pairs(entry.pool) do
@@ -1574,6 +1575,54 @@ function base.cull.CullTextures(art, active, view, viewKey, originX, originY, vL
 	art.anyCulled = anyCulled
 end
 
+function base.cull.SetHiddenBy3D(hidden)
+	local cull = base.cull
+	if cull.hiddenBy3D == hidden then return end
+	cull.hiddenBy3D = hidden
+	if hidden then
+		for _, entry in pairs(base.continents) do
+			for _, texture in pairs(entry.pool) do
+				texture:Hide()
+			end
+		end
+
+		for _, texture in pairs(base.world) do
+			texture:Hide()
+		end
+
+		for _, texture in pairs(base.worldText) do
+			texture:Hide()
+		end
+
+		for _, texture in pairs(base.extra) do
+			texture:Hide()
+		end
+
+		for _, list in ipairs(cull.lists) do
+			for _, art in pairs(list) do
+				art.frame.cullGuard = true
+				art.frame:Hide()
+				art.frame.cullGuard = false
+			end
+		end
+	else
+		cull.dirty = true
+		base.fade.appliedDetail = nil
+		base.fade.appliedContinent = nil
+		if base.shown ~= nil then ShowBase(base.shown) end
+		for _, list in ipairs(cull.lists) do
+			for _, art in pairs(list) do
+				if art.frame.cullWanted and not art.frame.culled then
+					art.frame.cullGuard = true
+					art.frame:Show()
+					art.frame.cullGuard = false
+				end
+			end
+		end
+		base.fade.Apply()
+	end
+end
+
 function base.cull.Run()
 	local cull = base.cull
 	if container == nil then return end
@@ -1585,6 +1634,14 @@ function base.cull.Run()
 
 	local scroll = WorldMapFrame.ScrollContainer
 	local active = container:IsShown() and container.built ~= nil
+	local coveredBy3D = active and container.built == MODE_FULL and not container.cityMode and MapUtils.IsMap3DFullOpaque ~= nil and MapUtils:IsMap3DFullOpaque()
+	if coveredBy3D then
+		cull.SetHiddenBy3D(true)
+
+		return
+	elseif cull.hiddenBy3D then
+		cull.SetHiddenBy3D(false)
+	end
 	local changed, effective
 	local zooming = MapUtils.IsSmoothZooming ~= nil and MapUtils:IsSmoothZooming()
 	if active then
@@ -2013,6 +2070,7 @@ local function Update(force)
 
 	local space = GetSpace(mapID)
 	if force or container.built ~= mode or container.space ~= space then
+		base.cull.hiddenBy3D = false
 		container.signature = nil
 		if not Build(mode, space) then return end
 		base.fade.appliedDetail = nil
@@ -3210,9 +3268,10 @@ function MinimapLayer.UpdateCityDetail(force)
 	local changed = base.Changed(MinimapLayer.cityState, host, scale, width or 0, height or 0, viewNorm, world, container:IsShown(), GetEmbeddedCityStyle(host) or false, cityStart or 0, cityEnd or 0, terrainFrame and terrainFrame:GetAlpha() or 0, container.signature or false)
 	if not force and not changed then return end
 	local embeddedStyle = GetEmbeddedCityStyle(host)
+	local hidden3D = base.cull.hiddenBy3D == true
 	for mapID, city in pairs(cities) do
 		local embedded = embeddedStyle ~= nil and CITY_MAPS[mapID] == true and container:IsShown()
-		city.frame:SetShown((world or embedded) and city.count > 0)
+		city.frame:SetShown((not hidden3D and world or embedded) and city.count > 0)
 		if city.terrain then city.terrain:SetShown(embedded and embeddedStyle ~= "MAP" and not UNDERGROUND[mapID]) end
 	end
 
@@ -3295,10 +3354,10 @@ function MinimapLayer.Update()
 	if hostLeft == nil or x == nil or y == nil or scale == nil or scale <= 0 or width == nil or width <= 0 or height == nil or height <= 0 then return end
 	local viewNorm = MinimapLayer.GetViewNorm(scrollContainer)
 	local mixedMaxTiles = MinimapLayer.GetMaxTiles(scrollContainer)
-	MinimapLayer.UpdateExploration(host)
 	local changed = base.Changed(MinimapLayer.viewState, host, style, embeddedStyle or false, zoneStart, zoneEnd, cityStart, cityEnd, scale, x, y, scrollContainer:GetWidth() or 0, scrollContainer:GetHeight() or 0, viewNorm, mixedMaxTiles, cavesOn, buildingsOn, showUnexplored, fogTint[1], fogTint[2], fogTint[3], fogTint[4], fogTint[5] == true, map3dKey)
 	if not changed and MinimapLayer.signature ~= nil then return end
 	MinimapLayer.signature = true
+	local didExploration = false
 	local spaceWidth, spaceHeight = hostRight - hostLeft, hostBottom - hostTop
 	local centerU, centerV = (x - hostLeft) / spaceWidth, (y - hostTop) / spaceHeight
 	local halfU = scrollContainer:GetWidth() / (2 * scale * width) / spaceWidth
@@ -3372,6 +3431,10 @@ function MinimapLayer.Update()
 				local buildingShare = buildingsOn and MinimapLayer.GetInteriorShare(MinimapLayer.interiorLayers.building, tilePixels, host, tileU, spaceWidth, width, scrollContainer, viewNorm) or 0
 				info.tilePixels, info.share, info.caveShare, info.buildingShare = tilePixels, share, caveShare, buildingShare
 				if share > 0 or cityShare > 0 or caveShare > 0 or buildingShare > 0 then
+					if not didExploration then
+						didExploration = true
+						MinimapLayer.UpdateExploration(host)
+					end
 					local minX, maxX, minY, maxY
 					for _, corner in ipairs(MinimapLayer.corners) do
 						local yardX, yardY = MinimapLayer.ToYards(transform, centerU + corner[1] * halfU, centerV + corner[2] * halfV)
